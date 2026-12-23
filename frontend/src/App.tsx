@@ -380,12 +380,12 @@ export default function App({ member, onSignOut }: Props) {
               </button>
             )}
             {messages.length > 0 && <NewConversation onStart={startOver} />}
+            <button title={`Signed in as ${member}, a made-up member`} onClick={onSignOut}>
+              Sign out
+            </button>
           </div>
           <button className="open-page" onClick={() => setPageOpen(true)}>
             Handbook
-          </button>
-          <button className="sign-out" title={`Signed in as ${member}, a made-up member`} onClick={onSignOut}>
-            Sign out
           </button>
         </header>
 

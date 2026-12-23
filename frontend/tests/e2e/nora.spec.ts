@@ -555,9 +555,6 @@ test("the header and the new conversation question fit on a phone", async ({ pag
   await expect(page.getByRole("button", { name: "Print or save" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel("Answer in")).toBeInViewport({ ratio: 1 });
   expect((await page.getByLabel("Answer in").boundingBox())!.width).toBeGreaterThan(80);
-  // Sign out shares the first line with the title.
-  const top = async (name: string) => (await page.getByRole("button", { name, exact: true }).boundingBox())!.y;
-  expect(await top("Sign out")).toBe(await top("Handbook"));
   await page.getByRole("button", { name: "New conversation" }).click();
   const start = page.getByRole("button", { name: "Start new" });
   await expect(start).toBeInViewport({ ratio: 1 });
@@ -595,11 +592,37 @@ test("a phone number from a letter that asks for money can't be tapped", async (
   await expect(bubble.locator('a[href="tel:+18663294701"]')).toHaveCount(1);
 });
 
-test("the header stays on one line beside the handbook", async ({ page }) => {
-  await ask(page, "How do I get a ride?");
-  for (const width of [1200, 1280, 1440, 1600, 1700]) {
-    await page.setViewportSize({ width, height: 750 });
-    const top = async (name: string) => (await page.getByRole("button", { name }).boundingBox())!.y;
-    expect(Math.abs((await top("Sign out")) - (await top("Print or save"))), `at ${width}`).toBeLessThan(5);
-  }
-});
+// Our fonts are missing on Linux, Android and others, and what they use instead can be far wider.
+for (const font of ["our own font", "Verdana, 'DejaVu Sans'"]) {
+  test(`the layout holds at every width in ${font}`, async ({ page }) => {
+    if (!font.startsWith("our")) {
+      // Spaced out a little too, to leave room for fonts that are wider still.
+      await page.addStyleTag({ content: `:root { font-family: ${font} !important; letter-spacing: 0.02em }` });
+    }
+    await upload(page);
+    await page.getByRole("button", { name: "Write my appeal letter" }).click();
+    await page.getByRole("button", { name: "Write it", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Copy letter" })).toBeVisible();
+    for (const width of [320, 360, 414, 768, 900, 1000, 1200, 1280, 1440, 1700]) {
+      await page.setViewportSize({ width, height: 750 });
+      const found = await page.evaluate(() => {
+        const shown = (e: Element) => (e as HTMLElement).offsetParent && !e.closest(".sheet, .sr-only");
+        const middle = (e: Element) => e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2;
+        const lines = (all: Element[]) => new Set(all.filter(shown).map((e) => Math.round(middle(e) / 10))).size;
+        const all = [...document.querySelectorAll("button, select, input, textarea, h1, h2, h3, .deadlines li, .appeal p")].filter(shown);
+        return {
+          tools: lines([...document.querySelectorAll(".top-tools > button, .top-tools > select")]),
+          header: lines([...document.querySelectorAll(".top h1, .top button, .top select")]),
+          language: document.querySelector("#language")!.getBoundingClientRect().width,
+          // Anything past the edge of the window, or cut off inside its own box. Lists and text boxes may scroll.
+          lost: all
+            .filter((e) => e.getBoundingClientRect().right > innerWidth + 1 || (!e.matches("select, input") && e.scrollWidth > e.clientWidth + 1))
+            .map((e) => e.textContent),
+        };
+      });
+      expect(found, `at ${width}`).toMatchObject({ tools: 1, lost: [] });
+      expect(found.header, `at ${width}`).toBeLessThanOrEqual(width >= 1200 ? 1 : 2);
+      expect(found.language, `at ${width}`).toBeGreaterThan(45); // still wide enough to tap
+    }
+  });
+}

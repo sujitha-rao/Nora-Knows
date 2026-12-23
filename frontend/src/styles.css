@@ -159,17 +159,66 @@ dialog div {
   margin-top: 1rem;
 }
 
-/* Tight enough for every button to fit on one line beside the handbook. */
+/*
+ * The header must hold on one line in any font. Devices without ours use a wider one, so the
+ * language list gives up its width first, and its label goes where there is little room.
+ */
 .top {
-  column-gap: 0.5rem;
+  flex-wrap: nowrap;
+  column-gap: 0.75rem;
+}
+.top h1,
+.top button {
+  flex: none;
+  white-space: nowrap;
+}
+.top-tools {
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 0;
 }
 .top-tools select {
-  max-width: 8.25rem;
+  flex: 0 1 8.25rem;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
-.sign-out {
-  padding: 0.3rem 0.6rem;
-  font-size: 0.92rem;
-  white-space: nowrap;
+.conversation {
+  container-type: inline-size;
+}
+@container (max-width: 680px) {
+  .top-tools label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+/* Phones, and a narrow window beside the handbook: the tools get a line of their own. */
+@container (max-width: 600px) {
+  .top {
+    flex-wrap: wrap;
+  }
+  .top-tools {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .top-tools select {
+    flex: 1;
+  }
+}
+/* The narrowest phones. */
+@container (max-width: 350px) {
+  .top h1 {
+    font-size: 1.15rem;
+  }
+  .top-tools {
+    gap: 0.35rem;
+  }
+  .top button {
+    padding-inline: 0.4rem;
+    font-size: 0.8rem;
+  }
 }
 
 .sign-in {
@@ -477,6 +526,8 @@ button.cite:hover:not(:disabled) {
   opacity: 0.6;
 }
 .deadlines .cite {
+  white-space: normal;
+  text-align: left;
   margin-top: 0.35rem;
 }
 /* The appeal letter, inside the card of due dates. */
@@ -485,11 +536,13 @@ button.cite:hover:not(:disabled) {
 }
 .appeal {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   justify-items: start;
   padding: 1rem;
   border-top: 1px solid var(--line);
   font-size: 0.95rem;
+  overflow-wrap: anywhere; /* a long email address */
 }
 .appeal label:not(.check) {
   display: grid;
@@ -833,26 +886,9 @@ aside {
     flex: 1;
     min-height: 0;
   }
-  /* The name and Handbook share the first line, with the tools below. */
-  .top-tools {
-    order: 1;
-    flex-basis: 100%;
-  }
-  .top-tools select {
-    flex: 1;
-    min-width: 0;
-    max-width: none;
-  }
-  .top {
-    column-gap: 0.5rem;
-  }
   .open-page {
     display: block;
     margin-left: auto;
-  }
-  .top > button {
-    padding: 0.3rem 0.5rem;
-    font-size: 0.85rem;
   }
   .close-page {
     display: block;
@@ -860,15 +896,6 @@ aside {
   }
   .conversation > * {
     padding-inline: 1rem;
-  }
-  /* Small screens have room for only the first word of these buttons. */
-  .top-tools {
-    width: 100%;
-  }
-  .top-tools select {
-    flex: 1;
-    min-width: 0;
-    max-width: none;
   }
   dialog {
     max-width: calc(100% - 2rem);
@@ -880,7 +907,7 @@ aside {
     padding-inline: 1rem;
   }
   .deadlines li {
-    grid-template-columns: 5rem 1fr;
+    grid-template-columns: 5rem minmax(0, 1fr);
     gap: 0.75rem;
   }
 }
@@ -905,7 +932,6 @@ aside {
   aside,
   .top-tools,
   .open-page,
-  .sign-out,
   .camera,
   .live,
   .composer,
