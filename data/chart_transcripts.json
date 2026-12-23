@@ -1,0 +1,31 @@
+{
+  "_note": "Printed pages 23 and 24 are pictures of charts, so they hold no extractable text. A person or model must re-check these lines against the PDF whenever the handbook changes; ingest.py refuses to reuse them for a different PDF.",
+  "handbook_sha256": "9be4bb7c333017882412f8fcd85406af65bab0ea66707ef6910e5043c3323592",
+  "pages": {
+    "25": [
+      "EPSDT periodicity schedule screenings (ages in months)",
+      "Well child visit: at 1, 2, 4, 6, 9, 12, 15, 18, 24 and 30 months.",
+      "Immunizations: at 1, 2, 4, 6, 9, 12, 15 and 18 months.",
+      "Hearing screening: no months are marked on this page of the chart.",
+      "Vision screening: no months are marked on this page of the chart.",
+      "Oral screening: at 6, 9, 15, 18, 24 and 30 months.",
+      "Lead screening, standard: at 12 and 24 months.",
+      "Lead screening, City of Chicago first option: at 6, 18 and 36 months.",
+      "Lead screening, City of Chicago second option: at 9, 15 and 36 months.",
+      "The City of Chicago requires a blood test to be performed at 6, 18 and 36 months of age. Or at 9, 15 and 36 months of age, in addition to the standard 12 and 24 months of age lead screening.",
+      "It’s recommended that all children have a formal vision screening as part of their health supervision visits at 3 to 6 years and then 8, 10, 12, 15 years of age.",
+      "Although physicians should refer children to a dental home for routine and periodic preventive dental care, the American Academy of Pediatrics’ Bright Future initiative recommends oral health assessments begin at 6 months and continue at well-child visits at 9, 12, 18, 24, 30 and 36 months and 6 years of age."
+    ],
+    "26": [
+      "EPSDT periodicity schedule screenings (ages in years)",
+      "Well child visit: every year from age 3 to age 21.",
+      "Immunizations: at ages 4, 5, 6, 11, 12, 13 and 16.",
+      "Hearing screening: at ages 4, 5, 6, 8 and 10.",
+      "Hearing screening: at least once between ages 11 and 14, at least once between ages 15 and 17, and at least once between ages 18 and 21.",
+      "Vision screening: at ages 3, 4, 5, 6, 8, 10, 12 and 15.",
+      "Oral screening: at ages 3 and 6.",
+      "Lead screening, City of Chicago: at age 3 (36 months), under both options.",
+      "The City of Chicago requires a blood test to be performed at 6, 18 and 36 months of age. Or at 9, 15 and 36 months of age, in addition to the standard 12 and 24 months of age lead screening."
+    ]
+  }
+}
