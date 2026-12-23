@@ -27,6 +27,7 @@ frontend/test-results/
 frontend/playwright-report/
 
 # Local output
+.phoenix/
 evals/results/
 *.log
 .DS_Store

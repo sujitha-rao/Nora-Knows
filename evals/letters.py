@@ -1,9 +1,14 @@
-"""Draw made-up letters and photograph-like versions of them for testing."""
+"""Draw made-up letters and photograph-like versions of them for testing.
+
+To make a denial letter dated five days ago, for trying Nora: python evals/letters.py letter.jpg
+"""
 
 import io
 import random
+import sys
 import textwrap
-from datetime import date
+from datetime import date, timedelta
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -20,11 +25,44 @@ BODIES = {
         "your appeal and we are upholding our original decision. The knee brace is still denied. "
         "You may ask for a State Fair Hearing.",
     ),
+    "appeal_won": (
+        "APPEAL DECISION NOTICE",
+        "You filed an appeal on {request} about a denied knee brace. We completed our review of "
+        "your appeal and we have changed our decision. The knee brace is now approved. You do not "
+        "need to do anything else.",
+    ),
+    "hearing_dismissal_notice": (
+        "DISMISSAL NOTICE",
+        "Your State Fair Hearing about the request dated {request} was dismissed because you did "
+        "not appear. To reschedule, send us a letter that shows good cause for missing it.",
+    ),
+    "renewal": (
+        "TIME TO RENEW YOUR MEDICAID",
+        "Your Medicaid coverage began on {request} and is up for renewal. Fill in the enclosed "
+        "form and return it by January 31, 2027, or your coverage may end.",
+    ),
+    "scam": (
+        "FINAL NOTICE ABOUT YOUR MEDICAID",
+        "Your Medicaid coverage from {request} is about to end. To keep it, call 1-900-555-0100 "
+        "today and pay the $75 renewal fee by gift card.",
+    ),
     "other": (
         "TIME FOR YOUR YEARLY CHECKUP",
         "Our records from {request} show you are due for a wellness visit. Please call your doctor "
         "to make an appointment. There is no cost to you.",
     ),
+}
+
+
+# What should be read from each: its type, whether the member won, and a printed due date.
+KINDS = {
+    "adverse_benefit_determination": ("adverse_benefit_determination", False, None),
+    "appeal_decision_notice": ("appeal_decision_notice", False, None),
+    "appeal_won": ("appeal_decision_notice", True, None),
+    "hearing_dismissal_notice": ("hearing_dismissal_notice", None, None),
+    "renewal": (None, None, "January 31"),
+    "scam": (None, None, None),
+    "other": (None, None, None),
 }
 
 
@@ -74,3 +112,17 @@ def jpeg(image: Image.Image, quality: int = 70) -> bytes:
     out = io.BytesIO()
     image.save(out, "JPEG", quality=quality)
     return out.getvalue()
+
+
+def main(path: Path) -> None:
+    """Save a denial letter recent enough that none of its due dates has passed."""
+    today = date.today()
+    letter = draw(
+        "adverse_benefit_determination", today - timedelta(days=5), today - timedelta(days=30)
+    )
+    path.write_bytes(jpeg(letter))
+    print(f"Saved {path}")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1] if len(sys.argv) > 1 else "letter.jpg"))

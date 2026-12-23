@@ -2,11 +2,15 @@
 
 import { useState, type FormEvent } from "react";
 import { api, type AppealLetter } from "../lib/api";
+import { say } from "../lib/text";
 import { CopyButton } from "./CopyButton";
+import { Help } from "./Help";
 import type { PageTarget } from "./PdfPage";
 
 interface Props {
   letterDate: string;
+  /** The code of the language for the form. The letter itself is always in English. */
+  language: string;
   /** What was read from the letter, if it was photographed. */
   decision: string;
   /** False once the 10 days for keeping services have passed. */
@@ -14,7 +18,8 @@ interface Props {
   onShowPage: (target: PageTarget) => void;
 }
 
-export function AppealForm({ letterDate, decision, canKeepServices, onShowPage }: Props) {
+export function AppealForm({ letterDate, language, decision, canKeepServices, onShowPage }: Props) {
+  const t = (english: string) => say(language, english);
   const [open, setOpen] = useState(false);
   const [service, setService] = useState(decision);
   const [reason, setReason] = useState("");
@@ -49,39 +54,48 @@ export function AppealForm({ letterDate, decision, canKeepServices, onShowPage }
   if (!open) {
     return (
       <button className="primary write-appeal" onClick={() => setOpen(true)}>
-        Write my appeal letter
+        {t("Write my appeal letter")}
       </button>
     );
   }
   return (
     <form className="appeal" onSubmit={write}>
-      <h3>Your appeal letter</h3>
+      <h3>{t("Your appeal letter")}</h3>
       <label>
-        What was denied, reduced or stopped?
+        {t("What was denied, reduced or stopped?")}
         <input value={service} maxLength={400} onChange={(e) => setService(e.target.value)} />
       </label>
       <label>
-        Why do you disagree? Use your own words, in any language.
+        {t("Why do you disagree? Use your own words, in any language.")}
         <textarea rows={3} value={reason} maxLength={1500} onChange={(e) => setReason(e.target.value)} />
       </label>
       {canKeepServices && (
         <label className="check">
           <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
-          Ask to keep my services during the appeal. I may have to pay for them if I lose.
+          {t("Ask to keep my services during the appeal. I may have to pay for them if I lose.")}
         </label>
       )}
       <button className="primary" disabled={busy}>
-        {busy ? "Writing" : letter ? "Write it again" : "Write it"}
+        {t(busy ? "Writing" : letter ? "Write it again" : "Write it")}
       </button>
       {problem && (
-        <p className="notice" role="alert">
-          {problem}
-        </p>
+        <div className="notice" role="alert">
+          <p>{t(problem)}</p>
+          {/* Nobody read the reason, so it may have held a cry for help. */}
+          <Help language={language} />
+        </div>
+      )}
+      {letter?.crisis && (
+        <div className="crisis" role="alert">
+          <p>{t("You don't have to face this alone. If you might hurt yourself or someone else, get help now.")}</p>
+          <Help language={language} />
+          <p>{t("I left those words out of your letter.")}</p>
+        </div>
       )}
       {letter && (
         <>
           <label>
-            Check every line and fill in the [blanks]
+            {t("Check every line and fill in the [blanks]")}
             <textarea
               rows={letter.text.split("\n").length + 3}
               value={letter.text}

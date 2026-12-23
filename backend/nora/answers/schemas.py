@@ -1,17 +1,21 @@
 """What the model must return, and what the API sends to the browser."""
 
+from datetime import date
 from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from nora.deadlines import DeadlineCard, LetterType
+from nora.handbook.models import ChartRow
 
 
 class Status(StrEnum):
     """How an answer turned out. The page styles each one differently."""
 
     ANSWERED = "answered"
+    FROM_LETTER = "from_letter"  # from the member's own letter, not the handbook
+    CHAT = "chat"  # a greeting or thanks, with nothing to look up
     NOT_IN_HANDBOOK = "not_in_handbook"
     NEEDS_DETAIL = "needs_detail"
     EMERGENCY = "emergency"
@@ -37,6 +41,26 @@ class Language(StrEnum):
     UKRAINIAN = "Ukrainian"
 
 
+# The short code of each, as the page uses.
+CODES = {
+    Language.ENGLISH: "en",
+    Language.SPANISH: "es",
+    Language.POLISH: "pl",
+    Language.CHINESE: "zh",
+    Language.KOREAN: "ko",
+    Language.TAGALOG: "tl",
+    Language.ARABIC: "ar",
+    Language.RUSSIAN: "ru",
+    Language.GUJARATI: "gu",
+    Language.URDU: "ur",
+    Language.VIETNAMESE: "vi",
+    Language.ITALIAN: "it",
+    Language.HINDI: "hi",
+    Language.FRENCH: "fr",
+    Language.UKRAINIAN: "uk",
+}
+
+
 class Turn(BaseModel):
     """One earlier message in the conversation."""
 
@@ -51,12 +75,25 @@ class Passage(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
+class MemberLetter(BaseModel):
+    """The letter the conversation is about, as it stands now. The page keeps it up to date."""
+
+    model_config = ConfigDict(extra="forbid")
+    letter_type: LetterType | None = None
+    letter_date: date | None = None  # as corrected by the member, if they changed it
+    waiver_services: bool = False
+    favorable: bool | None = None  # True when the member got what they asked for
+    reading: str = Field(default="", max_length=1500)  # what was read from the last photo
+    someone_else: bool = False  # the only letter so far is a relative's, not the member's own
+
+
 class AskRequest(BaseModel):
     """A question, with what was said before and any highlighted words."""
 
     # Refuse fields we don't know. Ignoring one could mean answering the wrong question.
     model_config = ConfigDict(extra="forbid")
     passage: Passage | None = None
+    letter: MemberLetter | None = None
     language: Language | None = None  # None means the language the member writes in
     question: str = Field(min_length=1, max_length=1000)
     history: list[Turn] = Field(default_factory=list, max_length=12)
@@ -69,8 +106,12 @@ class ModelCitation(BaseModel):
     """A quote the model says supports its answer. Not trusted until it is checked."""
 
     model_config = ConfigDict(extra="forbid")
-    page: int = Field(description="Printed page number from the page tag")
-    quote: str = Field(description="One or two sentences copied exactly from that page")
+    page: int = Field(description="Page number from the page tag")
+    quote: str = Field(description="At most 30 words copied exactly from that page")
+    ages: list[int] = Field(
+        description="Only for a quote from the charts on pages 23 and 24: the ages in the answer "
+        "that this quote covers, in that chart's unit (months on 23, years on 24). Otherwise empty"
+    )
 
 
 class LetterFacts(BaseModel):
@@ -78,8 +119,18 @@ class LetterFacts(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     letter_type: LetterType
-    letter_date: str = Field(description="Date printed on the member's letter, YYYY-MM-DD")
+    letter_date: str = Field(
+        description="YYYY-MM-DD. The date printed on the letter. For a hearing_dismissal_notice, "
+        "the date the member received it instead"
+    )
+    date_is_stated: bool = Field(
+        description="True only if the member, or the member_letter block, gave the month and day. "
+        "False if you worked it out from words such as yesterday or last Tuesday"
+    )
     waiver_services: bool
+    someone_else: bool = Field(
+        description="True if this letter was sent to another person, such as a husband or a child"
+    )
 
 
 class ModelAnswer(BaseModel):
@@ -87,11 +138,11 @@ class ModelAnswer(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     status: Status
-    answer: str
+    citations: list[ModelCitation]
+    answer: str = Field(description="With markers such as [1] for the first citation")
     language: str = Field(
         description="Two-letter code of the language `answer` is in, such as en or es"
     )
-    citations: list[ModelCitation]
     letter: LetterFacts | None = Field(
         description="Set only when the member has given the date on a letter they received"
     )
@@ -104,19 +155,22 @@ class ModelAnswer(BaseModel):
 class Citation(BaseModel):
     """A quote that was found in the handbook, with its true page."""
 
-    page: int
+    page: int | None  # None on the two covers, which have no printed number
     pdf_page: int
     section: str
     quote: str
+    from_chart: bool = False  # the quote is our transcript of a picture
+    rows: list[ChartRow] = []  # the rows of that chart the answer is about
 
 
 class Answer(BaseModel):
     """A checked answer, ready to show."""
 
     status: Status
-    answer: str
+    answer: str  # [1] marks what the first citation supports, and so on
     language: str = "en"  # lets the page read it aloud in the right voice
     citations: list[Citation]
     verified: bool
     deadlines: DeadlineCard | None = None
+    about_someone_else: bool = False  # the due dates are for another person's letter
     follow_ups: list[str] = []

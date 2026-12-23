@@ -19,6 +19,16 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+class ChartRow(BaseModel):
+    """One row of a chart that is a picture. Positions are percentages of the page."""
+
+    age: int  # in the chart's own unit, months or years
+    left: float
+    top: float
+    width: float
+    height: float
+
+
 class Page(BaseModel):
     """The text of one page and the section it belongs to."""
 
@@ -27,6 +37,7 @@ class Page(BaseModel):
     section: str
     text: str
     from_image: bool = False  # the text comes from our transcript of a picture
+    rows: list[ChartRow] = []  # only for charts
 
     @cached_property
     def normalized(self) -> str:
@@ -44,7 +55,7 @@ class Section(BaseModel):
     top: float  # how far down the page the heading sits, from 0 to 1
 
 
-FORMAT = 2  # raise this when the saved shape changes, so old files are rebuilt
+FORMAT = 3  # raise this when the saved shape changes, so old files are rebuilt
 
 
 class Handbook(BaseModel):
@@ -77,13 +88,13 @@ class Handbook(BaseModel):
         # A few letters could match anywhere, so they prove nothing.
         if len(needle) < 8:
             return None
-        ordered = sorted(self.by_printed_page.values(), key=lambda p: abs(p.printed_page - near))
+        # The covers have no printed number, so they count as page 0.
+        ordered = sorted(self.pages, key=lambda p: abs((p.printed_page or 0) - near))
         return next((p for p in ordered if needle in p.normalized), None)
 
     def as_prompt(self) -> str:
-        """The whole handbook, one tagged block per printed page."""
+        """The whole handbook, one tagged block per page. The covers are page 0."""
         return "\n\n".join(
-            f'<page number="{p.printed_page}" section="{p.section}">\n{p.text}\n</page>'
+            f'<page number="{p.printed_page or 0}" section="{p.section}">\n{p.text}\n</page>'
             for p in self.pages
-            if p.printed_page is not None
         )

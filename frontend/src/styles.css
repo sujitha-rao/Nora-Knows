@@ -123,13 +123,89 @@ mark {
   margin-left: auto;
   font-size: 0.92rem;
 }
-.top-tools select,
-.top-tools button {
+.top-tools label {
+  white-space: nowrap;
+}
+.top-tools > select,
+.top-tools > button {
+  white-space: nowrap;
   min-height: 40px;
   padding: 0.3rem 0.6rem;
   border: 1.5px solid var(--ink);
   border-radius: 6px;
   background: var(--paper);
+}
+
+dialog {
+  max-width: 26rem;
+  margin: auto;
+  padding: 1.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+dialog h2 {
+  margin-bottom: 0.5rem;
+  font-size: 1.2rem;
+}
+dialog div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/* Tight enough for every button to fit on one line beside the handbook. */
+.top {
+  column-gap: 0.5rem;
+}
+.top-tools select {
+  max-width: 8.25rem;
+}
+.sign-out {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+
+.sign-in {
+  display: grid;
+  min-height: 100dvh;
+  padding: 1.5rem;
+  place-items: center;
+}
+.sign-in form {
+  display: grid;
+  gap: 1.1rem;
+  width: 100%;
+  max-width: 25rem;
+}
+.sign-in .code {
+  display: grid;
+  gap: 0.3rem;
+}
+.sign-in label {
+  font-weight: 600;
+}
+.sign-in input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.5rem 0.75rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+}
+.sign-in button {
+  min-height: 48px;
+}
+.sign-in .fine,
+#code-help {
+  font-size: 0.88rem;
+  color: var(--ink-soft);
 }
 
 .messages {
@@ -184,7 +260,7 @@ mark {
   font-weight: 700;
   color: var(--ink-soft);
 }
-.bubble ul:not(.citations) {
+.bubble ul {
   padding-left: 1.2rem;
 }
 .bubble.problem,
@@ -193,9 +269,67 @@ mark {
   border-radius: 8px;
   background: var(--alert-wash);
 }
-.bubble.emergency > p {
+.bubble.emergency .prose p {
   font-size: 1.2rem;
   font-weight: 700;
+}
+/* Links to 911 and 988, big enough to tap in a hurry. */
+.help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.help a {
+  padding: 0.6rem 1rem;
+  border-radius: 6px;
+  background: var(--alert);
+  color: var(--paper);
+  font-weight: 700;
+  text-decoration: none;
+}
+.crisis {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 1rem;
+  border-radius: 8px;
+  background: var(--alert-wash);
+}
+.bubble .prose a {
+  color: inherit;
+  white-space: nowrap;
+}
+/* The small number after a claim. Its padding makes it easier to hit than it looks. */
+button.marker {
+  min-height: 0;
+  min-width: 1.5rem;
+  margin: -0.2rem 0 -0.2rem 0.2rem;
+  padding: 0.1rem 0.35rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--marker);
+  color: var(--ink);
+  font-size: 0.8rem;
+  line-height: 1.3;
+  vertical-align: 0.1em;
+}
+button.marker:hover:not(:disabled) {
+  background: #ffcf0f;
+}
+/* Words Nora only spoke, such as a question. */
+.said {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--line);
+}
+.corrected {
+  font-weight: 600;
+}
+.aloud {
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+.aloud summary {
+  cursor: pointer;
 }
 .prose > * + * {
   margin-top: 0.6rem;
@@ -219,10 +353,23 @@ mark {
   background: none;
   text-decoration-thickness: 2px;
 }
-.citations {
+.bubble .citations {
   list-style: none;
   display: grid;
   gap: 0.5rem;
+}
+.citations strong {
+  display: block;
+}
+/* Beside the answer the page itself shows the quotes, so only the chart label is kept. */
+@media screen and (min-width: 861px) {
+  .citations li:not(.chart),
+  .citations q {
+    display: none;
+  }
+  .citations:not(:has(.chart)) {
+    display: none;
+  }
 }
 .citations li {
   display: grid;
@@ -246,9 +393,12 @@ button.cite:hover:not(:disabled) {
   background: #ffcf0f;
 }
 .busy {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
   color: var(--ink-soft);
 }
-.busy::after {
+.busy span::after {
   content: "…";
 }
 .notice {
@@ -412,7 +562,7 @@ button.cite:hover:not(:disabled) {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0.5rem;
-  padding-block: 0.75rem 0.5rem;
+  padding-block: 0.75rem 1rem;
 }
 .composer > input:not([hidden]) {
   min-width: 0;
@@ -427,11 +577,6 @@ button.cite:hover:not(:disabled) {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-.fine-print {
-  padding-bottom: 0.9rem;
-  font-size: 0.8rem;
-  color: var(--ink-soft);
 }
 
 aside {
@@ -505,6 +650,30 @@ aside {
 
 .mark.mine {
   background: var(--mine);
+}
+/* The line that was asked for: stronger, and underlined for anyone who can't tell the colors. */
+.mark.active {
+  background: #ffc400;
+  box-shadow: 0 2px 0 var(--ink);
+}
+.mark-number {
+  position: absolute;
+  z-index: 1;
+  min-width: 1.35em;
+  padding: 0 0.3em;
+  transform: translate(-70%, -55%);
+  border-radius: 4px;
+  background: var(--marker);
+  color: var(--ink);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+}
+.mark-number.active {
+  background: var(--ink);
+  color: var(--paper);
 }
 .handbook {
   container-type: inline-size;
@@ -672,9 +841,18 @@ aside {
   .top-tools select {
     flex: 1;
     min-width: 0;
+    max-width: none;
+  }
+  .top {
+    column-gap: 0.5rem;
   }
   .open-page {
     display: block;
+    margin-left: auto;
+  }
+  .top > button {
+    padding: 0.3rem 0.5rem;
+    font-size: 0.85rem;
   }
   .close-page {
     display: block;
@@ -682,6 +860,18 @@ aside {
   }
   .conversation > * {
     padding-inline: 1rem;
+  }
+  /* Small screens have room for only the first word of these buttons. */
+  .top-tools {
+    width: 100%;
+  }
+  .top-tools select {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+  dialog {
+    max-width: calc(100% - 2rem);
   }
   .handbook header,
   .page-tools,
@@ -715,10 +905,12 @@ aside {
   aside,
   .top-tools,
   .open-page,
+  .sign-out,
   .camera,
   .live,
   .composer,
   .answer-tools,
+  .aloud,
   .follow-ups,
   .appeal button,
   .write-appeal {

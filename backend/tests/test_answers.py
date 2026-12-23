@@ -1,11 +1,14 @@
 """Answers: checking quotes, retrying, withholding, and adding dates."""
 
+from datetime import date
+
 import httpx2
 import openai
 import pytest
-from nora.answers.engine import AnswerEngine
-from nora.answers.schemas import Language, Passage
-from nora.answers.verify import unsupported_details
+from nora.answers.engine import ASK_DATE, AnswerEngine
+from nora.answers.schemas import Language, MemberLetter, Passage, Turn
+from nora.answers.verify import Known, check, unsupported_details, without_markers
+from nora.handbook.models import Handbook, Page
 from nora.openai_client import AssistantError
 
 from tests.conftest import draft
@@ -64,7 +67,7 @@ async def test_code_adds_the_dates(engine, fake_openai):
         "letter_date": "2026-01-02",
         "waiver_services": False,
     }
-    fake_openai.queue = [draft(letter=letter)]
+    fake_openai.queue = [draft(letter=letter)] * 2  # both dates have passed, so it is reworded
     card = (await engine.ask("My letter is dated January 2, 2026", [])).deadlines
     assert [str(d.due) for d in card.deadlines] == ["2026-01-12", "2026-03-03"]
 
@@ -130,3 +133,235 @@ async def test_a_chosen_language_is_passed_on_without_breaking_the_cache(engine,
     assert any("in Polish" in str(m["content"]) for m in chosen[1:])
     assert not any("Polish" in str(m["content"]) for m in automatic[1:])
     assert chosen[0] == automatic[0]
+
+
+DENIAL = "adverse_benefit_determination"
+
+
+async def test_a_passed_deadline_goes_back_to_the_model(engine, fake_openai):
+    """The first draft can't know the due date, so it might call a late appeal open."""
+    letter = {"letter_type": DENIAL, "letter_date": "2026-10-10", "waiver_services": False}
+    late = "No. The 60 days ended Wednesday, December 9, 2026 [1]."
+    fake_openai.queue = [
+        draft(answer="Yes, you can appeal [1].", letter=letter),
+        draft(answer=late, letter=letter),
+    ]
+    answer = await engine.ask("My denial is dated October 10. Can I still appeal?", [])
+    assert answer.answer == "No. The 60 days ended Wednesday, December 9, 2026[1]."
+    assert "PASSED on Wednesday, December 9" in fake_openai.requests[1]["input"][-1]["content"]
+
+
+async def test_a_known_letter_is_told_up_front_and_needs_no_second_call(engine, fake_openai):
+    """The date the member corrected on the card is the one that counts."""
+    letter = MemberLetter(letter_type=DENIAL, letter_date="2026-10-10", reading="Therapy stopped.")
+    facts = {"letter_type": DENIAL, "letter_date": "2026-10-10", "waiver_services": False}
+    fake_openai.queue = [draft(letter=facts)]
+    old = [Turn(role="user", text="My letter is dated September 1")]
+    answer = await engine.ask("So can I appeal?", old, letter=letter)
+    told = fake_openai.requests[0]["input"][-1]["content"]
+    assert "October 10, 2026" in told and "PASSED" in told and "Therapy stopped." in told
+    assert len(fake_openai.requests) == 1 and str(answer.deadlines.letter_date) == "2026-10-10"
+
+
+async def test_a_vague_date_is_asked_about_not_guessed(engine, fake_openai):
+    """A word like "last Tuesday" could be a week off, and so would every due date."""
+    letter = {
+        "letter_type": DENIAL,
+        "letter_date": "2026-12-22",
+        "date_is_stated": False,
+        "waiver_services": False,
+    }
+    fake_openai.queue = [draft(letter=letter, language="es")]
+    answer = await engine.ask("My letter dated last Tuesday", [])
+    assert (answer.status, answer.answer, answer.language) == ("needs_detail", ASK_DATE, "es")
+    assert answer.deadlines is None
+
+
+async def test_a_won_appeal_starts_no_deadlines(engine, fake_openai):
+    """There is nothing left to fight."""
+    kind = "appeal_decision_notice"
+    letter = MemberLetter(letter_type=kind, letter_date="2026-12-01", favorable=True)
+    facts = {"letter_type": kind, "letter_date": "2026-12-01", "waiver_services": False}
+    fake_openai.queue = [draft(letter=facts)]
+    answer = await engine.ask("What now?", [], letter=letter)
+    assert answer.deadlines is None
+    assert "in the member's favor" in fake_openai.requests[0]["input"][-1]["content"]
+
+
+async def test_a_waiver_is_remembered(engine, fake_openai):
+    """Outside review is closed to waiver services, whatever the next question mentions."""
+    kind = "appeal_decision_notice"
+    letter = MemberLetter(letter_type=kind, letter_date="2026-12-20", waiver_services=True)
+    facts = {"letter_type": kind, "letter_date": "2026-12-22", "waiver_services": False}
+    fake_openai.queue = [draft(letter=facts)] * 2
+    card = (await engine.ask("It says December 22", [], letter=letter)).deadlines
+    assert card.waiver_services and "external_review" not in [d.key for d in card.deadlines]
+
+
+async def test_an_answer_can_come_from_the_letter_itself(engine, fake_openai):
+    """A renewal letter isn't in the handbook, but Nora has just read it."""
+    reply = draft(status="from_letter", answer="Reply by January 31.", citations=[])
+    fake_openai.queue = [reply]
+    letter = MemberLetter(reading="Medicaid renewal. Return the form by January 31, 2027.")
+    answer = await engine.ask("What do I need to do?", [], letter=letter)
+    assert answer.verified and answer.status == "from_letter"
+    # Without a letter the same reply has nothing behind it.
+    fake_openai.queue = [reply, reply]
+    assert not (await engine.ask("What do I need to do?", [])).verified
+
+
+async def test_a_greeting_needs_no_quote_but_cannot_hide_facts(engine, fake_openai):
+    """Thanks once came with unrelated quotes. The way round that must stay narrow."""
+    fake_openai.queue = [draft(status="chat", answer="You're welcome!")]
+    answer = await engine.ask("thank you!", [])
+    assert answer.verified and answer.citations == [] and answer.answer == "You're welcome!"
+    long = draft(status="chat", answer="word " * 60, citations=[])
+    fake_openai.queue = [long, long]
+    assert not (await engine.ask("hi", [])).verified
+
+
+@pytest.mark.parametrize(
+    ("answer", "accepted"),
+    [
+        ("$200 minus $25 leaves $175.", True),
+        ("Your share is $120.", False),  # not a sum of what was typed and quoted
+        ("You pay $200.", True),
+    ],
+)
+def test_only_sums_that_code_can_confirm_are_allowed(small_handbook, answer, accepted):
+    """Member's number and quoted allowance only, so the model can't make up a total."""
+    cited = [{"page": 1, "quote": "You get a $25 monthly allowance"}]
+    known = Known(member="It costs $200")
+    problems = check(draft(answer=answer, citations=cited), small_handbook, known)[2]
+    assert (problems == []) is accepted
+
+
+def test_dates_need_something_behind_them(small_handbook):
+    """The model may repeat a date it was given, never one it worked out."""
+    known = Known(member="dated 12/5", dates="Wednesday, December 9, 2026")
+    text = "From December 5 to December 9, not January 4. You may 30 times."
+    assert unsupported_details(text, small_handbook, known) == ["January 4"]
+
+
+def test_markers_follow_reading_order_and_point_at_real_quotes(small_handbook):
+    """The numbers on screen must match the quotes, even after one is dropped or repeated."""
+    ride, allowance = "at least two business days", "You get a $25 monthly allowance"
+    cited = [{"page": 1, "quote": q} for q in (ride, allowance, ride, "Apply for a new medical")]
+    text = "You get $25 [2]. Call first [1, 3]. Nothing here [9]."
+    answer, citations, _ = check(draft(answer=text, citations=cited), small_handbook)
+    assert answer == "You get $25[1]. Call first[2]. Nothing here.[3]"
+    assert [c.quote for c in citations] == [allowance, ride, "Apply for a new medical"]
+    assert without_markers(answer) == "You get $25. Call first. Nothing here."
+
+
+async def test_a_quote_that_is_far_too_long_is_shortened(engine, fake_openai, small_handbook):
+    """One ran to 25 lines and buried the answer."""
+    page = small_handbook.pages[1]
+    wordy = Page(**{**page.model_dump(), "text": page.text + " rides are covered." * 40})
+    engine._handbook = Handbook(title="", sha256="", pages=[wordy])
+    long = draft(citations=[{"page": 1, "quote": "rides are covered. " * 30}])
+    fake_openai.queue = [long, long]
+    answer = await engine.ask("Ride?", [])
+    assert len(fake_openai.requests) == 2 and answer.verified
+    assert len(answer.citations[0].quote.split()) <= 45
+
+
+def test_chart_rows_match_the_ages_in_the_answer(real_handbook):
+    """Only a row the conversation is about may be marked, and never a guess."""
+
+    def rows(ages, answer, member=""):
+        quote = "Vision screening: at ages 3, 4, 5, 6, 8, 10, 12 and 15."
+        reply = draft(answer=answer, citations=[{"page": 24, "quote": quote, "ages": ages}])
+        cited = check(reply, real_handbook, Known(member=member))[1][0]
+        assert cited.from_chart and cited.page == 24
+        return [r.age for r in cited.rows]
+
+    assert rows([15], "Your 15-year-old needs a vision screening.") == [15]
+    assert rows([12, 15], "At 12 and 15.") == [12, 15]
+    assert rows([], "Vision screening is on the chart.") == []
+    assert rows([40, 9], "Your child needs it.") == []  # no such row, and nobody said 9
+
+
+async def test_a_reply_that_never_comes_is_given_up(small_handbook, settings, fake_openai):
+    """A stuck call once kept a member waiting for three minutes."""
+    import asyncio
+
+    async def stuck(**_):
+        await asyncio.sleep(60)
+
+    fake_openai.responses.parse = stuck
+    quick = settings.model_copy(update={"openai_timeout_s": 0.05})
+    with pytest.raises(AssistantError, match="too long") as caught:
+        await AnswerEngine(fake_openai, small_handbook, quick).ask("Ride?", [])
+    assert caught.value.status == 504
+
+
+async def test_a_reply_that_was_cut_short_is_explained(engine, fake_openai):
+    """OpenAI can stop part-way, which leaves broken data."""
+    from nora.answers.schemas import ModelAnswer
+    from pydantic import ValidationError
+
+    try:
+        ModelAnswer.model_validate_json('{"status": "answ')
+    except ValidationError as error:
+        fake_openai.queue = [error]
+    with pytest.raises(AssistantError, match="cut short"):
+        await engine.ask("Everything about rides?", [])
+
+
+async def test_the_covers_are_part_of_what_the_model_reads(real_handbook, settings, fake_openai):
+    """The year is printed only on the cover."""
+    engine = AnswerEngine(fake_openai, real_handbook, settings)
+    quote = "2026 Member Handbook for HealthChoice Illinois"
+    fake_openai.queue = [draft(answer="2026 [1].", citations=[{"page": 0, "quote": quote}])]
+    answer = await engine.ask("What year is this handbook for?", [])
+    assert quote in fake_openai.requests[0]["input"][0]["content"][0]["text"]
+    assert (answer.citations[0].page, answer.citations[0].pdf_page) == (None, 1)
+
+
+async def test_the_last_day_goes_back_to_the_model(engine, fake_openai, monkeypatch):
+    """The first draft can't know that a deadline is today, so it is written again."""
+    monkeypatch.setattr("nora.answers.engine.today_in", lambda _: date(2026, 12, 23))
+    facts = {
+        "letter_type": "adverse_benefit_determination",
+        "letter_date": "2026-12-13",
+        "waiver_services": False,
+    }
+    fake_openai.queue = [draft(letter=facts), draft(letter=facts)]
+    answer = await engine.ask("Denied December 13. Can I keep my services?", [])
+    assert "TODAY" in fake_openai.requests[1]["input"][-1]["content"]
+    assert answer.deadlines.deadlines[0].status == "today"
+
+
+async def test_a_relatives_letter_stays_apart(engine, fake_openai):
+    """His letter must not take over her waiver or her win, and the page must know whose it is."""
+    mine = MemberLetter(
+        letter_type="adverse_benefit_determination", letter_date="2026-12-14", favorable=True
+    )
+    facts = {
+        "letter_type": "adverse_benefit_determination",
+        "letter_date": "2026-10-01",
+        "waiver_services": False,
+        "someone_else": True,
+    }
+    fake_openai.queue = [draft(letter=facts), draft(letter=facts)]
+    answer = await engine.ask("My husband's is dated October 1. When is his due?", [], letter=mine)
+    assert answer.about_someone_else
+    assert str(answer.deadlines.letter_date) == "2026-10-01"
+
+
+@pytest.mark.parametrize(
+    ("asked", "answer", "accepted"),
+    [
+        ("I have three kids in diapers", "3 x $45 is $135 a month.", True),
+        ("How much is that in a whole year?", "12 x $45 is $540 a year.", True),
+        ("I have twins. How much a year?", "2 x $45 x 12 is $1,080.", True),
+        ("I have two kids", "That is $135 a month.", False),
+        ("I was born in 1990", "That is $89,550.", False),
+    ],
+)
+def test_only_totals_from_a_quoted_amount_are_allowed(small_handbook, asked, answer, accepted):
+    """The count must be the member's own, or the twelve months of a year."""
+    found = unsupported_details(answer, small_handbook, Known(member=asked), ["up to $45 a month"])
+    # $45 itself is not in the small handbook, so leave it out.
+    assert (not [d for d in found if d != "$45"]) == accepted

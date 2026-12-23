@@ -27,5 +27,18 @@
       "Lead screening, City of Chicago: at age 3 (36 months), under both options.",
       "The City of Chicago requires a blood test to be performed at 6, 18 and 36 months of age. Or at 9, 15 and 36 months of age, in addition to the standard 12 and 24 months of age lead screening."
     ]
+  },
+  "_rows_note": "Where each age's row sits, as percentages of the page: its left edge and width, then the ruled lines from the top of the first row to the foot of the last. Months on PDF page 25, years on 26.",
+  "rows": {
+    "25": {
+      "left": 12.62, "width": 74.65,
+      "ages": [1, 2, 4, 6, 9, 12, 15, 18, 24, 30],
+      "lines": [41.24, 43.12, 45.02, 46.94, 48.82, 50.74, 52.64, 54.55, 56.47, 58.35, 60.19]
+    },
+    "26": {
+      "left": 13.26, "width": 73.53,
+      "ages": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+      "lines": [27.27, 29.09, 30.99, 32.83, 34.73, 36.59, 38.47, 40.35, 42.23, 44.11, 45.93, 47.73, 49.55, 51.34, 53.16, 54.98, 56.78, 58.6, 60.39, 62.21]
+    }
   }
 }

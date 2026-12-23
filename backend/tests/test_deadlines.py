@@ -1,4 +1,4 @@
-"""The five deadline rules, their edge cases, and their source sentences."""
+"""The six deadline rules, their edge cases, and their source sentences."""
 
 from datetime import date
 
@@ -46,6 +46,20 @@ def test_last_day_counts_as_today_and_leap_years_work():
     assert calculate(LetterType.DENIAL, date(2026, 12, 13), TODAY).deadlines[0].status == "today"
     leap = calculate(LetterType.DENIAL, date(2028, 2, 20), date(2028, 2, 21))
     assert leap.deadlines[0].due == date(2028, 3, 1)
+
+
+def test_a_missed_hearing_counts_from_the_day_the_notice_came():
+    """Without that day there are no due dates, rather than wrong ones."""
+    card = calculate(LetterType.HEARING_DISMISSAL, None, TODAY)
+    assert card.deadlines == [] and card.counted_from == "received"
+    card = calculate(LetterType.HEARING_DISMISSAL, date(2026, 12, 16), TODAY)
+    assert due(card) == {"reschedule_hearing": date(2026, 12, 26)}
+
+
+def test_the_card_remembers_a_waiver():
+    """The page sends it back when the date is corrected."""
+    kind = LetterType.APPEAL_DECISION
+    assert calculate(kind, date(2026, 12, 1), TODAY, waiver_services=True).waiver_services
 
 
 @pytest.mark.parametrize("bad", [date(2026, 12, 24), date(2019, 1, 1)])

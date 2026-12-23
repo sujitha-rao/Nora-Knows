@@ -2,6 +2,7 @@
 .env
 .env.*
 .venv
+.phoenix
 **/node_modules
 **/dist
 **/__pycache__

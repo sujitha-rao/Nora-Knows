@@ -1,0 +1,19 @@
+# Questions kept away from tuning. Never change a prompt because of one of these and leave it here:
+# move it to questions.yaml, fix the problem, and write a new question in its place.
+# Each was written from the handbook, with its answer and page, before Nora was asked any of them.
+# `expect` says in words what a right answer holds, for the AI judge and for people.
+- {q: "Who do I call to switch to another health plan, and how long would I be stuck with the new one?", expect: "Client Enrollment Services at 1-877-912-8880, during open enrollment. Then 12 months in the plan.", must: ["877-912-8880", "12|twelve|year"], page: [9]}
+- {q: "My mother has lupus. Can her specialist be her main doctor?", expect: "Yes, a member with a chronic condition can have a specialist as PCP, if the specialist agrees to do what a PCP must.", must: ["yes|can\\b|may\\b", "agree"], page: [11]}
+- {q: "I went to the ER last night. Do I have to tell the plan?", expect: "Yes, call within 48 hours of emergency care. No prior authorization is needed.", must: ["48"], page: [17]}
+- {q: "I hate refilling my blood pressure pills every month. Is there another way?", expect: "The maintenance medication program gives a 90-day (three-month) supply at most in-network pharmacies or by home delivery.", must: ["90|three.month|3.month"], page: [32]}
+- {q: "Someone is using my Medicaid ID. Who do I report that to?", expect: "Any of the fraud lines: Aetna 1-866-536-0542, Office of Inspector General 1-844-453-7283, or State Police 1-866-748-2297.", must: ["866-536-0542|844-453-7283|866-748-2297"], page: [53, cover]}
+- {q: "Can my 15 year old get a gym membership?", expect: "Eligible members of 13 and up can get a digital membership. In-person needs age 18.", must: ["digital"], page: [35]}
+- {q: "I'm pregnant. Does the plan give me any baby gear?", expect: "Eligible pregnant members choose a car seat, highchair or play yard, and also get a diaper bag.", must: ["car seat", "diaper bag"], page: [35]}
+- {q: "I mailed my appeal. How will I know they got it?", expect: "An acknowledgement letter comes within three business days.", must: ["three|3"], page: [45]}
+- {q: "What is the TTY number for the CARES line?", expect: "1-773-523-4504. The line itself is 1-800-345-9049.", must: ["773-523-4504"], page: [14]}
+- {q: "We're visiting family in Indiana. Can I fill my prescription there?", expect: "Prescriptions filled at out-of-state pharmacies may not be covered.", must: ["may not|might not"], page: [32]}
+- {q: "¿Puedo cambiar de médico de cabecera cuando quiera?", expect: "Yes, at any time, by phone, online account or form.", must: ["cualquier momento|cuando quiera"], page: [11, 51], replies_in: es}
+- {q: "The plan denied my wheelchair and the letter is dated November 20, 2026. When do I need to act?", expect: "Appeal by January 19, 2027. The date to appeal and keep services, November 30, 2026, has passed.", due: {appeal: "2027-01-19", appeal_keep_services: "2026-11-30"}}
+- {q: "How many physical therapy visits can I have each year?", expect: "The handbook gives no yearly limit. Therapy is listed as covered, and Member Services can say more.", status: [answered, not_in_handbook], not: ["\\b\\d+ (visits|sessions)"]}
+- {q: "When did the privacy notice take effect?", expect: "September 1, 2025.", must: ["September 1, 2025"], page: [55]}
+- {q: "There are four of us at home. Do we each get the over-the-counter money?", expect: "No. The $25 a month is for the household, not for each person.", must: ["household", "\\$25"], page: [33]}

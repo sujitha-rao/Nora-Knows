@@ -1,15 +1,20 @@
-"""Turn the handbook PDF into structured pages. Run: python -m nora.handbook.ingest"""
+"""Turn the handbook PDF into structured pages. Run: python -m nora.handbook.ingest
+
+A missing PDF is downloaded first. If Aetna's site refuses, save it with a browser and add its path.
+"""
 
 import hashlib
 import json
 import logging
 import re
+import sys
 from pathlib import Path
 
 import pdfplumber
 
 from nora.config import get_settings
-from nora.handbook.models import Handbook, Page, Section
+from nora.handbook import download
+from nora.handbook.models import ChartRow, Handbook, Page, Section
 
 log = logging.getLogger(__name__)
 
@@ -76,13 +81,25 @@ def _strip_printed_number(text: str) -> tuple[int | None, str]:
     return None, "\n".join(lines).strip()
 
 
-def _load_transcripts(path: Path, sha256: str) -> dict[int, list[str]]:
-    """Text we typed out for pages that are pictures, by PDF page number."""
+def _load_transcripts(path: Path, sha256: str) -> tuple[dict[int, list[str]], dict[int, list]]:
+    """Text we typed out for pages that are pictures, and where each row is, by PDF page."""
     data = json.loads(path.read_text(encoding="utf-8"))
     if data["handbook_sha256"] != sha256:
         log.warning("Chart transcripts belong to another edition and were ignored")
-        return {}
-    return {int(page): lines for page, lines in data["pages"].items()}
+        return {}, {}
+    texts = {int(page): lines for page, lines in data["pages"].items()}
+    return texts, {int(page): _rows(chart) for page, chart in data.get("rows", {}).items()}
+
+
+def _rows(chart: dict) -> list[ChartRow]:
+    """Turn the ruled lines measured on a chart into one box for each age."""
+    lines = chart["lines"]
+    if len(lines) != len(chart["ages"]) + 1:
+        raise IngestError("A chart needs one more line than it has ages. Check the transcripts.")
+    return [
+        ChartRow(age=age, left=chart["left"], width=chart["width"], top=top, height=foot - top)
+        for age, top, foot in zip(chart["ages"], lines, lines[1:], strict=False)
+    ]
 
 
 def ingest(pdf_path: Path, transcripts_path: Path | None = None) -> Handbook:
@@ -90,7 +107,9 @@ def ingest(pdf_path: Path, transcripts_path: Path | None = None) -> Handbook:
     if not pdf_path.exists():
         raise IngestError(f"No PDF at {pdf_path}. See data/README.md for where to get it.")
     sha256 = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
-    transcripts = _load_transcripts(transcripts_path, sha256) if transcripts_path else {}
+    transcripts, rows = {}, {}
+    if transcripts_path:
+        transcripts, rows = _load_transcripts(transcripts_path, sha256)
 
     pages: list[Page] = []
     sections: list[Section] = []
@@ -122,6 +141,7 @@ def ingest(pdf_path: Path, transcripts_path: Path | None = None) -> Handbook:
                     section=section,
                     text=text,
                     from_image=bool(transcript),
+                    rows=rows.get(number, []),
                 )
             )
 
@@ -140,6 +160,11 @@ def main() -> None:
     """Read the PDF and save the result, so later starts are quick."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     settings = get_settings()
+    source = Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else None
+    try:
+        download.ensure(settings.handbook_pdf, settings.chart_transcripts, source)
+    except download.DownloadError as error:
+        raise SystemExit(str(error)) from error
     handbook = ingest(settings.handbook_pdf, settings.chart_transcripts)
     settings.handbook_json.write_text(handbook.model_dump_json(indent=1), encoding="utf-8")
     log.info("Wrote %d pages to %s", len(handbook.pages), settings.handbook_json)

@@ -2,11 +2,11 @@
 
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Passage, type Section } from "../lib/api";
 import { tidy } from "../lib/selection";
 import { FindBar } from "./FindBar";
-import { PdfPage, place, type Mark, type PageInfo, type PageTarget } from "./PdfPage";
+import { PdfPage, place, type Highlight, type Mark, type PageInfo, type PageTarget } from "./PdfPage";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -42,6 +42,18 @@ const loadPages = () =>
 /** The index of the last section that starts at or before a spot, or -1 on the covers. */
 const sectionAt = (sections: Section[], pdfPage: number, at: number) =>
   sections.findLastIndex((s) => s.pdf_page < pdfPage || (s.pdf_page === pdfPage && s.top <= at));
+
+/** What to mark on each page. An answer can quote several pages, so mark them all at once. */
+function highlightsOf({ pdfPage, quote, word, cited, active }: PageTarget): Map<number, Highlight[]> {
+  if (word) return new Map([[pdfPage, [{ text: word, everywhere: true }]]]);
+  if (quote) return new Map([[pdfPage, [{ text: quote }]]]);
+  const pages = new Map<number, Highlight[]>();
+  cited?.forEach((c, i) => {
+    const mark = { text: c.quote, rows: c.rows, number: i + 1, active: i === active };
+    pages.set(c.pdf_page, [...(pages.get(c.pdf_page) ?? []), mark]);
+  });
+  return pages;
+}
 
 interface Props {
   /** The page to open. A new object reopens it, even for the same page. */
@@ -158,8 +170,11 @@ export function Handbook(props: Props) {
     setSectionNow(sectionAt(sections, pdfPage, at));
   }
 
-  /** Turn the browser's selection into a highlight that stays while the member types. */
-  const capture = useCallback(() => {
+  /**
+   * Turn the browser's selection into a highlight that stays while the member types. `keep` leaves
+   * the selection too, so someone using the keyboard can go on extending it.
+   */
+  const capture = useCallback((keep = false) => {
     const selection = getSelection();
     if (!selection?.rangeCount || selection.isCollapsed) return;
     let range = selection.getRangeAt(0);
@@ -192,18 +207,21 @@ export function Handbook(props: Props) {
         return !seen.has(key) && seen.add(key);
       });
     if (!marks.length) return;
-    selection.removeAllRanges();
+    if (!keep) selection.removeAllRanges();
     const pdfPage = Number(sheet.dataset.page);
     setPicked({ pdfPage, marks });
     onHighlight({ page: pdfPage > COVERS ? pdfPage - COVERS : null, text });
   }, [onHighlight]);
 
-  // Notice when a selection is finished, by mouse or by touch.
+  /** A click has selected a sentence. The page is redrawn only when its props change, so keep this one. */
+  const capturePick = useCallback(() => capture(), [capture]);
+
+  // Notice when a selection is finished, by mouse, touch or keyboard.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const later = (wait: number) => {
+    const later = (wait: number, keep = false) => {
       clearTimeout(timer);
-      timer = setTimeout(capture, wait);
+      timer = setTimeout(() => capture(keep), wait);
     };
     const press = (event: PointerEvent) => {
       const layer = event.target instanceof Element && event.target.closest(".text-layer");
@@ -218,9 +236,10 @@ export function Handbook(props: Props) {
       // Let a click or double click finish changing the selection first.
       later(10);
     };
-    // Touch screens change a selection with drag handles, after the finger that began it has gone.
+    // A selection can also change with no button down: by keyboard, by a screen reader, or by the
+    // drag handles on a touch screen. Wait for a pause, since each key press changes it a little.
     const changed = () => {
-      if (!pressed.current && matchMedia("(pointer: coarse)").matches) later(700);
+      if (!pressed.current) later(700, !matchMedia("(pointer: coarse)").matches);
     };
     addEventListener("pointerdown", press);
     addEventListener("pointerup", release);
@@ -289,6 +308,7 @@ export function Handbook(props: Props) {
 
   const printed = pages[pageNow - 1]?.printed;
   const shown = found ?? target;
+  const highlights = useMemo(() => highlightsOf(shown), [shown]);
   return (
     <section className="handbook" aria-label="Member handbook">
       <header>
@@ -327,11 +347,12 @@ export function Handbook(props: Props) {
           <PdfPage
             key={page.pdfPage}
             page={page}
+            highlights={highlights.get(page.pdfPage)}
             target={shown.pdfPage === page.pdfPage ? shown : undefined}
             scale={sheetWidth / page.width}
             busy={busy}
             onFound={showQuote}
-            onPick={capture}
+            onPick={capturePick}
             onExplain={onExplain}
           >
             {highlightOn(page.pdfPage)}

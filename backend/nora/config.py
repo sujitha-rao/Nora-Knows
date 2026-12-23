@@ -30,14 +30,23 @@ class Settings(BaseSettings):
     live_model: str = "gpt-live-1.2"
     live_backend_model: str = "gpt-6-luna"
     live_voice: str = "marin"
-    openai_timeout_s: float = 60.0
+    # Reviews failed accuracy checks (evals/). Not the model that answers, so it isn't marking
+    # its own work.
+    judge_model: str = "gpt-6.2-astra"
+    openai_timeout_s: float = 30.0  # for a whole call, any second try included
 
     # Limits that protect the key owner's bill.
+    daily_budget_usd: float = 5.0  # for everyone together; 0 means no limit
     live_max_seconds: int = 300
     asks_per_minute: int = 20
     letters_per_minute: int = 6
     live_starts_per_hour: int = 12
     max_image_bytes: int = 8 * 1024 * 1024
+    max_json_bytes: int = 256 * 1024
+
+    # A code visitors must type before they can use Nora. Set one on any copy others can reach.
+    access_code: SecretStr = SecretStr("")
+    sign_ins_per_minute: int = 5  # for each visitor, so a code can't be guessed quickly
 
     # Web addresses that may call the API: the development server, then Nora herself.
     allowed_origins: list[str] = [
@@ -46,6 +55,11 @@ class Settings(BaseSettings):
         "http://localhost:8000",
         "http://127.0.0.1:8000",
     ]
+    # Tracing, for the Arize Phoenix dashboard. See docs/observability.md.
+    tracing: bool = False
+    # Also record questions, answers and what letters say. Only for made-up test data.
+    trace_content: bool = False
+    trace_url: str = "http://127.0.0.1:6006/v1/traces"
     timezone: str = "America/Chicago"
     log_level: str = "INFO"
 
