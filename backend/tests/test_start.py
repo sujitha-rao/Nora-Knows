@@ -1,5 +1,4 @@
 import pytest
-
 from nora import __main__ as start
 
 
