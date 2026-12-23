@@ -37,6 +37,8 @@ Live sessions end after five minutes, enforced by the server. Change this with `
 
 ## When the handbook changes
 
+Tests compare the deadline rules in `deadlines.py` and the appeal address in `appeals.py` with the handbook, and fail if a new edition changes them.
+
 1. Replace `data/handbook.pdf` and run `python -m nora.handbook.ingest`.
 2. If it stops at a picture page, re-check `data/chart_transcripts.json` against the new PDF by eye, then update its `handbook_sha256`.
 3. Run `pytest`. A failing deadline test means a rule or its wording moved. Read the new page before editing `deadlines.py`.

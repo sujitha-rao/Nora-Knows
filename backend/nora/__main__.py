@@ -1,7 +1,11 @@
 """Start Nora and open it in the browser. Run: python -m nora"""
 
 import json
+import os
+import shutil
+import signal
 import socket
+import subprocess
 import threading
 import time
 import urllib.request
@@ -11,9 +15,11 @@ import uvicorn
 
 HOST, PORT = "127.0.0.1", 8000
 SITE = f"http://localhost:{PORT}"
+STOP_SECONDS = 10  # how long an older copy gets to finish before we give up
 
 
 def nora_is_up() -> bool:
+    """Is the program on our port a copy of Nora? Any other program gives False."""
     try:
         with urllib.request.urlopen(f"http://{HOST}:{PORT}/api/health", timeout=2) as reply:  # noqa: S310
             return "handbook" in json.load(reply)
@@ -22,11 +28,39 @@ def nora_is_up() -> bool:
 
 
 def port_is_taken() -> bool:
+    """Is any program at all listening on our port?"""
     with socket.socket() as probe:
         return probe.connect_ex((HOST, PORT)) == 0
 
 
+def listener_pids() -> list[int]:
+    """Process ids listening on our port. Empty where `lsof` is missing, such as Windows."""
+    lsof = shutil.which("lsof")
+    if not lsof:
+        return []
+    command = [lsof, "-t", f"-iTCP:{PORT}", "-sTCP:LISTEN"]
+    found = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
+    return [int(line) for line in found.stdout.split()]
+
+
+def stop_older_copy() -> bool:
+    """Ask the running Nora to quit, and report whether the port is free again.
+
+    A copy left running keeps its old code. The page would then talk to a server that
+    doesn't know the newest features, so starting Nora always replaces it.
+    """
+    for pid in listener_pids():
+        os.kill(pid, signal.SIGTERM)
+    give_up_at = time.monotonic() + STOP_SECONDS
+    while port_is_taken():
+        if time.monotonic() > give_up_at:
+            return False
+        time.sleep(0.2)
+    return True
+
+
 def open_when_ready() -> None:
+    """Wait for the server to answer, then open the browser. Runs beside the server."""
     for _ in range(60):
         if nora_is_up():
             webbrowser.open(SITE)
@@ -35,12 +69,12 @@ def open_when_ready() -> None:
 
 
 def main() -> None:
+    """Replace an older copy if there is one, then start the server."""
     if nora_is_up():
-        print(f"Nora is already running, so I opened {SITE}.")
-        print("To restart it, stop the other copy first with Control+C in its window.")
-        webbrowser.open(SITE)
-        return
-    if port_is_taken():
+        print("Nora is already running. Restarting it so you get the newest version.")
+        if not stop_older_copy():
+            raise SystemExit("Couldn't stop the other copy. Press Control+C in its window first.")
+    elif port_is_taken():
         raise SystemExit(f"Another program is using port {PORT}. Close it, then try again.")
     threading.Thread(target=open_when_ready, daemon=True).start()
     uvicorn.run("nora.main:app", host=HOST, port=PORT)

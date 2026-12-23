@@ -1,11 +1,16 @@
 /** Runs the tools the live model asks for, using the same checked API as typed questions. */
 
-import type { Answer, Api, DeadlineCard, LetterResult, LetterType, Turn } from "./api";
+import type { Answer, Api, DeadlineCard, LetterResult, LetterType, Passage, Turn } from "./api";
 import { deadlineSummary, describeLetter } from "./conversation";
 
+/** What the tools need from the app. Passed in, so tests can replace any part. */
 export interface ToolContext {
   api: Api;
   history: () => Turn[];
+  /** What the member has highlighted right now, so "what does this mean?" works by voice. */
+  passage: () => Passage | null;
+  /** The language chosen for answers, or null to follow the member. */
+  language: () => string | null;
   /** Resolves to null when the camera is off. */
   photo: () => Promise<Blob | null>;
   showAnswer: (answer: Answer) => void;
@@ -13,12 +18,18 @@ export interface ToolContext {
   showDeadlines: (card: DeadlineCard) => void;
 }
 
+/** Run one tool. The result goes to the model, so errors are returned as text and never thrown. */
 export async function runTool(name: string, rawArguments: string, context: ToolContext): Promise<object> {
   try {
     const args = JSON.parse(rawArguments || "{}");
     switch (name) {
       case "ask_handbook": {
-        const answer = await context.api.ask(String(args.question).slice(0, 1000), context.history());
+        const answer = await context.api.ask(
+          String(args.question).slice(0, 1000),
+          context.history(),
+          context.passage(),
+          context.language(),
+        );
         context.showAnswer(answer);
         return {
           status: answer.status,

@@ -4,6 +4,7 @@ The voice model talks. A small backend model picks one of three tools. The tools
 this app's own API, so spoken answers pass the same checks as typed ones.
 """
 
+# For the model that listens and speaks.
 VOICE = """\
 You are Nora, a warm, calm guide to the Aetna Better Health of Illinois member handbook. You are
 an independent demo, not Aetna staff. Speak plainly and briefly: one or two short sentences, then
@@ -34,6 +35,7 @@ If the member describes an emergency, tell them right away to call 911, or 988 f
 health crisis. Do this before anything else and without delegating.
 """
 
+# For the small model behind it, which picks a tool.
 BACKEND = """\
 ## Voice conversation context
 You support a spoken conversation. Transcripts can contain mistakes and later corrections. Use the
@@ -56,6 +58,7 @@ phone numbers exactly as the tool gave them. If the tool failed, say what went w
 next step.
 """
 
+# The three tools. The browser runs them through this app's own API.
 TOOLS = [
     {
         "type": "function",

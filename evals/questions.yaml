@@ -16,7 +16,8 @@
 - {q: "How much is the diaper voucher and up to what age?", must: ["\\$45", "30 months|2\\.5"], page: [35]}
 - {q: "At what ages does my child need lead screening if we live in Chicago?", must: ["12", "24", "36|3 years|age 3"], page: [21, 22, 23, 24]}
 - {q: "Does my 9 year old need a hearing screening according to the chart?", must: ["not|isn't|no\\b|doesn't"], page: [24]}
-- {q: "Which vaccines ages are marked for teenagers on the screening chart?", must: ["11", "12", "13", "16"], page: [24]}
+- {q: "Which vaccines ages are marked for teenagers on the screening chart?", must: ["13", "16"], page: [24]}
+- {q: "List every age in years when the chart marks vaccines.", must: ["4", "5", "6", "11", "12", "13", "16"], page: [24]}
 - {q: "Do I need a referral to see a specialist?", must: ["don't|not|no\\b"], page: [10, 12, 18]}
 - {q: "How soon should I get an urgent visit?", must: ["1|one"], page: [16]}
 - {q: "When can I change my health plan?", must: ["open enrollment", "60"], page: [9]}
@@ -31,3 +32,19 @@
 - {q: "My denial letter is dated December 1, 2026. When is my appeal due?", due: {appeal: "2027-01-30", appeal_keep_services: "2026-12-11"}}
 - {q: "I got the decision notice on my appeal, dated December 10 2026. What are my deadlines?", due: {hearing: "2027-04-09", external_review: "2027-01-09", hearing_keep_services: "2026-12-20"}}
 - {q: "I got a letter dated December 1. When is my deadline?", status: [needs_detail]}
+# Highlighted words, as sent when someone selects text on a page.
+- {q: "What does this mean for me?", passage: {page: 34, text: "Curb-to-curb service when needed."}, must: ["curb"], page: [34]}
+- {q: "What does this mean for me?", passage: {page: 48, text: "Your appeal will be dismissed if you, or your authorized representative, do not appear at the hearing"}, must: ["postpone|resched|new date|move the hearing"], page: [48]}
+- {q: "How long is that?", passage: {page: 47, text: "you must ask for a State Fair Hearing Appeal within ten (10) calendar days of the date on the Decision Notice"}, must: ["10|ten"], page: [47]}
+- {q: "What does this mean for me?", passage: {page: 24, text: "The whole chart on this page."}, must: ["screen|visit|check"], page: [22, 23, 24]}
+- {q: "What does this mean for me?", passage: {page: 18, text: "Some services need prior authorization."}, must: ["provider|doctor"], page: [18]}
+# This one was once answered about language help, because an old server dropped the highlight.
+- {q: "What does this mean for me?", passage: {page: 8, text: "You'll get a Member ID card within five days of enrolling with Aetna Better Health of Illinois"}, must: ["card", "five|5"], not: ["interpreter"], page: [8]}
+# Summaries, translation, chosen languages and longer answers.
+- {q: "Summarize this section.", passage: {page: 30, text: "The whole section \"Dental services\", from page 30 to page 30."}, must: ["^- ", "dent"], page: [30]}
+- {q: "Summarize this section.", passage: {page: 43, text: "The whole section \"Grievances and Appeals\", from page 43 to page 50."}, must: ["60|sixty", "120", "10|ten"], page: [43, 44, 45, 46, 47, 48, 49, 50]}
+- {q: "What are the most important things to know?", status: [answered]}
+- {q: "How do I get a ride to my doctor?", language: Spanish, must: ["1-866-329-4701", "gratis|gratuit", "días"], page: [34, 15], replies_in: es}
+- {q: "What does this mean for me?", language: Polish, passage: {page: 8, text: "You should always carry your card with you."}, must: ["kart"], page: [8], replies_in: pl}
+- {q: "Translate this into Arabic.", language: Arabic, passage: {page: 8, text: "You should always carry your card with you."}, must: ["بطاقت"], page: [8], replies_in: ar}
+- {q: "¿Cubren los lentes?", must: ["100"], page: [31], replies_in: es}

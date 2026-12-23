@@ -6,6 +6,7 @@
   --wash: #f3f6f4;
   --line: #c9d3cd;
   --marker: #ffdf4f;
+  --mine: #a9dcff;
   --alert: #b3341f;
   --alert-wash: #fdece8;
   font-family: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
@@ -42,6 +43,10 @@ button {
   font-weight: 600;
   cursor: pointer;
 }
+textarea {
+  font: inherit;
+  color: inherit;
+}
 button:hover:not(:disabled) {
   background: var(--desk);
 }
@@ -71,7 +76,9 @@ button.primary:hover:not(:disabled) {
 .app {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100dvh;
+  overflow: clip; /* only the two panes scroll */
 }
 .conversation {
   display: flex;
@@ -103,6 +110,26 @@ mark {
 .open-page,
 .close-page {
   display: none;
+}
+
+.top {
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+.top-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+  font-size: 0.92rem;
+}
+.top-tools select,
+.top-tools button {
+  min-height: 40px;
+  padding: 0.3rem 0.6rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
 }
 
 .messages {
@@ -169,6 +196,28 @@ mark {
 .bubble.emergency > p {
   font-size: 1.2rem;
   font-weight: 700;
+}
+.prose > * + * {
+  margin-top: 0.6rem;
+}
+/* Quieter than the follow-up questions, since they come with every answer. */
+.answer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  font-size: 0.9rem;
+}
+.answer-tools button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.answer-tools button:hover:not(:disabled) {
+  background: none;
+  text-decoration-thickness: 2px;
 }
 .citations {
   list-style: none;
@@ -280,6 +329,47 @@ button.cite:hover:not(:disabled) {
 .deadlines .cite {
   margin-top: 0.35rem;
 }
+/* The appeal letter, inside the card of due dates. */
+.write-appeal {
+  margin: 0 1rem 1rem;
+}
+.appeal {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  padding: 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+.appeal label:not(.check) {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  font-weight: 600;
+}
+.appeal label > input:not([type="checkbox"]),
+.appeal textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: 5px;
+  background: var(--paper);
+  font-weight: 400;
+  resize: vertical;
+}
+.appeal .check {
+  display: flex;
+  align-items: start;
+  gap: 0.5rem;
+}
+.appeal .check input {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin-top: 0.15rem;
+}
+
 .caution {
   padding: 0.75rem 1rem;
   border-top: 1px solid var(--line);
@@ -359,11 +449,29 @@ aside {
   gap: 0.5rem;
   padding: 1rem 1.5rem 0.5rem;
 }
-.handbook h2 {
-  flex: 1;
-  font-size: 1rem;
+.handbook header label {
+  font-weight: 600;
 }
+.handbook select {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0.4rem 0.6rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.handbook h2 {
+  font-size: 1rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* The scrolling stack of pages. Positioned, so each page can report where it sits in it. */
 .desk {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -373,7 +481,7 @@ aside {
   position: relative;
   width: 100%;
   max-width: 850px;
-  margin-inline: auto;
+  margin: 0 auto 1rem;
   background: var(--paper);
   box-shadow: 0 1px 3px rgb(23 48 43 / 0.3);
 }
@@ -395,6 +503,148 @@ aside {
   }
 }
 
+.mark.mine {
+  background: var(--mine);
+}
+.handbook {
+  container-type: inline-size;
+}
+.page-tools,
+.find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.page-tools {
+  padding: 0 1.5rem 0.5rem;
+}
+.find {
+  flex: 1 1 17rem;
+}
+.find input {
+  flex: 1;
+  min-width: 7rem;
+  min-height: 40px;
+  padding: 0.4rem 0.6rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+}
+.find span {
+  font-size: 0.9rem;
+}
+.find span:empty {
+  display: none;
+}
+.hint {
+  padding: 0 1.5rem 0.5rem;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+.explain-chart {
+  position: absolute;
+  z-index: 2;
+  top: 1%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* PDF.js measures letters on this canvas. Left in the layout, it makes the whole page scroll. */
+.hiddenCanvasElement {
+  display: none;
+}
+/* Invisible words laid over the picture of the page. PDF.js sets each word's position. */
+.text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  transform-origin: 0 0;
+  forced-color-adjust: none;
+}
+.text-layer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+}
+.text-layer ::selection {
+  background: rgb(60 160 235 / 0.35);
+}
+.text-layer br::selection {
+  background: transparent;
+}
+/* Stops a drag past the last word from selecting the whole page. */
+.end-of-content {
+  position: absolute;
+  inset: 100% 0 0;
+  user-select: none;
+}
+.selecting .end-of-content {
+  top: 0;
+}
+.text-layer span {
+  z-index: 1;
+}
+.menu {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  width: max-content;
+  max-width: 96%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.5rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+/* A narrow pane puts the page number above the list of sections. */
+@container (max-width: 480px) {
+  .handbook header {
+    flex-wrap: wrap;
+  }
+  .handbook h2 {
+    order: -1;
+    flex-basis: 100%;
+  }
+}
+
+/* The highlighted words, shown above the question box. */
+.about {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: start;
+  gap: 0.75rem;
+  font-size: 0.92rem;
+}
+.about p {
+  flex: 1;
+  max-height: 4.5em;
+  overflow-y: auto;
+}
+.about mark {
+  background: var(--mine);
+}
+.bubble blockquote {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--mine);
+  font-size: 0.92rem;
+}
+.bubble cite {
+  font-size: 0.85rem;
+  font-style: normal;
+  font-weight: 600;
+}
+
 @media (max-width: 860px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
@@ -414,6 +664,15 @@ aside {
     flex: 1;
     min-height: 0;
   }
+  /* The name and Handbook share the first line, with the tools below. */
+  .top-tools {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .top-tools select {
+    flex: 1;
+    min-width: 0;
+  }
   .open-page {
     display: block;
   }
@@ -425,6 +684,8 @@ aside {
     padding-inline: 1rem;
   }
   .handbook header,
+  .page-tools,
+  .hint,
   .desk {
     padding-inline: 1rem;
   }
@@ -437,5 +698,52 @@ aside {
   * {
     animation: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* "Print or save" prints the conversation alone, at full length. */
+@media print {
+  :root {
+    font-size: 12pt;
+    background: none;
+  }
+  .app {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+  aside,
+  .top-tools,
+  .open-page,
+  .camera,
+  .live,
+  .composer,
+  .answer-tools,
+  .follow-ups,
+  .appeal button,
+  .write-appeal {
+    display: none !important;
+  }
+  .conversation,
+  .messages {
+    display: block !important;
+    overflow: visible;
+  }
+  .conversation > * {
+    max-width: none;
+    padding-inline: 0;
+  }
+  .bubble {
+    margin-bottom: 1.25rem;
+  }
+  .deadlines li,
+  .citations li,
+  .bubble.user {
+    break-inside: avoid;
+  }
+  /* Keep the marker yellow, which browsers drop by default. */
+  .bubble,
+  .cite {
+    print-color-adjust: exact;
   }
 }

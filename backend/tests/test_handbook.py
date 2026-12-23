@@ -1,3 +1,5 @@
+"""Reading the PDF: pages, columns, sections, and finding quotes."""
+
 import json
 
 import pytest
@@ -6,6 +8,7 @@ from nora.handbook.models import normalize
 
 
 def test_pages_sections_and_numbers(small_handbook):
+    """Each page knows its printed number and section."""
     assert [(p.printed_page, p.section) for p in small_handbook.pages] == [
         (None, "Sample Plan"),
         (1, "Rides"),
@@ -14,17 +17,20 @@ def test_pages_sections_and_numbers(small_handbook):
 
 
 def test_columns_are_read_one_at_a_time(small_handbook):
+    """Side-by-side columns must not be mixed into one sentence."""
     page = small_handbook.by_printed_page[2]
     assert "add your baby to your medical card within 45 days of birth" in page.normalized
     assert "apply for a new medical card within 45 days of birth" in page.normalized
 
 
 def test_find_quote_corrects_the_page(small_handbook):
+    """A quote is found even when the page number is wrong."""
     assert small_handbook.find_quote("You get a $25 monthly allowance", near=2).printed_page == 1
     assert small_handbook.find_quote("You get a $99 monthly allowance", near=1) is None
 
 
 def test_very_short_quotes_do_not_count(small_handbook):
+    """A few common letters are not evidence."""
     assert small_handbook.find_quote("a", near=1) is None
 
 
@@ -38,15 +44,18 @@ def test_very_short_quotes_do_not_count(small_handbook):
     ],
 )
 def test_normalize(raw, expected):
+    """Differences in spacing, case and punctuation do not hide a match."""
     assert normalize(raw) == expected
 
 
 def test_missing_pdf_explains_itself(tmp_path):
+    """The error says where to get the file."""
     with pytest.raises(IngestError, match="README"):
         ingest(tmp_path / "nothing.pdf")
 
 
 def test_transcripts_for_another_edition_are_ignored(small_pdf, tmp_path):
+    """Old chart text must not be mixed with a new handbook."""
     path = tmp_path / "charts.json"
     path.write_text(json.dumps({"handbook_sha256": "other", "pages": {"2": ["wrong"]}}))
     assert "wrong" not in ingest(small_pdf, path).as_prompt()
@@ -56,6 +65,7 @@ def test_transcripts_for_another_edition_are_ignored(small_pdf, tmp_path):
 
 
 def test_real_handbook_is_complete(real_handbook):
+    """Every page of Aetna's handbook was read."""
     assert len(real_handbook.pages) == 63
     assert list(real_handbook.by_printed_page) == list(range(1, 62))
     assert all(p.text for p in real_handbook.by_printed_page.values())
@@ -72,4 +82,23 @@ def test_real_handbook_is_complete(real_handbook):
     ],
 )
 def test_real_handbook_reads_in_order(real_handbook, page, text):
+    """Sentences on the trickiest pages come out whole."""
     assert text in real_handbook.by_printed_page[page].normalized
+
+
+def test_sections_point_to_their_pages(small_handbook):
+    """Each heading leads to the page it is printed on."""
+    found = [(s.title, s.level, s.printed_page, s.pdf_page) for s in small_handbook.sections]
+    assert found == [("Rides", 1, 1, 2), ("Babies", 1, 2, 3)]
+
+
+def test_real_sections(real_handbook):
+    """Headings of every size in Aetna's handbook are found, in reading order."""
+    pages = {(s.title, s.level): s.printed_page for s in real_handbook.sections}
+    assert pages[("Dental services", 1)] == 30
+    assert pages[("Over-the-Counter benefit", 2)] == 33
+    assert pages[("State Fair Hearing", 2)] == 47
+    wrapped = "Early and Periodic Screening, Diagnostic and Treatment program"
+    assert pages[(wrapped, 1)] == 21
+    order = [(s.pdf_page, s.top) for s in real_handbook.sections]
+    assert order == sorted(order)

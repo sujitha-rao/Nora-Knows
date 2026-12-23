@@ -7,7 +7,15 @@ from datetime import date
 from openai import AsyncOpenAI
 
 from nora.answers import prompts
-from nora.answers.schemas import Answer, LetterFacts, ModelAnswer, Status, Turn
+from nora.answers.schemas import (
+    Answer,
+    Language,
+    LetterFacts,
+    ModelAnswer,
+    Passage,
+    Status,
+    Turn,
+)
 from nora.answers.verify import check
 from nora.config import Settings
 from nora.deadlines import DeadlineCard, DeadlineError, calculate, long_date, today_in
@@ -23,6 +31,8 @@ UNVERIFIED = (
 
 
 class AnswerEngine:
+    """Asks the model, checks its answer, and gives it one chance to fix mistakes."""
+
     def __init__(self, client: AsyncOpenAI, handbook: Handbook, settings: Settings):
         self._client = client
         self._handbook = handbook
@@ -39,17 +49,26 @@ class AnswerEngine:
             ],
         }
 
-    async def ask(self, question: str, history: list[Turn]) -> Answer:
+    async def ask(
+        self,
+        question: str,
+        history: list[Turn],
+        passage: Passage | None = None,
+        language: Language | None = None,
+    ) -> Answer:
+        """Return a checked answer, or say plainly that none could be confirmed."""
         today = today_in(self._settings.timezone)
         conversation = [
             self._prefix,
             {"role": "developer", "content": f"Today is {long_date(today)}."},
             *({"role": turn.role, "content": turn.text} for turn in history),
-            {"role": "user", "content": question},
+            *prompts.reply_in(language),
+            {"role": "user", "content": prompts.with_passage(question, passage)},
         ]
         draft = await self._draft(conversation)
         citations, problems = check(draft, self._handbook)
         if problems:
+            # Show the model exactly what failed and let it try once more.
             log.warning("answer_retry problems=%d", len(problems))
             conversation += [
                 {"role": "assistant", "content": draft.model_dump_json()},
@@ -57,6 +76,7 @@ class AnswerEngine:
             ]
             draft = await self._draft(conversation)
             citations, problems = check(draft, self._handbook)
+        # Advice to call 911 is always shown, even if a quote with it could not be confirmed.
         if problems and draft.status != Status.EMERGENCY:
             log.error("answer_rejected problems=%d", len(problems))
             return Answer(
@@ -67,6 +87,7 @@ class AnswerEngine:
         return Answer(
             status=Status.NEEDS_DETAIL if date_problem else draft.status,
             answer=date_problem or draft.answer,
+            language="en" if date_problem else draft.language,
             citations=citations,
             verified=not problems,
             deadlines=card,
@@ -74,6 +95,7 @@ class AnswerEngine:
         )
 
     async def _draft(self, conversation: list[dict]) -> ModelAnswer:
+        """Make one call to the model. The reply always has the shape of ModelAnswer."""
         started = time.perf_counter()
         with friendly_errors("answer questions"):
             response = await self._client.responses.parse(
@@ -84,7 +106,7 @@ class AnswerEngine:
                 text={"verbosity": "low"},
                 max_output_tokens=self._settings.max_output_tokens,
                 prompt_cache_options={"mode": "explicit"},
-                store=False,
+                store=False,  # OpenAI keeps no copy of the conversation
             )
         usage = response.usage
         if usage:
@@ -104,6 +126,7 @@ class AnswerEngine:
 def _deadline_card(
     letter: LetterFacts | None, today: date
 ) -> tuple[DeadlineCard | None, str | None]:
+    """Due dates for the member's letter, or a message about what is wrong with its date."""
     if letter is None:
         return None, None
     try:

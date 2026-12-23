@@ -2,8 +2,10 @@
 
 import { ApiError, type Turn } from "./api";
 
+/** Where the session is, from pressing Talk to hanging up. */
 export type LiveState = "off" | "connecting" | "on";
 
+/** What the app does when something happens in the session. */
 export interface LiveHandlers {
   onState: (state: LiveState, reason?: string) => void;
   onSpeech: (role: "user" | "nora", delta: string) => void;
@@ -11,21 +13,24 @@ export interface LiveHandlers {
   onAudio: (stream: MediaStream) => void;
 }
 
+/** Swaps our connection offer for OpenAI's answer, through Nora's server. */
 type Connect = (sdp: string, history: Turn[]) => Promise<{ sdp: string; max_seconds: number }>;
 
+/** Plain words for the reasons a session can end. */
 const ENDINGS: Record<string, string> = {
   expired: "The conversation reached its time limit.",
   content: "OpenAI ended the conversation for safety reasons.",
   connection_lost: "The connection dropped. Press Talk to start again.",
 };
 
+/** One conversation by voice, from pressing Talk to hanging up. A new one is made each time. */
 export class LiveSession {
   private peer?: RTCPeerConnection;
   private channel?: RTCDataChannel;
   private microphone?: MediaStream;
   private videoSender?: RTCRtpSender;
-  private done = new Set<string>();
-  private pending = 0;
+  private done = new Set<string>(); // tool calls already handled, since events can repeat
+  private pending = 0; // tool calls still running
   private owed = false; // results were sent and the backend still has to be resumed
   private busy = false; // the backend turn that asked for the tool has not finished
   private timer?: ReturnType<typeof setTimeout>;
@@ -36,6 +41,7 @@ export class LiveSession {
     private handlers: LiveHandlers,
   ) {}
 
+  /** Open the microphone and connect. Failures are reported through onState. */
   async start(history: Turn[]) {
     this.handlers.onState("connecting");
     try {
@@ -53,6 +59,7 @@ export class LiveSession {
       this.channel.onmessage = ({ data }) => void this.receive(JSON.parse(data));
       this.channel.onclose = () => this.finish();
 
+      // Make an offer, send it through our server, and apply the answer that comes back.
       await peer.setLocalDescription(await peer.createOffer());
       await gathered(peer);
       const reply = await this.connect(peer.localDescription!.sdp, history);
@@ -74,6 +81,7 @@ export class LiveSession {
     );
   }
 
+  /** Muting stops the sound here but keeps the session open. */
   setMuted(muted: boolean) {
     for (const track of this.microphone?.getAudioTracks() ?? []) track.enabled = !muted;
   }
@@ -83,11 +91,13 @@ export class LiveSession {
     this.send({ type: "session.thinking.append", delegation_id: null, content: content.slice(0, 1500) });
   }
 
+  /** Hang up. */
   stop(reason?: string) {
     this.send({ type: "session.close" });
     this.finish(reason);
   }
 
+  /** Handle one event from OpenAI. */
   async receive(event: any) {
     switch (event.type) {
       case "session.started":
@@ -110,6 +120,7 @@ export class LiveSession {
     }
   }
 
+  /** Run a tool the model asked for and send back its result. */
   private async maybeRunTool(item: { type: string; call_id: string; name: string; arguments: string }) {
     if (item?.type !== "function_call" || this.done.has(item.call_id)) return;
     this.done.add(item.call_id);
@@ -137,12 +148,14 @@ export class LiveSession {
     this.send({ type: "response.create" });
   }
 
+  /** Send an event, if the connection is still open. */
   private send(event: object) {
     if (this.channel?.readyState === "open") {
       this.channel.send(JSON.stringify({ event_id: crypto.randomUUID(), ...event }));
     }
   }
 
+  /** End once only, however many ways the ending is reported. */
   private finish(reason?: string) {
     if (this.ended) return;
     this.ended = true;
@@ -150,6 +163,7 @@ export class LiveSession {
     this.handlers.onState("off", reason);
   }
 
+  /** Let go of the microphone and the connection. */
   private release() {
     clearTimeout(this.timer);
     this.microphone?.getTracks().forEach((t) => t.stop());
@@ -158,6 +172,7 @@ export class LiveSession {
   }
 }
 
+/** Wait until the offer lists every network route, or five seconds at most. */
 function gathered(peer: RTCPeerConnection): Promise<void> {
   if (peer.iceGatheringState === "complete") return Promise.resolve();
   return new Promise((resolve) => {
@@ -171,6 +186,7 @@ function gathered(peer: RTCPeerConnection): Promise<void> {
   });
 }
 
+/** Say why the microphone, camera or session did not start, and what to do. */
 export function explain(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   const name = error instanceof DOMException ? error.name : "";

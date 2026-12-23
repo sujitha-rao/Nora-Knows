@@ -1,10 +1,16 @@
+"""The API as the browser uses it, including its limits and safety checks."""
+
 import io
+import json
 import logging
+import re
 
 import pytest
 from fastapi.testclient import TestClient
+from nora.answers.schemas import Language
+from nora.config import ROOT
 from nora.letters.reader import ModelLetter, clean_image
-from nora.main import create_app
+from nora.main import API_VERSION, create_app, load_handbook
 from nora.openai_client import AssistantError
 from PIL import Image
 
@@ -12,12 +18,14 @@ from tests.conftest import draft
 
 
 def photo(kind="JPEG", **save) -> bytes:
+    """A small picture in the given format."""
     out = io.BytesIO()
     Image.new("RGB", (80, 60), "white").save(out, kind, **save)
     return out.getvalue()
 
 
 def letter(**changes) -> ModelLetter:
+    """What the model reads from a denial letter, with any fields changed."""
     base = {
         "readable": True,
         "letter_type": "adverse_benefit_determination",
@@ -30,6 +38,7 @@ def letter(**changes) -> ModelLetter:
 
 
 def test_ask(api, fake_openai):
+    """A question comes back with a checked citation."""
     fake_openai.queue = [draft()]
     body = api.post("/api/ask", json={"question": "Ride?"}).json()
     assert body["verified"] and body["citations"][0]["page"] == 1
@@ -37,10 +46,12 @@ def test_ask(api, fake_openai):
 
 @pytest.mark.parametrize("question", ["", "x" * 1001])
 def test_ask_refuses_bad_input(api, question):
+    """Empty and very long questions are turned away."""
     assert api.post("/api/ask", json={"question": question}).status_code == 422
 
 
 def test_letter_returns_facts_and_dates(api, fake_openai):
+    """A readable letter gives its facts and due dates together."""
     fake_openai.queue = [letter()]
     body = api.post("/api/letter", files={"photo": ("l.jpg", photo())}).json()
     assert body["letter"]["letter_date"] == "2026-01-02"
@@ -48,27 +59,32 @@ def test_letter_returns_facts_and_dates(api, fake_openai):
 
 
 def test_unreadable_date_gives_no_deadlines(api, fake_openai):
+    """With no date there is nothing to count from, so no dates are shown."""
     fake_openai.queue = [letter(readable=False, letter_date=None)]
     body = api.post("/api/letter", files={"photo": ("l.jpg", photo())}).json()
     assert body["deadlines"] is None
 
 
 def test_letter_dated_in_the_future_is_questioned(api, fake_openai):
+    """The photo was probably misread, so ask the member to check."""
     fake_openai.queue = [letter(letter_date="2999-01-01")]
     body = api.post("/api/letter", files={"photo": ("l.jpg", photo())}).json()
     assert body["deadlines"] is None and "future" in body["problem"]
 
 
 def test_letter_refuses_other_files(api):
+    """Only photos are accepted."""
     assert api.post("/api/letter", files={"photo": ("l.jpg", b"%PDF-1.7")}).status_code == 415
 
 
 def test_letter_refuses_large_files(api, settings):
+    """Photos over the size limit are turned away."""
     files = {"photo": ("l.jpg", b"0" * (settings.max_image_bytes + 1))}
     assert api.post("/api/letter", files=files).status_code == 413
 
 
 def test_photo_location_is_removed():
+    """Hidden GPS data never leaves the server."""
     exif = Image.Exif()
     exif[0x010E] = "home address"
     assert b"home address" in photo(exif=exif)
@@ -76,11 +92,13 @@ def test_photo_location_is_removed():
 
 
 def test_clean_image_rejects_junk():
+    """A file that only claims to be a photo is refused."""
     with pytest.raises(AssistantError):
         clean_image(b"junk")
 
 
 def test_live_session_locks_down_the_browser(api, fake_openai):
+    """The browser cannot change the prompts, the model or the tools."""
     body = {"sdp": "v=0 a long enough offer", "history": [{"role": "assistant", "text": "Hi"}]}
     assert api.post("/api/live", json=body).json() == {"sdp": "v=0 answer", "max_seconds": 300}
     session = fake_openai.live_requests[0]["session"]
@@ -91,11 +109,13 @@ def test_live_session_locks_down_the_browser(api, fake_openai):
 
 
 def test_other_sites_are_refused(api):
+    """Another website cannot spend the owner's credit."""
     headers = {"Origin": "https://evil.example"}
     assert api.post("/api/ask", json={"question": "x"}, headers=headers).status_code == 403
 
 
 def test_rate_limit(api, fake_openai, settings):
+    """Too many questions in a minute are refused with a time to wait."""
     fake_openai.queue = [draft() for _ in range(settings.asks_per_minute)]
     codes = [
         api.post("/api/ask", json={"question": "Ride?"}).status_code
@@ -105,6 +125,7 @@ def test_rate_limit(api, fake_openai, settings):
 
 
 def test_missing_key_is_explained(settings, monkeypatch):
+    """Without a key Nora starts, and says what to do."""
     from nora.handbook.ingest import ingest
 
     monkeypatch.setattr("nora.main.ingest", lambda pdf, _: ingest(pdf))
@@ -118,6 +139,7 @@ def test_missing_key_is_explained(settings, monkeypatch):
 
 
 def test_member_words_are_not_logged(api, fake_openai, caplog):
+    """Questions may be about health, so they stay out of the logs."""
     caplog.set_level(logging.DEBUG, logger="nora")
     fake_openai.queue = [draft()]
     api.post("/api/ask", json={"question": "my secret condition"})
@@ -125,6 +147,50 @@ def test_member_words_are_not_logged(api, fake_openai, caplog):
 
 
 def test_security_headers(api):
+    """Every reply carries the browser protections."""
     headers = api.get("/api/health").headers
     assert "frame-ancestors 'none'" in headers["content-security-policy"]
     assert headers["cache-control"] == "no-store"
+
+
+def test_sections(api):
+    """The drop-down list gets the headings in order."""
+    assert [s["title"] for s in api.get("/api/handbook/sections").json()] == ["Rides", "Babies"]
+
+
+def test_ask_accepts_a_highlight_but_not_a_whole_book(api, fake_openai):
+    """Highlights have a size limit."""
+    fake_openai.queue = [draft()]
+    body = {"question": "What is this?", "passage": {"page": 1, "text": "business days"}}
+    assert api.post("/api/ask", json=body).status_code == 200
+    body["passage"]["text"] = "x" * 2001
+    assert api.post("/api/ask", json=body).status_code == 422
+
+
+def test_a_saved_handbook_in_an_older_format_is_rebuilt(settings, small_handbook):
+    """An upgrade needs no manual step."""
+    old = small_handbook.model_dump(mode="json", exclude={"format", "sections"})
+    settings.handbook_json.write_text(json.dumps(old))
+    settings.chart_transcripts.write_text('{"handbook_sha256": "", "pages": {}}')
+    assert load_handbook(settings).sections
+
+
+def test_page_and_server_agree_on_the_version(api):
+    """The page refuses a server of another version, so both numbers must change together."""
+    page = (ROOT / "frontend" / "src" / "lib" / "api.ts").read_text()
+    assert f"API_VERSION = {API_VERSION};" in page
+    assert api.get("/api/health").json()["version"] == API_VERSION
+
+
+def test_unknown_fields_are_refused_not_ignored(api):
+    """Dropping a field silently once made Nora answer the wrong question."""
+    body = {"question": "What is this?", "something_new": "important"}
+    assert api.post("/api/ask", json=body).status_code == 422
+
+
+def test_languages_match_the_page_and_reach_live_sessions(api, fake_openai):
+    """Both lists must hold the same languages, and spoken answers follow the choice too."""
+    page = (ROOT / "frontend" / "src" / "lib" / "languages.ts").read_text()
+    assert re.findall(r'name: "(\w+)"', page) == [language.value for language in Language]
+    api.post("/api/live", json={"sdp": "v=0 offer from page", "language": "Spanish"})
+    assert "speak Spanish" in str(fake_openai.live_requests[0]["session"]["input"])

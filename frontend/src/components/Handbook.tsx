@@ -1,0 +1,343 @@
+/** The handbook as one long document: scroll through it, jump to a section, highlight and ask. */
+
+import * as pdfjs from "pdfjs-dist";
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, type Passage, type Section } from "../lib/api";
+import { tidy } from "../lib/selection";
+import { FindBar } from "./FindBar";
+import { PdfPage, place, type Mark, type PageInfo, type PageTarget } from "./PdfPage";
+
+pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+
+const COVERS = 2; // printed page 1 is the third page of the PDF
+const MAX_PASSAGE = 2000; // the server refuses longer highlights
+const PAGE_TOP = 0.2; // a heading this close to the top is shown with the whole page
+
+/** A spot in the document. `at` runs from 0 at the top of the page to 1 at its foot. */
+interface Spot {
+  pdfPage: number;
+  at: number;
+  /** Put the spot in the middle of the view instead of at the top. */
+  centred: boolean;
+}
+
+let loading: Promise<PageInfo[]> | undefined;
+
+/** Open the PDF once and measure every page. A failure is forgotten so it can be tried again. */
+const loadPages = () =>
+  (loading ??= (async () => {
+    const pdf = await pdfjs.getDocument({ url: "/api/handbook.pdf", isEvalSupported: false }).promise;
+    const numbers = Array.from({ length: pdf.numPages }, (_, i) => i + 1);
+    const proxies = await Promise.all(numbers.map((n) => pdf.getPage(n)));
+    return proxies.map((proxy, i) => {
+      const { width, height } = proxy.getViewport({ scale: 1 });
+      return { pdfPage: i + 1, printed: i + 1 > COVERS ? i + 1 - COVERS : null, width, height, proxy };
+    });
+  })().catch((error) => {
+    loading = undefined;
+    throw error;
+  }));
+
+/** The index of the last section that starts at or before a spot, or -1 on the covers. */
+const sectionAt = (sections: Section[], pdfPage: number, at: number) =>
+  sections.findLastIndex((s) => s.pdf_page < pdfPage || (s.pdf_page === pdfPage && s.top <= at));
+
+interface Props {
+  /** The page to open. A new object reopens it, even for the same page. */
+  target: PageTarget;
+  passage: Passage | null;
+  busy: boolean;
+  onHighlight: (passage: Passage | null) => void;
+  onExplain: (passage: Passage) => void;
+  onAskOwn: () => void;
+  onSummarize: (section: Passage) => void;
+  /** The language chosen for answers. Empty when it is English or automatic. */
+  translateTo: string;
+  onTranslate: (passage: Passage) => void;
+}
+
+/** The handbook pane. The app owns the highlighted words; this owns where they are drawn. */
+export function Handbook(props: Props) {
+  const { target, passage, busy, onHighlight, onExplain, onAskOwn, onSummarize, translateTo, onTranslate } = props;
+  const desk = useRef<HTMLDivElement>(null); // the part that scrolls
+  const spot = useRef<Spot>({ pdfPage: 1, at: 0, centred: false }); // where the member is reading
+  const jumpedTo = useRef(NaN); // scroll position left by our own last jump
+  const fitted = useRef(0); // the page width that scroll positions were last worked out for
+  const pressed = useRef(false); // a mouse button or finger is down on the text
+  const [pages, setPages] = useState<PageInfo[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const listed = useRef(sections); // for callbacks that must not change when the list arrives
+  listed.current = sections;
+  const [failed, setFailed] = useState(false);
+  const [sheetWidth, setSheetWidth] = useState(0);
+  const [pageNow, setPageNow] = useState(1);
+  const [sectionNow, setSectionNow] = useState(-1);
+  const [found, setFound] = useState<PageTarget | null>(null); // a search result, until a new target
+  const [picked, setPicked] = useState<{ pdfPage: number; marks: Mark[] } | null>(null);
+
+  useEffect(() => {
+    loadPages().then(setPages, () => setFailed(true));
+    // Without the list the handbook still scrolls, so a failure here is not worth a warning.
+    api.sections().then(setSections, () => setSections([]));
+  }, []);
+
+  /** Scroll to a spot. While the handbook is hidden it is remembered and used when it appears. */
+  const reveal = useCallback((next: Spot) => {
+    spot.current = next;
+    const view = desk.current;
+    const sheet = view?.querySelector<HTMLElement>(`[data-page="${next.pdfPage}"]`);
+    if (!view?.clientHeight || !sheet) return;
+    const inside = next.centred || next.at >= PAGE_TOP ? next.at * sheet.offsetHeight : 0;
+    view.scrollTop = sheet.offsetTop + inside - (next.centred ? view.clientHeight / 2 : 12);
+    jumpedTo.current = view.scrollTop;
+    setPageNow(next.pdfPage);
+  }, []);
+
+  // An answer, a citation or a due date asked for a page.
+  useEffect(() => {
+    setFound(null);
+    reveal({ pdfPage: target.pdfPage, at: 0, centred: false });
+    setSectionNow(sectionAt(listed.current, target.pdfPage, PAGE_TOP));
+  }, [target, reveal]);
+
+  // The PDF has just loaded. Go to the last spot asked for, which may be a section picked meanwhile.
+  useEffect(() => {
+    if (pages.length) reveal(spot.current);
+  }, [pages, reveal]);
+
+  /** Go to a page that has the word being searched for. Its marks then centre the view. */
+  function showFound(next: PageTarget) {
+    setFound(next);
+    reveal({ pdfPage: next.pdfPage, at: 0, centred: false });
+    setSectionNow(sectionAt(sections, next.pdfPage, PAGE_TOP));
+  }
+
+  /** The quote's page has loaded and says where the quote is, so move it into the middle. */
+  const showQuote = useCallback(
+    (pdfPage: number, at: number) => {
+      reveal({ pdfPage, at, centred: true });
+      // A heading and its first mark can differ by a hair, so allow a little.
+      setSectionNow(sectionAt(listed.current, pdfPage, at + 0.02));
+    },
+    [reveal],
+  );
+
+  // Fit the pages to the pane, and keep the reading position when its width changes.
+  useEffect(() => {
+    const view = desk.current;
+    if (!view || !pages.length) return;
+    fitted.current = 0;
+    const watcher = new ResizeObserver(() => {
+      const now = view.querySelector<HTMLElement>("[data-page]")?.offsetWidth ?? 0;
+      if (now === fitted.current) return;
+      fitted.current = now;
+      if (!now) return; // hidden, as on a phone while the conversation is open
+      setSheetWidth(now);
+      reveal(spot.current);
+    });
+    watcher.observe(view);
+    return () => watcher.disconnect();
+  }, [pages, reveal]);
+
+  /** Follow the member as they scroll, using whatever is in the middle of the view. */
+  function follow() {
+    const view = desk.current!;
+    if (!view.clientHeight || Math.abs(view.scrollTop - jumpedTo.current) < 2) return;
+    const sheets = [...view.querySelectorAll<HTMLElement>("[data-page]")];
+    // The pane was just resized. The old scroll position means nothing until the pages are refitted.
+    if (sheets[0]?.offsetWidth !== fitted.current) return;
+    jumpedTo.current = NaN;
+    const middle = view.scrollTop + view.clientHeight / 2;
+    const sheet = sheets.findLast((s) => s.offsetTop <= middle) ?? sheets[0];
+    if (!sheet) return;
+    const pdfPage = Number(sheet.dataset.page);
+    const at = (middle - sheet.offsetTop) / sheet.offsetHeight;
+    spot.current = { pdfPage, at, centred: true };
+    setPageNow(pdfPage);
+    setSectionNow(sectionAt(sections, pdfPage, at));
+  }
+
+  /** Turn the browser's selection into a highlight that stays while the member types. */
+  const capture = useCallback(() => {
+    const selection = getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed) return;
+    let range = selection.getRangeAt(0);
+    const start = range.startContainer;
+    const layer = (start instanceof Element ? start : start.parentElement)?.closest(".text-layer");
+    const sheet = layer?.closest<HTMLElement>("[data-page]");
+    if (!layer || !sheet || !desk.current?.contains(layer)) return;
+    if (!layer.contains(range.endContainer)) {
+      // The drag ran onto the next page. A highlight has one page number, so stop at this page's foot.
+      selection.setBaseAndExtent(start, range.startOffset, layer, layer.childNodes.length);
+      range = selection.getRangeAt(0);
+    }
+    const text = tidy(selection.toString()).slice(0, MAX_PASSAGE);
+    if (text.length < 2) return;
+
+    const box = sheet.getBoundingClientRect();
+    const seen = new Set<string>();
+    const marks = [...range.getClientRects()]
+      // Skip line breaks, and the odd box that covers a large part of the page.
+      .filter((r) => r.width > 1 && r.height > 1 && r.height < box.height / 8)
+      .map((r) => ({
+        left: ((r.left - box.left) / box.width) * 100,
+        top: ((r.top - box.top) / box.height) * 100,
+        width: (r.width / box.width) * 100,
+        height: (r.height / box.height) * 100,
+      }))
+      // Browsers can report the same words twice, which would darken the highlight.
+      .filter((m) => {
+        const key = [m.left, m.top, m.width].map((n) => n.toFixed(1)).join();
+        return !seen.has(key) && seen.add(key);
+      });
+    if (!marks.length) return;
+    selection.removeAllRanges();
+    const pdfPage = Number(sheet.dataset.page);
+    setPicked({ pdfPage, marks });
+    onHighlight({ page: pdfPage > COVERS ? pdfPage - COVERS : null, text });
+  }, [onHighlight]);
+
+  // Notice when a selection is finished, by mouse or by touch.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const later = (wait: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(capture, wait);
+    };
+    const press = (event: PointerEvent) => {
+      const layer = event.target instanceof Element && event.target.closest(".text-layer");
+      if (!layer) return;
+      pressed.current = true;
+      layer.classList.add("selecting");
+    };
+    const release = () => {
+      if (!pressed.current) return;
+      pressed.current = false;
+      document.querySelectorAll(".selecting").forEach((l) => l.classList.remove("selecting"));
+      // Let a click or double click finish changing the selection first.
+      later(10);
+    };
+    // Touch screens change a selection with drag handles, after the finger that began it has gone.
+    const changed = () => {
+      if (!pressed.current && matchMedia("(pointer: coarse)").matches) later(700);
+    };
+    addEventListener("pointerdown", press);
+    addEventListener("pointerup", release);
+    addEventListener("pointercancel", release);
+    document.addEventListener("selectionchange", changed);
+    return () => {
+      clearTimeout(timer);
+      removeEventListener("pointerdown", press);
+      removeEventListener("pointerup", release);
+      removeEventListener("pointercancel", release);
+      document.removeEventListener("selectionchange", changed);
+    };
+  }, [capture]);
+
+  /** Open the section chosen in the drop-down list. */
+  function openSection(index: number) {
+    const section = sections[index]!;
+    reveal({ pdfPage: section.pdf_page, at: section.top, centred: false });
+    setSectionNow(index);
+  }
+
+  /** Ask for a summary of the section in the list, including the smaller parts inside it. */
+  function summarize() {
+    const section = sections[sectionNow];
+    if (!section) return;
+    const next = sections.slice(sectionNow + 1).find((s) => s.level <= section.level);
+    const last = next ? Math.max(section.printed_page, next.printed_page - (next.top < PAGE_TOP ? 1 : 0)) : pages.length - COVERS;
+    onSummarize({
+      page: section.printed_page,
+      text: `The whole section "${section.title}", from page ${section.printed_page} to page ${last}.`,
+    });
+  }
+
+  /** The member's highlight with its menu, for the page it is on. */
+  function highlightOn(pdfPage: number) {
+    // The conversation can clear the highlight too, so `passage` has the last word.
+    if (!passage || picked?.pdfPage !== pdfPage) return undefined;
+    const top = Math.min(...picked.marks.map((m) => m.top));
+    const bottom = Math.max(...picked.marks.map((m) => m.top + m.height));
+    const above = bottom > 85 && top > 12; // no room below, near the foot of the page
+    return (
+      <>
+        {picked.marks.map((m, i) => (
+          <span key={i} className="mark mine" style={place(m)} />
+        ))}
+        <div
+          className="menu"
+          role="group"
+          aria-label="Highlighted words"
+          style={above ? { bottom: `${100.5 - top}%` } : { top: `${bottom + 0.7}%` }}
+        >
+          <button className="primary" disabled={busy} onClick={() => onExplain(passage)}>
+            Explain this
+          </button>
+          {translateTo && (
+            <button disabled={busy} onClick={() => onTranslate(passage)}>
+              Translate to {translateTo}
+            </button>
+          )}
+          <button onClick={onAskOwn}>Ask my own question</button>
+          <button onClick={() => onHighlight(null)}>Clear</button>
+        </div>
+      </>
+    );
+  }
+
+  const printed = pages[pageNow - 1]?.printed;
+  const shown = found ?? target;
+  return (
+    <section className="handbook" aria-label="Member handbook">
+      <header>
+        <label htmlFor="sections">Sections</label>
+        <select
+          id="sections"
+          value={sectionNow}
+          disabled={!sections.length}
+          onChange={(e) => openSection(Number(e.target.value))}
+        >
+          <option value={-1} disabled>
+            Choose a section
+          </option>
+          {sections.map((s, i) => (
+            // Browsers trim ordinary spaces in options, so parts are indented with fixed ones.
+            <option key={i} value={i}>
+              {`${"\u00a0".repeat((s.level - 1) * 5)}${s.title} (page ${s.printed_page})`}
+            </option>
+          ))}
+        </select>
+        <h2>{printed ? `Page ${printed} of ${pages.length - COVERS}` : "Cover"}</h2>
+      </header>
+      <div className="page-tools">
+        <button disabled={busy || sectionNow < 0} onClick={summarize}>
+          Summarize this section
+        </button>
+        <FindBar pages={pages} pageNow={pageNow} onFound={showFound} />
+      </div>
+      <p className="hint">Click a sentence, or drag across any words, to ask Nora about it.</p>
+      {/* Focusable, so the arrow and Page Down keys scroll it. */}
+      <div className="desk" ref={desk} onScroll={follow} tabIndex={0} role="region" aria-label="Handbook pages">
+        {failed && (
+          <p className="notice">The handbook couldn't be opened. Check that data/handbook.pdf is in place.</p>
+        )}
+        {pages.map((page) => (
+          <PdfPage
+            key={page.pdfPage}
+            page={page}
+            target={shown.pdfPage === page.pdfPage ? shown : undefined}
+            scale={sheetWidth / page.width}
+            busy={busy}
+            onFound={showQuote}
+            onPick={capture}
+            onExplain={onExplain}
+          >
+            {highlightOn(page.pdfPage)}
+          </PdfPage>
+        ))}
+      </div>
+    </section>
+  );
+}

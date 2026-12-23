@@ -20,37 +20,61 @@ def normalize(text: str) -> str:
 
 
 class Page(BaseModel):
+    """The text of one page and the section it belongs to."""
+
     pdf_page: int
     printed_page: int | None
     section: str
     text: str
-    from_image: bool = False
+    from_image: bool = False  # the text comes from our transcript of a picture
 
     @cached_property
     def normalized(self) -> str:
+        """The text, ready to compare with a quote."""
         return normalize(self.text)
 
 
+class Section(BaseModel):
+    """An entry in the clickable list of sections."""
+
+    title: str
+    level: int  # 1 for a main section, 2 for a part of one
+    pdf_page: int
+    printed_page: int
+    top: float  # how far down the page the heading sits, from 0 to 1
+
+
+FORMAT = 2  # raise this when the saved shape changes, so old files are rebuilt
+
+
 class Handbook(BaseModel):
+    """Every page and section, plus the fingerprint of the PDF they came from."""
+
+    format: int = FORMAT
+    sections: list[Section] = []
     title: str
     sha256: str
     pages: list[Page]
 
     @classmethod
     def load(cls, path: Path) -> "Handbook":
+        """Read a saved handbook."""
         return cls.model_validate_json(path.read_text(encoding="utf-8"))
 
     @cached_property
     def by_printed_page(self) -> dict[int, Page]:
+        """Pages by the number printed on them."""
         return {p.printed_page: p for p in self.pages if p.printed_page is not None}
 
     @cached_property
     def normalized(self) -> str:
+        """The whole text, ready to compare with a phone number or amount."""
         return " ".join(p.normalized for p in self.pages)
 
     def find_quote(self, quote: str, near: int) -> Page | None:
         """Return the page holding `quote`, trying the page the model named first."""
         needle = normalize(quote).strip(" .…\"'")
+        # A few letters could match anywhere, so they prove nothing.
         if len(needle) < 8:
             return None
         ordered = sorted(self.by_printed_page.values(), key=lambda p: abs(p.printed_page - near))

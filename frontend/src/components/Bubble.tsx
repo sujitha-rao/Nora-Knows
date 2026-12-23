@@ -1,6 +1,9 @@
-import type { Message } from "../lib/conversation";
+/** One message in the conversation, with its quotes, due dates and follow-up questions. */
+
+import { placeOf, type Message } from "../lib/conversation";
+import { AnswerTools } from "./AnswerTools";
 import { Deadlines } from "./Deadlines";
-import type { PageTarget } from "./HandbookPage";
+import type { PageTarget } from "./PdfPage";
 
 /** Plain paragraphs and "- " lists only, so nothing a model writes can become HTML. */
 function Prose({ text }: { text: string }) {
@@ -26,11 +29,13 @@ function Prose({ text }: { text: string }) {
 
 interface Props {
   message: Message;
+  /** Only the newest answer offers follow-up questions. */
   latest: boolean;
   onShowPage: (target: PageTarget) => void;
   onAsk: (question: string) => void;
 }
 
+/** Shows a message in the style that fits who said it and how it turned out. */
 export function Bubble({ message, latest, onShowPage, onAsk }: Props) {
   const { role, answer, letter } = message;
   const card = answer?.deadlines ?? letter?.deadlines;
@@ -41,7 +46,16 @@ export function Bubble({ message, latest, onShowPage, onAsk }: Props) {
         {role === "user" ? "You" : "Nora"}
         {message.channel === "voice" && !answer && !letter && ", spoken"}
       </span>
-      <Prose text={message.text} />
+      {message.passage && (
+        <blockquote>
+          <p>{message.passage.text}</p>
+          <cite>From {placeOf(message.passage)}</cite>
+        </blockquote>
+      )}
+      {/* The language helps screen readers, and "auto" lets Arabic and Urdu run right to left. */}
+      <div className="prose" lang={answer?.language} dir="auto">
+        <Prose text={message.text} />
+      </div>
       {answer && answer.citations.length > 0 && (
         <ul className="citations" aria-label="Where this is in the handbook">
           {answer.citations.map((c, i) => (
@@ -58,10 +72,12 @@ export function Bubble({ message, latest, onShowPage, onAsk }: Props) {
         <Deadlines
           key={`${card.letter_type}${card.letter_date}`}
           card={card}
+          decision={letter?.letter.decision ?? ""}
           waiver={letter?.letter.waiver_services}
           onShowPage={onShowPage}
         />
       )}
+      {answer?.answer && <AnswerTools answer={answer} latest={latest} onAsk={onAsk} />}
       {latest && answer && answer.follow_ups.length > 0 && (
         <div className="follow-ups">
           {answer.follow_ups.map((q) => (
