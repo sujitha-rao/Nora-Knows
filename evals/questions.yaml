@@ -39,3 +39,11 @@
 - {q: "What does this mean for me?", passage: {page: 18, text: "Some services need prior authorization."}, must: ["provider|doctor"], page: [18]}
 # This one was once answered about language help, because an old server dropped the highlight.
 - {q: "What does this mean for me?", passage: {page: 8, text: "You'll get a Member ID card within five days of enrolling with Aetna Better Health of Illinois"}, must: ["card", "five|5"], not: ["interpreter"], page: [8]}
+# Summaries, translation, chosen languages and longer answers.
+- {q: "Summarize this section.", passage: {page: 30, text: "The whole section \"Dental services\", from page 30 to page 30."}, must: ["^- ", "dent"], page: [30]}
+- {q: "Summarize this section.", passage: {page: 43, text: "The whole section \"Grievances and Appeals\", from page 43 to page 50."}, must: ["60|sixty", "120", "10|ten"], page: [43, 44, 45, 46, 47, 48, 49, 50]}
+- {q: "What are the most important things to know?", status: [answered]}
+- {q: "How do I get a ride to my doctor?", language: Spanish, must: ["1-866-329-4701", "gratis|gratuit", "días"], page: [34, 15], replies_in: es}
+- {q: "What does this mean for me?", language: Polish, passage: {page: 8, text: "You should always carry your card with you."}, must: ["kart"], page: [8], replies_in: pl}
+- {q: "Translate this into Arabic.", language: Arabic, passage: {page: 8, text: "You should always carry your card with you."}, must: ["بطاقت"], page: [8], replies_in: ar}
+- {q: "¿Cubren los lentes?", must: ["100"], page: [31], replies_in: es}

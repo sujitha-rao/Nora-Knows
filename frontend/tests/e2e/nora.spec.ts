@@ -1,6 +1,7 @@
 /** What a member can do on the page, in a real browser with a scripted OpenAI. */
 
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 /** The smallest possible PNG. The scripted OpenAI ignores what is in it. */
 const PIXEL = Buffer.from(
@@ -208,4 +209,102 @@ test("dragging across words highlights just those for my own question", async ({
   const sent = page.waitForRequest("**/api/ask");
   await page.keyboard.press("Enter");
   expect((await sent).postDataJSON().passage.text).toBe(about);
+});
+
+test("a section can be summarized without losing the page", async ({ page }) => {
+  await openSection(page, 34);
+  const sent = page.waitForRequest("**/api/ask");
+  await page.getByRole("button", { name: "Summarize this section" }).click();
+  expect((await sent).postDataJSON().passage).toEqual({
+    page: 34,
+    text: 'The whole section "Section 34", from page 34 to page 34.',
+  });
+  await expect(page.locator(".bubble.nora li").filter({ hasText: "Rides are free." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Page 34 of 51" })).toBeVisible();
+});
+
+test("a word search steps through the pages that have it", async ({ page }) => {
+  const box = page.getByLabel("Find a word in the handbook");
+  const status = page.getByRole("search").getByRole("status");
+  await box.fill("calendar days");
+  await box.press("Enter");
+  await expect(status).toHaveText("1 of 3 pages");
+  await expect(page.getByRole("heading", { name: "Page 44 of 51" })).toBeVisible();
+  // Both sentences on the page are marked, not just the first.
+  await expect.poll(() => page.locator('[data-page="46"] .mark').count()).toBeGreaterThan(1);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Page 47 of 51" })).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(status).toHaveText("1 of 3 pages");
+  await box.fill("zebra");
+  await box.press("Enter");
+  await expect(status).toHaveText("Not found");
+});
+
+test("a chosen language goes with questions and offers to translate highlights", async ({ page }) => {
+  await page.getByLabel("Answer in").selectOption({ label: "Polski" });
+  await openSection(page, 34);
+  await page.locator(".text-layer").getByText("two (2) business days in advance").click();
+  const sent = page.waitForRequest("**/api/ask");
+  await page.getByRole("button", { name: "Translate to Polish" }).click();
+  expect((await sent).postDataJSON()).toMatchObject({
+    question: "Translate this into Polish.",
+    language: "Polish",
+    passage: { page: 34 },
+  });
+});
+
+test("an answer can be copied, reworded and read aloud", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Test computers may have no voices, so stand in for the browser's speech.
+  await page.evaluate(() => {
+    const said: string[] = ((window as any).said = []);
+    const voice = { lang: "en-US", localService: true, default: true };
+    (window as any).SpeechSynthesisUtterance = function (this: any, text: string) {
+      this.text = text;
+    };
+    const speech = { getVoices: () => [voice], cancel: () => {}, speak: (u: any) => said.push(u.text) };
+    Object.defineProperty(window, "speechSynthesis", { value: speech });
+  });
+  await page.getByLabel("Your question").fill("How do I get a ride?");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect(page.getByText("Copied")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Handbook page 34: "at least two (2)');
+  await page.getByRole("button", { name: "Read aloud" }).click();
+  await expect(page.getByRole("button", { name: "Stop reading" })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).said[0])).toBe("Rides to appointments are free.");
+  await page.getByRole("button", { name: "Simpler" }).click();
+  await expect(page.locator(".bubble.user").last()).toContainText("Say that more simply.");
+});
+
+test("a denial letter leads to an appeal letter that can be edited and saved", async ({ page }) => {
+  await upload(page);
+  await page.getByRole("button", { name: "Write my appeal letter" }).click();
+  await expect(page.getByLabel("What was denied, reduced or stopped?")).toHaveValue(
+    "The plan stopped your physical therapy.",
+  );
+  await page.getByLabel("Why do you disagree?").fill("doctor says i need it");
+  await page.getByLabel("Ask to keep my services").check();
+  await page.getByRole("button", { name: "Write it", exact: true }).click();
+  const letter = page.getByLabel("Check every line");
+  await expect(letter).toHaveValue(/My doctor says I still need this care\.[\s\S]*services to stay the same/);
+  await letter.fill("My own version");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download" }).click();
+  const path = await (await download).path();
+  expect(readFileSync(path, "utf8")).toBe("My own version");
+  // An appeal decision has different next steps, so the letter is not offered.
+  await page.getByLabel("What the letter says").selectOption("appeal_decision_notice");
+  await expect(page.getByText("Your appeal letter")).toHaveCount(0);
+});
+
+test("printing keeps the conversation and leaves out the controls", async ({ page }) => {
+  await page.getByLabel("Your question").fill("How do I get a ride?");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Print or save" })).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByText("Rides to appointments are free.")).toBeVisible();
+  await expect(page.getByLabel("Your question")).toBeHidden();
+  await expect(page.getByLabel("Member handbook")).toBeHidden();
 });

@@ -6,6 +6,7 @@ import { sharpness } from "../../src/lib/camera";
 import { add, addSpeech, describeLetter, toHistory, type Message } from "../../src/lib/conversation";
 import { findPieces } from "../../src/lib/highlight";
 import { LiveSession } from "../../src/lib/live";
+import { pickVoice } from "../../src/lib/speech";
 import { sentenceAt, type Piece } from "../../src/lib/selection";
 import { runTool, type ToolContext } from "../../src/lib/tools";
 
@@ -180,4 +181,18 @@ test("history remembers what was highlighted", () => {
   const passage = { page: 34, text: "Curb-to-curb service" };
   const all = add([], { role: "user", text: "What is this?", channel: "typed", passage });
   expect(toHistory(all)[0]!.text).toContain('page 34: "Curb-to-curb service"');
+});
+
+test("a word search finds every place, and a quote only the first", () => {
+  const page = ["Call us. Then call", " again."];
+  expect(findPieces(page, "call", true)).toHaveLength(2);
+  expect(findPieces(page, "call")).toHaveLength(1);
+});
+
+test("reading aloud uses only voices that stay on the device", () => {
+  const voice = (lang: string, localService: boolean) => ({ lang, localService, default: false });
+  const all = [voice("es-ES", false), voice("en-GB", true), voice("en-US", true), voice("fil-PH", true)];
+  expect(pickVoice(all, "en")).toBe(all[2]);
+  expect(pickVoice(all, "tl")).toBe(all[3]);
+  expect(pickVoice(all, "es")).toBeUndefined();
 });
