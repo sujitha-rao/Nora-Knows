@@ -1,3 +1,5 @@
+/** Unit and browser tests. They run the real server with a scripted stand-in for OpenAI. */
+
 import { defineConfig, devices } from "@playwright/test";
 
 const python = process.env.NORA_PYTHON ?? "../.venv/bin/python";
@@ -15,6 +17,7 @@ export default defineConfig({
       use: {
         ...devices["Desktop Chrome"],
         channel: "chrome",
+        // Chrome supplies a made-up camera and microphone.
         permissions: ["camera", "microphone"],
         launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
       },

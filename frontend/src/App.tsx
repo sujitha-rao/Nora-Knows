@@ -1,21 +1,28 @@
+/** The whole page: the conversation on the left, the handbook on the right. */
+
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Bubble } from "./components/Bubble";
-import type { PageTarget } from "./components/HandbookPage";
-import { api, type Answer, type DeadlineCard, type LetterResult } from "./lib/api";
+import type { PageTarget } from "./components/PdfPage";
+import { api, type Answer, type DeadlineCard, type LetterResult, type Passage } from "./lib/api";
 import { openCamera, shrink, takePhoto } from "./lib/camera";
-import { add, addSpeech, deadlineSummary, describeLetter, toHistory, type Channel, type Message, type NewMessage } from "./lib/conversation";
+import { add, addSpeech, deadlineSummary, describeLetter, placeOf, toHistory, type Channel, type Message, type NewMessage } from "./lib/conversation";
+import { LANGUAGES } from "./lib/languages";
 import { explain, LiveSession, type LiveState } from "./lib/live";
+import { hush } from "./lib/speech";
 import { runTool } from "./lib/tools";
 
 // PDF.js is large, so it loads after the conversation is on screen.
-const HandbookPage = lazy(() => import("./components/HandbookPage").then((m) => ({ default: m.HandbookPage })));
+const Handbook = lazy(() => import("./components/Handbook").then((m) => ({ default: m.Handbook })));
 
+/** Questions offered before the conversation begins. */
 const STARTERS = [
   "How do I get a ride to my doctor?",
   "What dental care is covered for adults?",
   "My service was denied. What can I do?",
+  "What are the most important things to know?",
 ];
 
+/** Build Nora's message for a checked answer. */
 const spokenAnswer = (text: string, answer: Answer, channel: Channel): NewMessage => ({
   role: "nora",
   text,
@@ -23,17 +30,26 @@ const spokenAnswer = (text: string, answer: Answer, channel: Channel): NewMessag
   answer,
 });
 
+/** Holds the shared conversation and connects typing, voice, camera and handbook to it. */
 export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState("");
+  const [busy, setBusy] = useState(""); // what Nora is doing, or empty when she is free
   const [page, setPage] = useState<PageTarget>({ pdfPage: 1 });
+  const [passage, setPassage] = useState<Passage | null>(null);
+  const [language, setLanguage] = useState(""); // empty means the language the member writes in
   const [pageOpen, setPageOpen] = useState(false); // small screens show one side at a time
   const [ready, setReady] = useState(true);
   const [live, setLive] = useState<LiveState>("off");
   const [muted, setMuted] = useState(false);
   const [camera, setCamera] = useState<MediaStream | null>(null);
 
+  // Voice events arrive long after a render, so they read the newest values from these refs.
+  const passageRef = useRef(passage);
+  passageRef.current = passage;
+  const languageRef = useRef(language);
+  languageRef.current = language;
+  const question = useRef<HTMLInputElement>(null);
   const latest = useRef(messages);
   latest.current = messages;
   const session = useRef<LiveSession | null>(null);
@@ -43,12 +59,15 @@ export default function App() {
   const picker = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
 
+  /** Add a message to the conversation. */
   const push = useCallback((message: NewMessage) => setMessages((all) => add(all, message)), []);
+  /** Show an error as a message from Nora. */
   const complain = useCallback(
     (text: string) => push({ role: "nora", text, channel: "typed", problem: true }),
     [push],
   );
 
+  // Check the key and the server version before the member asks anything.
   useEffect(() => {
     api.health().then((h) => setReady(h.ready), (e) => complain(e.message));
   }, [complain]);
@@ -59,6 +78,7 @@ export default function App() {
   useEffect(() => {
     if (video.current) video.current.srcObject = camera;
   }, [camera]);
+  // Release the camera and microphone when the page closes.
   useEffect(
     () => () => {
       session.current?.stop();
@@ -67,41 +87,71 @@ export default function App() {
     [],
   );
 
+  /** Open the handbook at a page the member chose. */
   const showPage = (target: PageTarget) => {
     setPage(target);
     setPageOpen(true);
   };
+  /** Keep what the member highlighted, and let a live Nora know what "this" is. */
+  const highlight = useCallback((next: Passage | null) => {
+    setPassage(next);
+    session.current?.tell(
+      next
+        ? `The member just highlighted this on handbook ${placeOf(next)}: "${next.text.slice(0, 900)}". If they say "this", they mean these words. Wait for them to ask.`
+        : "The member cleared their highlight.",
+    );
+  }, []);
+  /** Use a language for every answer from now on, spoken ones included. */
+  const chooseLanguage = (name: string) => {
+    setLanguage(name);
+    session.current?.tell(name ? `The member chose ${name}. Speak ${name} from now on.` : "Speak the member's language.");
+  };
+  /** Move to the question box, keeping the highlight. */
+  const askOwn = () => {
+    setPageOpen(false);
+    // On small screens the box appears only after this update.
+    setTimeout(() => question.current?.focus(), 0);
+  };
+  /** Turn the handbook to the page behind an answer, without covering the conversation on a phone. */
   const follow = (source?: { page: number; quote: string }) => {
     if (source) setPage({ pdfPage: source.page + 2, quote: source.quote });
   };
 
-  const showAnswer = (answer: Answer, channel: Channel) => {
+  /** Show a checked answer. `stay` leaves the handbook where it is. */
+  const showAnswer = (answer: Answer, channel: Channel, stay = false) => {
     push(spokenAnswer(answer.answer, answer, channel));
-    follow(answer.citations[0] ?? answer.deadlines?.deadlines[0]);
+    // Someone asking about the page they are reading should not lose their place.
+    if (!stay) follow(answer.citations[0] ?? answer.deadlines?.deadlines[0]);
   };
+  /** Show what a letter says and its due dates. */
   const showLetter = (letter: LetterResult) => {
     push({ role: "nora", text: describeLetter(letter), channel: "photo", letter });
     follow(letter.deadlines?.deadlines[0]);
   };
+  /** Show due dates worked out during a spoken conversation. */
   const showDeadlines = (card: DeadlineCard) => {
     const answer: Answer = {
-      status: "answered", answer: "", citations: [], verified: true, deadlines: card, follow_ups: [],
+      status: "answered", answer: "", language: "en", citations: [], verified: true, deadlines: card, follow_ups: [],
     };
     push(spokenAnswer(`Here are your due dates for the letter dated ${card.letter_date_text}.`, answer, "voice"));
     follow(card.deadlines[0]);
   };
 
-  async function ask(question: string) {
-    const text = question.trim();
+  /** Send a typed question, along with any highlighted words. */
+  async function ask(words: string, about: Passage | null = passageRef.current, stay = !!about) {
+    const text = words.trim();
     if (!text || busy) return;
     const history = toHistory(latest.current);
     setDraft("");
-    push({ role: "user", text, channel: "typed" });
+    setPassage(null);
+    setPageOpen(false);
+    push({ role: "user", text, channel: "typed", passage: about ?? undefined });
     setBusy("Checking the handbook");
     try {
-      const answer = await api.ask(text, history);
-      showAnswer(answer, "typed");
+      const answer = await api.ask(text, history, about, language || null);
+      showAnswer(answer, "typed", stay);
       const dates = answer.deadlines ? ` ${deadlineSummary(answer.deadlines)}` : "";
+      // If a spoken conversation is open too, let that Nora know what was typed.
       session.current?.tell(
         `The member typed: "${text.slice(0, 300)}". The screen shows this checked answer: ${answer.answer}${dates} Say it aloud in one short sentence.`,
       );
@@ -112,6 +162,7 @@ export default function App() {
     }
   }
 
+  /** Read a letter from the camera or from an uploaded file. */
   async function readPhoto(getPhoto: () => Promise<Blob>) {
     if (busy) return;
     setBusy("Reading your letter");
@@ -129,6 +180,7 @@ export default function App() {
     }
   }
 
+  /** Turn the camera on, and share it with the spoken conversation if one is open. */
   async function startCamera() {
     try {
       const stream = await openCamera();
@@ -140,6 +192,7 @@ export default function App() {
       complain(`${explain(error)} You can upload a photo instead.`);
     }
   }
+  /** Turn the camera off everywhere. */
   function stopCamera() {
     cameraRef.current?.getTracks().forEach((t) => t.stop());
     cameraRef.current = null;
@@ -147,10 +200,12 @@ export default function App() {
     void session.current?.showCamera(null);
   }
 
+  /** Start a spoken conversation. */
   function talk() {
-    const current = new LiveSession(api.live, {
+    hush(); // so Nora doesn't hear her own reading
+    const current = new LiveSession((sdp, history) => api.live(sdp, history, languageRef.current || null), {
       onState: (state, reason) => {
-        if (session.current !== current) return;
+        if (session.current !== current) return; // a late event from an earlier conversation
         setLive(state);
         if (state === "on" && cameraRef.current) {
           void current.showCamera(cameraRef.current.getVideoTracks()[0]!);
@@ -169,8 +224,10 @@ export default function App() {
         runTool(name, args, {
           api,
           history: () => toHistory(latest.current),
+          passage: () => passageRef.current,
+          language: () => languageRef.current || null,
           photo: async () => (cameraRef.current && video.current ? takePhoto(video.current) : null),
-          showAnswer: (a) => showAnswer(a, "voice"),
+          showAnswer: (a) => showAnswer(a, "voice", !!passageRef.current),
           showLetter,
           showDeadlines,
         }),
@@ -186,6 +243,22 @@ export default function App() {
           <h1>
             Nora <span>Knows</span>
           </h1>
+          <div className="top-tools">
+            <label htmlFor="language">Answer in</label>
+            <select id="language" value={language} onChange={(e) => chooseLanguage(e.target.value)}>
+              <option value="">My language</option>
+              {LANGUAGES.map((l) => (
+                <option key={l.code} value={l.name} lang={l.code}>
+                  {l.own}
+                </option>
+              ))}
+            </select>
+            {messages.length > 0 && (
+              <button className="print" onClick={() => window.print()}>
+                Print or save
+              </button>
+            )}
+          </div>
           <button className="open-page" onClick={() => setPageOpen(true)}>
             Handbook
           </button>
@@ -216,7 +289,7 @@ export default function App() {
             </div>
           )}
           {messages.map((m, i) => (
-            <Bubble key={m.id} message={m} latest={i === messages.length - 1} onShowPage={showPage} onAsk={ask} />
+            <Bubble key={m.id} message={m} latest={i === messages.length - 1} onShowPage={showPage} onAsk={(q) => ask(q)} />
           ))}
           {busy && <p className="busy">{busy}</p>}
           <div ref={end} />
@@ -260,12 +333,23 @@ export default function App() {
           <label className="sr-only" htmlFor="question">
             Your question
           </label>
+          {passage && (
+            <div className="about">
+              <p>
+                <strong>Asking about {placeOf(passage)}:</strong> <mark>{passage.text}</mark>
+              </p>
+              <button type="button" onClick={() => highlight(null)}>
+                Clear
+              </button>
+            </div>
+          )}
           <input
             id="question"
+            ref={question}
             value={draft}
             maxLength={1000}
             autoComplete="off"
-            placeholder="Ask about your plan"
+            placeholder={passage ? "What do you want to know about this?" : "Ask about your plan"}
             onChange={(e) => setDraft(e.target.value)}
           />
           <button className="primary" disabled={!draft.trim() || !!busy}>
@@ -290,7 +374,7 @@ export default function App() {
             data-testid="photo-input"
             onChange={(e) => {
               const file = e.target.files?.[0];
-              e.target.value = "";
+              e.target.value = ""; // so choosing the same file again still counts
               if (file) void readPhoto(() => shrink(file));
             }}
           />
@@ -307,7 +391,17 @@ export default function App() {
           Back to conversation
         </button>
         <Suspense fallback={null}>
-          <HandbookPage target={page} onTurn={(pdfPage) => setPage({ pdfPage })} />
+          <Handbook
+            target={page}
+            passage={passage}
+            busy={!!busy}
+            onHighlight={highlight}
+            onExplain={(about) => ask("What does this mean for me?", about)}
+            onAskOwn={askOwn}
+            onSummarize={(section) => ask("Summarize this section.", section)}
+            translateTo={language === "English" ? "" : language}
+            onTranslate={(about) => ask(`Translate this into ${language}.`, about)}
+          />
         </Suspense>
       </aside>
     </div>

@@ -20,6 +20,7 @@ class AssistantError(RuntimeError):
 
 
 def make_client(settings: Settings) -> openai.AsyncOpenAI | None:
+    """Create the client, or return None when there is no key yet."""
     if not settings.has_key:
         return None
     return openai.AsyncOpenAI(
@@ -45,6 +46,7 @@ def friendly_errors(action: str) -> Iterator[None]:
             getattr(error, "code", None),
             getattr(error, "request_id", None),
         )
+        # Name the causes the owner can fix. Anything else gets a general message.
         if getattr(error, "code", None) == "incorrect_hostname":
             raise AssistantError(
                 "This OpenAI key belongs to a regional project. Set OPENAI_BASE_URL in .env "

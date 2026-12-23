@@ -1,9 +1,12 @@
+/** Logic that needs no browser: conversation, quotes, selection and tools. */
+
 import { expect, test } from "@playwright/test";
 import type { DeadlineCard, LetterResult } from "../../src/lib/api";
 import { sharpness } from "../../src/lib/camera";
 import { add, addSpeech, describeLetter, toHistory, type Message } from "../../src/lib/conversation";
 import { findPieces } from "../../src/lib/highlight";
 import { LiveSession } from "../../src/lib/live";
+import { sentenceAt, type Piece } from "../../src/lib/selection";
 import { runTool, type ToolContext } from "../../src/lib/tools";
 
 const card: DeadlineCard = {
@@ -74,9 +77,12 @@ test("sharp frames score higher than flat ones", () => {
   expect(sharpness(edges, 4)).toBeGreaterThan(sharpness(flat, 4));
 });
 
+/** A tool context where everything works, with any part replaced. */
 const context = (changes: Partial<ToolContext>): ToolContext => ({
   api: { letter: async () => letter, deadlines: async () => card } as unknown as ToolContext["api"],
   history: () => [],
+  passage: () => null,
+  language: () => null,
   photo: async () => new Blob(["x"]),
   showAnswer: () => {},
   showLetter: () => {},
@@ -89,6 +95,18 @@ test("read_letter shows the letter and returns exact dates", async () => {
   const result = await runTool("read_letter", "{}", context({ showLetter: (l) => shown.push(l) }));
   expect(shown).toEqual([letter]);
   expect(JSON.stringify(result)).toContain("February 13, 2027");
+});
+
+test("a spoken question carries the highlighted words", async () => {
+  const passage = { page: 34, text: "Curb-to-curb service" };
+  const sent: unknown[] = [];
+  const ask = async (...args: unknown[]) => {
+    sent.push(...args);
+    return { status: "answered", answer: "", citations: [] };
+  };
+  const changes = { api: { ask } as unknown as ToolContext["api"], passage: () => passage, language: () => "Polish" };
+  await runTool("ask_handbook", '{"question":"What is this?"}', context(changes));
+  expect(sent).toEqual(["What is this?", [], passage, "Polish"]);
 });
 
 test("tools explain failures instead of throwing", async () => {
@@ -115,4 +133,51 @@ test("a repeated tool call runs once", async () => {
   await live.receive(event);
   await live.receive(event);
   expect(calls).toBe(1);
+});
+
+test("a click finds the sentence, list item or heading around it", () => {
+  const line = (str: string, y: number, x = 50, width = 450, height = 12) => ({ str, x, width, y, height });
+  const page: Piece[] = [
+    line("Dental services", 740, 50, 160, 22),
+    line("Call us first. All dental services must be", 700),
+    line("medically necessary. Ask", 684),
+    line("P. L. 105 says so.", 668, 50, 120),
+    line("•", 640, 60, 4),
+    line("Oral surgery", 640, 80, 70),
+    line("•", 624, 60, 4),
+    line("Crowns", 624, 80, 40),
+    // A table row and an address: no sentence ends, but each cell and line stands alone.
+    line("Urgent visit", 590, 50, 65),
+    line("Within one (1) business day", 590, 230, 150),
+    line("Emergency visit", 574, 50, 90),
+    line("Immediately", 574, 230, 70),
+    line("69 W. Washington Street", 540, 50, 130),
+    line("Chicago, IL 60602", 524, 50, 95),
+  ];
+  const at = (index: number, offset: number) => {
+    const found = sentenceAt(page, { index, offset });
+    if (!found) return null;
+    const { start, end } = found;
+    return page
+      .slice(start.index, end.index + 1)
+      .map((p, i, all) =>
+        p.str.slice(i ? 0 : start.offset, i === all.length - 1 ? end.offset : undefined),
+      )
+      .join(" ");
+  };
+  expect(at(0, 3)).toBe("Dental services");
+  expect(at(1, 2)).toBe("Call us first.");
+  expect(at(1, 20)).toBe("All dental services must be medically necessary.");
+  expect(at(3, 0)).toBe("Ask P. L. 105 says so.");
+  expect(at(5, 4)).toBe("Oral surgery");
+  expect(at(4, 0)).toBeNull();
+  expect(at(8, 0)).toBe("Urgent visit");
+  expect(at(9, 9)).toBe("Within one (1) business day");
+  expect(at(12, 9)).toBe("69 W. Washington Street");
+});
+
+test("history remembers what was highlighted", () => {
+  const passage = { page: 34, text: "Curb-to-curb service" };
+  const all = add([], { role: "user", text: "What is this?", channel: "typed", passage });
+  expect(toHistory(all)[0]!.text).toContain('page 34: "Curb-to-curb service"');
 });

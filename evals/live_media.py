@@ -15,6 +15,7 @@ SPEECH = (
 
 
 def main(folder: Path) -> None:
+    """Write the video of a letter and the recorded questions into `folder`."""
     folder.mkdir(parents=True, exist_ok=True)
     letter = draw(
         "adverse_benefit_determination", date.today() - timedelta(days=8), date(2026, 9, 23)

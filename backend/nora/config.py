@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
+    """Defaults for every setting. Names in `.env` start with NORA_, except the OpenAI ones."""
+
     model_config = SettingsConfigDict(
         env_file=ROOT / ".env", env_prefix="NORA_", extra="ignore", populate_by_name=True
     )
@@ -37,6 +39,7 @@ class Settings(BaseSettings):
     live_starts_per_hour: int = 12
     max_image_bytes: int = 8 * 1024 * 1024
 
+    # Web addresses that may call the API: the development server, then Nora herself.
     allowed_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
@@ -46,6 +49,7 @@ class Settings(BaseSettings):
     timezone: str = "America/Chicago"
     log_level: str = "INFO"
 
+    # Files.
     handbook_pdf: Path = ROOT / "data" / "handbook.pdf"
     handbook_json: Path = ROOT / "data" / "handbook.json"
     chart_transcripts: Path = ROOT / "data" / "chart_transcripts.json"
@@ -53,9 +57,11 @@ class Settings(BaseSettings):
 
     @property
     def has_key(self) -> bool:
+        """Has the owner filled in an OpenAI key?"""
         return bool(self.openai_api_key.get_secret_value().strip())
 
 
 @lru_cache
 def get_settings() -> Settings:
+    """Read `.env` once and reuse the result."""
     return Settings()

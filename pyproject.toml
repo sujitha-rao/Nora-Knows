@@ -36,7 +36,8 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "D1"]
+ignore = ["D104", "D107"]  # every module, class and function needs a docstring, except these
 
 [tool.ruff.lint.per-file-ignores]
 "backend/tests/*" = ["S"]

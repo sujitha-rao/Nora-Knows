@@ -51,11 +51,13 @@ def small_pdf(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def small_handbook(small_pdf) -> Handbook:
+    """The made-up PDF, already read into pages."""
     return ingest(small_pdf)
 
 
 @pytest.fixture(scope="session")
 def real_handbook() -> Handbook:
+    """Aetna's own handbook. Tests that need it are skipped where it isn't installed."""
     if not REAL_PDF.exists():
         pytest.skip("data/handbook.pdf is not installed")
     return ingest(REAL_PDF, TRANSCRIPTS)
@@ -87,11 +89,13 @@ class FakeOpenAI:
 
 @pytest.fixture
 def fake_openai():
+    """A stand-in for OpenAI. Queue the replies it should give."""
     return FakeOpenAI()
 
 
 @pytest.fixture
 def settings(small_pdf, tmp_path):
+    """Settings that ignore the developer's own .env file."""
     return Settings(
         _env_file=None,
         handbook_pdf=small_pdf,
@@ -103,18 +107,21 @@ def settings(small_pdf, tmp_path):
 
 @pytest.fixture
 def api(settings, fake_openai, monkeypatch):
+    """A running copy of the API that uses the made-up handbook."""
     monkeypatch.setattr("nora.main.ingest", lambda pdf, _: ingest(pdf))
     with TestClient(create_app(settings, fake_openai)) as client:
         yield client
 
 
 def draft(**changes) -> ModelAnswer:
+    """A model reply that passes every check, with any fields changed."""
     base = {
         "status": "answered",
         "answer": "Call 1-800-555-0100 two business days ahead.",
         "citations": [
             {"page": 1, "quote": "at least two business days before your visit"},
         ],
+        "language": "en",
         "letter": None,
         "follow_ups": [],
     }

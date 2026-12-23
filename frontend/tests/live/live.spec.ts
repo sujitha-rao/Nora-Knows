@@ -1,3 +1,5 @@
+/** One full spoken conversation with the real GPT-Live, using a recorded voice and video. */
+
 import { expect, test } from "@playwright/test";
 
 test("GPT-Live hears a question, reads the letter on camera and speaks the dates", async ({ page }) => {

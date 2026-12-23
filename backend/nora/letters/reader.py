@@ -16,7 +16,7 @@ from nora.openai_client import AssistantError, friendly_errors
 log = logging.getLogger(__name__)
 
 Image.MAX_IMAGE_PIXELS = 60_000_000  # refuse decompression bombs
-MAX_SIDE = 2200
+MAX_SIDE = 2200  # pixels; enough for small print without slow uploads
 
 PROMPT = """\
 You read photos of letters sent to members of an Illinois Medicaid health plan.
@@ -38,6 +38,8 @@ Never guess a digit.
 
 
 class ModelLetter(BaseModel):
+    """The model's reply, with the date still as text."""
+
     model_config = ConfigDict(extra="forbid")
     readable: bool
     letter_type: LetterType | None = Field(description="Null for any other kind of document")
@@ -48,6 +50,8 @@ class ModelLetter(BaseModel):
 
 
 class LetterReading(BaseModel):
+    """The same facts with a real date, or None if it could not be read."""
+
     readable: bool
     letter_type: LetterType | None
     letter_date: date | None
@@ -70,11 +74,14 @@ def clean_image(data: bytes) -> bytes:
 
 
 class LetterReader:
+    """Turns a photo of a letter into the few facts Nora needs."""
+
     def __init__(self, client: AsyncOpenAI, settings: Settings):
         self._client = client
         self._settings = settings
 
     async def read(self, data: bytes) -> LetterReading:
+        """Clean the photo, send it to the model, and return what it could read."""
         encoded = base64.b64encode(clean_image(data)).decode()
         with friendly_errors("read letters"):
             response = await self._client.responses.parse(
@@ -111,6 +118,7 @@ class LetterReader:
 
 
 def _parse(value: str | None) -> date | None:
+    """A real date, or None if the model's text isn't one."""
     try:
         return date.fromisoformat(value) if value else None
     except ValueError:

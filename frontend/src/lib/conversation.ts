@@ -1,9 +1,11 @@
 /** The one conversation shared by typing, talking and showing a letter. */
 
-import type { Answer, DeadlineCard, LetterResult, Turn } from "./api";
+import type { Answer, DeadlineCard, LetterResult, Passage, Turn } from "./api";
 
+/** How a message got here. */
 export type Channel = "typed" | "voice" | "photo";
 
+/** One entry in the conversation, with whatever is shown beneath its text. */
 export interface Message {
   id: number;
   role: "user" | "nora";
@@ -11,13 +13,18 @@ export interface Message {
   channel: Channel;
   answer?: Answer;
   letter?: LetterResult;
+  /** The words the member had highlighted when asking. */
+  passage?: Passage;
+  /** An error message. It is shown, but never sent to the model. */
   problem?: boolean;
 }
 
+/** A message before it has been given its id. */
 export type NewMessage = Omit<Message, "id">;
 
 let nextId = 1;
 
+/** Add a message. Returns a new list, as React needs. */
 export function add(messages: Message[], message: NewMessage): Message[] {
   return [...messages, { ...message, id: nextId++ }];
 }
@@ -34,6 +41,7 @@ export function addSpeech(messages: Message[], role: Message["role"], delta: str
   return delta.trim() ? add(messages, { role, text: delta.trimStart(), channel: "voice" }) : messages;
 }
 
+/** The due dates as one sentence, for the model to read or say. */
 export function deadlineSummary(card: DeadlineCard): string {
   const kind =
     card.letter_type === "adverse_benefit_determination" ? "denial letter" : "appeal decision notice";
@@ -43,6 +51,9 @@ export function deadlineSummary(card: DeadlineCard): string {
   return `Due dates for the ${kind} dated ${card.letter_date_text}. ${dates}.`;
 }
 
+/** Where a highlight is, in words. */
+export const placeOf = (passage: Passage) => (passage.page ? `page ${passage.page}` : "a cover page");
+
 /** What the model needs to remember, including what was only shown on screen. */
 export function toHistory(messages: Message[]): Turn[] {
   return messages
@@ -50,11 +61,13 @@ export function toHistory(messages: Message[]): Turn[] {
     .slice(-10)
     .map((m) => {
       const card = m.answer?.deadlines ?? m.letter?.deadlines;
-      const text = card ? `${m.text}\n[On screen: ${deadlineSummary(card)}]` : m.text;
+      const about = m.passage ? `[About the words highlighted on ${placeOf(m.passage)}: "${m.passage.text}"]\n` : "";
+      const text = about + (card ? `${m.text}\n[On screen: ${deadlineSummary(card)}]` : m.text);
       return { role: m.role === "user" ? "user" : "assistant", text: text.slice(0, 4000) } as Turn;
     });
 }
 
+/** What Nora says after reading a letter, including what to do when she could not. */
 export function describeLetter({ letter, deadlines, problem }: LetterResult): string {
   if (deadlines) {
     const decision = letter.decision ? `${letter.decision} ` : "";

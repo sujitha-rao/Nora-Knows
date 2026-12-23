@@ -8,6 +8,7 @@ from reportlab.pdfgen import canvas
 
 
 def write(path: Path) -> Path:
+    """Create the PDF, with every deadline rule on its real page number."""
     rules: dict[int, list[str]] = {}
     for rule in RULES:
         rules.setdefault(rule.page, []).append(rule.quote)

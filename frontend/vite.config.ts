@@ -1,3 +1,5 @@
+/** Build settings. In development, API calls are passed on to the Python server. */
+
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 

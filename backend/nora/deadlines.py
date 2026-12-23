@@ -13,12 +13,16 @@ from pydantic import BaseModel
 
 
 class LetterType(StrEnum):
+    """The two letters that start a deadline."""
+
     DENIAL = "adverse_benefit_determination"
     APPEAL_DECISION = "appeal_decision_notice"
 
 
 @dataclass(frozen=True)
 class Rule:
+    """One deadline, and the handbook sentence that sets it."""
+
     key: str
     letter: LetterType
     title: str
@@ -86,6 +90,8 @@ RULES: tuple[Rule, ...] = (
 
 
 class Deadline(BaseModel):
+    """A rule applied to the member's own letter."""
+
     key: str
     title: str
     due: date
@@ -100,6 +106,8 @@ class Deadline(BaseModel):
 
 
 class DeadlineCard(BaseModel):
+    """Everything the page needs to show the due dates for one letter."""
+
     letter_type: LetterType
     letter_date: date
     letter_date_text: str
@@ -113,16 +121,19 @@ class DeadlineError(ValueError):
 
 
 def long_date(value: date) -> str:
+    """Write a date in full, such as Friday, February 13, 2027."""
     return f"{value:%A, %B} {value.day}, {value.year}"
 
 
 def today_in(timezone: str) -> date:
+    """Today in Illinois, wherever the server is."""
     return datetime.now(ZoneInfo(timezone)).date()
 
 
 def calculate(
     letter_type: LetterType, letter_date: date, today: date, waiver_services: bool = False
 ) -> DeadlineCard:
+    """Apply every rule that fits the letter, soonest deadline first."""
     if letter_date > today:
         raise DeadlineError("That letter date is in the future. Please check the date.")
     if letter_date < today - timedelta(days=5 * 365):
@@ -132,6 +143,7 @@ def calculate(
     for rule in RULES:
         if rule.letter != letter_type or (waiver_services and rule.excludes_waiver_services):
             continue
+        # Calendar days, so weekends and holidays count.
         due = letter_date + timedelta(days=rule.days)
         left = (due - today).days
         deadlines.append(

@@ -29,10 +29,12 @@ BODIES = {
 
 
 def font(size: int) -> ImageFont.FreeTypeFont:
+    """The font that comes with Pillow, so letters look the same on every computer."""
     return ImageFont.load_default(size)
 
 
 def draw(kind: str, letter_date: date, request_date: date) -> Image.Image:
+    """Draw one fictional letter as a clean page."""
     title, body = BODIES[kind]
     page = Image.new("RGB", (1275, 1650), "white")
     pen = ImageDraw.Draw(page)
@@ -68,6 +70,7 @@ def photograph(page: Image.Image, difficulty: str, seed: int) -> Image.Image:
 
 
 def jpeg(image: Image.Image, quality: int = 70) -> bytes:
+    """Save as JPEG, as a phone or browser would send it."""
     out = io.BytesIO()
     image.save(out, "JPEG", quality=quality)
     return out.getvalue()

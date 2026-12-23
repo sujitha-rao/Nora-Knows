@@ -12,6 +12,7 @@ from nora.config import Settings
 
 log = logging.getLogger("nora.request")
 
+# The page may load only its own files and talk only to its own server.
 CONTENT_POLICY = "; ".join(
     [
         "default-src 'self'",
@@ -37,8 +38,10 @@ class RateLimiter:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
 
     def __call__(self, request: Request) -> None:
+        """Count this request, or refuse it with the number of seconds to wait."""
         now = time.monotonic()
         visitor = request.client.host if request.client else "unknown"
+        # Forget visitors with no recent requests, so memory does not grow.
         for key in [k for k, v in self._hits.items() if not v or v[-1] <= now - self._seconds]:
             del self._hits[key]
         hits = self._hits[visitor]
@@ -53,8 +56,11 @@ class RateLimiter:
 
 
 def install(app: FastAPI, settings: Settings) -> None:
+    """Wrap every request in the checks, headers and logging below."""
+
     @app.middleware("http")
     async def guard(request: Request, call_next):
+        # Browsers send Origin with a POST, so another site cannot spend the owner's credit.
         request_id = uuid.uuid4().hex[:12]
         started = time.perf_counter()
         origin = request.headers.get("origin")
@@ -73,6 +79,9 @@ def install(app: FastAPI, settings: Settings) -> None:
         response.headers["Content-Security-Policy"] = CONTENT_POLICY
         if request.url.path.startswith("/api/") and "pdf" not in request.url.path:
             response.headers["Cache-Control"] = "no-store"
+        elif response.headers.get("content-type", "").startswith("text/html"):
+            # Always ask for the newest page. Its scripts have new names after every build.
+            response.headers["Cache-Control"] = "no-cache"
         # Paths and timings only. Questions, answers and letters are never logged.
         log.info(
             "request id=%s method=%s path=%s status=%d ms=%d",
