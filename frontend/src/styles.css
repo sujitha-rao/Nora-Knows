@@ -76,7 +76,9 @@ button.primary:hover:not(:disabled) {
 .app {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100dvh;
+  overflow: clip; /* only the two panes scroll */
 }
 .conversation {
   display: flex;
@@ -548,6 +550,10 @@ aside {
   transform: translateX(-50%);
 }
 
+/* PDF.js measures letters on this canvas. Left in the layout, it makes the whole page scroll. */
+.hiddenCanvasElement {
+  display: none;
+}
 /* Invisible words laid over the picture of the page. PDF.js sets each word's position. */
 .text-layer {
   position: absolute;
@@ -658,6 +664,15 @@ aside {
     flex: 1;
     min-height: 0;
   }
+  /* The name and Handbook share the first line, with the tools below. */
+  .top-tools {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .top-tools select {
+    flex: 1;
+    min-width: 0;
+  }
   .open-page {
     display: block;
   }
@@ -695,6 +710,7 @@ aside {
   .app {
     display: block;
     height: auto;
+    overflow: visible;
   }
   aside,
   .top-tools,

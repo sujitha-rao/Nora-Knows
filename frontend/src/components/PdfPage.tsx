@@ -142,16 +142,23 @@ function PageContent({ page, target, busy, onFound, onPick, onExplain }: Omit<Pr
   // Mark the quote an answer pointed to, and report where it is so the handbook can scroll there.
   useEffect(() => {
     if (!pieces || !target?.quote) return setQuoteMarks([]);
-    const marks = findPieces(pieces.map((p) => p.str), target.quote, target.all)
-      .map((match) => ({ ...match, piece: pieces[match.index]! }))
-      .filter(({ piece }) => piece.width > 1)
-      .map(({ piece, from, to }) => ({
-        left: ((piece.x + piece.width * from) / page.width) * 100,
-        // PDF positions count up from the foot of the page. Screens count down from the top.
-        top: ((page.height - piece.y - piece.height * 0.95) / page.height) * 100,
-        width: ((piece.width * (to - from)) / page.width) * 100,
-        height: ((piece.height * 1.3) / page.height) * 100,
-      }));
+    const box = layer.current!.getBoundingClientRect();
+    const marks = findPieces(pieces.map((p) => p.str), target.quote, target.all).flatMap(({ index, start, end }) => {
+      const text = spans.current[index]?.firstChild;
+      if (!text) return [];
+      // Letters differ in width, so ask the browser where these ones are instead of estimating.
+      const range = document.createRange();
+      range.setStart(text, start);
+      range.setEnd(text, end);
+      const words = range.getBoundingClientRect();
+      if (words.width < 1) return [];
+      return {
+        left: ((words.left - box.left) / box.width) * 100,
+        top: ((words.top - box.top) / box.height) * 100,
+        width: (words.width / box.width) * 100,
+        height: (words.height / box.height) * 100,
+      };
+    });
     setQuoteMarks(marks);
     if (marks.length) onFound(page.pdfPage, marks[0]!.top / 100);
   }, [target, pieces, page, onFound]);

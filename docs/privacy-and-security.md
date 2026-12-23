@@ -8,6 +8,9 @@ Nora is a demo. Use made-up letters. Handling real members' health information w
 | --- | --- | --- |
 | Questions and answers | Not stored or logged | Sent with `store: false` |
 | Letter photos | Held in memory, stripped of hidden data such as location, then dropped | Sent with `store: false` |
+| Reason for an appeal | Not stored or logged | Sent with `store: false`. Name, member ID and phone are left as blanks and never asked for |
+| Appeal letter after editing | Never sent back | Never sent |
+| Reading aloud | Never passes through it | Not used. The browser speaks with voices stored on the device |
 | Voice and camera | Never passes through it | Streamed straight from the browser, with recording off |
 | Conversation | Lives in the browser tab and is gone on reload | Recent turns are sent with each question |
 

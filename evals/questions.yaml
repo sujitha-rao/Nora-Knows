@@ -16,7 +16,8 @@
 - {q: "How much is the diaper voucher and up to what age?", must: ["\\$45", "30 months|2\\.5"], page: [35]}
 - {q: "At what ages does my child need lead screening if we live in Chicago?", must: ["12", "24", "36|3 years|age 3"], page: [21, 22, 23, 24]}
 - {q: "Does my 9 year old need a hearing screening according to the chart?", must: ["not|isn't|no\\b|doesn't"], page: [24]}
-- {q: "Which vaccines ages are marked for teenagers on the screening chart?", must: ["11", "12", "13", "16"], page: [24]}
+- {q: "Which vaccines ages are marked for teenagers on the screening chart?", must: ["13", "16"], page: [24]}
+- {q: "List every age in years when the chart marks vaccines.", must: ["4", "5", "6", "11", "12", "13", "16"], page: [24]}
 - {q: "Do I need a referral to see a specialist?", must: ["don't|not|no\\b"], page: [10, 12, 18]}
 - {q: "How soon should I get an urgent visit?", must: ["1|one"], page: [16]}
 - {q: "When can I change my health plan?", must: ["open enrollment", "60"], page: [9]}

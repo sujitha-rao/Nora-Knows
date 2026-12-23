@@ -67,8 +67,8 @@ test("a quote is found across line breaks and curly quotes", () => {
   const pieces = ["You’ll get ", "a ride", "", "within two", " days. Then rest."];
   const found = findPieces(pieces, "you'll get a ride within two days");
   expect(found.map((m) => m.index)).toEqual([0, 1, 3, 4]);
-  expect(found[0]).toMatchObject({ from: 0, to: 1 });
-  expect(found[3]!.to).toBeLessThan(0.5); // stops before "Then rest."
+  expect(found[0]).toMatchObject({ start: 0, end: "You’ll get".length });
+  expect(pieces[4]!.slice(found[3]!.start, found[3]!.end)).toBe("days"); // stops before "Then rest."
   expect(findPieces(pieces, "not here at all")).toEqual([]);
 });
 

@@ -20,7 +20,8 @@ export function pickVoice<V extends Pick<SpeechSynthesisVoice, "lang" | "localSe
   language: string,
 ): V | undefined {
   // Voices for Tagalog may be listed under its other code.
-  const codes = language === "tl" ? ["tl", "fil"] : [language];
+  const code = language.toLowerCase().split(/[-_]/)[0]!; // "es-US" also means "es"
+  const codes = code === "tl" ? ["tl", "fil"] : [code];
   const fitting = all.filter((v) => v.localService && codes.includes(v.lang.toLowerCase().split(/[-_]/)[0]!));
   return fitting.find((v) => v.default) ?? fitting.find((v) => /[-_]US$/i.test(v.lang)) ?? fitting[0];
 }

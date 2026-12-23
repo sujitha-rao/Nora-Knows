@@ -188,7 +188,7 @@ test("clicking a sentence highlights it and Nora explains it", async ({ page }) 
     page: 34,
     text: "Call us at least two (2) business days in advance and we will arrange a ride.",
   });
-  await expect(page.locator(".bubble.user blockquote")).toContainText("Highlighted on page 34");
+  await expect(page.locator(".bubble.user blockquote")).toContainText("From page 34");
   await expect(page.locator(".mark.mine")).toHaveCount(0);
 });
 
@@ -307,4 +307,21 @@ test("printing keeps the conversation and leaves out the controls", async ({ pag
   await expect(page.getByText("Rides to appointments are free.")).toBeVisible();
   await expect(page.getByLabel("Your question")).toBeHidden();
   await expect(page.getByLabel("Member handbook")).toBeHidden();
+});
+
+test("shrinking to phone size keeps the page being read", async ({ page }) => {
+  await openSection(page, 34);
+  await inView(page, 34);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.getByRole("button", { name: "Handbook", exact: true }).click();
+  await inView(page, 34);
+  await expect(page.getByRole("heading", { name: "Page 34 of 51" })).toBeVisible();
+});
+
+test("the page itself never scrolls, only the panes in it", async ({ page }) => {
+  await upload(page);
+  await page.getByRole("button", { name: "Write my appeal letter" }).click();
+  await page.getByRole("button", { name: "Write it", exact: true }).click();
+  await page.getByRole("button", { name: "How to send it" }).scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
 });

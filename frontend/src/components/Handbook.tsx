@@ -63,6 +63,7 @@ export function Handbook(props: Props) {
   const desk = useRef<HTMLDivElement>(null); // the part that scrolls
   const spot = useRef<Spot>({ pdfPage: 1, at: 0, centred: false }); // where the member is reading
   const jumpedTo = useRef(NaN); // scroll position left by our own last jump
+  const fitted = useRef(0); // the page width that scroll positions were last worked out for
   const pressed = useRef(false); // a mouse button or finger is down on the text
   const [pages, setPages] = useState<PageInfo[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
@@ -116,7 +117,8 @@ export function Handbook(props: Props) {
   const showQuote = useCallback(
     (pdfPage: number, at: number) => {
       reveal({ pdfPage, at, centred: true });
-      setSectionNow(sectionAt(listed.current, pdfPage, at));
+      // A heading and its first mark can differ by a hair, so allow a little.
+      setSectionNow(sectionAt(listed.current, pdfPage, at + 0.02));
     },
     [reveal],
   );
@@ -125,11 +127,11 @@ export function Handbook(props: Props) {
   useEffect(() => {
     const view = desk.current;
     if (!view || !pages.length) return;
-    let width = 0;
+    fitted.current = 0;
     const watcher = new ResizeObserver(() => {
       const now = view.querySelector<HTMLElement>("[data-page]")?.offsetWidth ?? 0;
-      if (now === width) return;
-      width = now;
+      if (now === fitted.current) return;
+      fitted.current = now;
       if (!now) return; // hidden, as on a phone while the conversation is open
       setSheetWidth(now);
       reveal(spot.current);
@@ -142,9 +144,11 @@ export function Handbook(props: Props) {
   function follow() {
     const view = desk.current!;
     if (!view.clientHeight || Math.abs(view.scrollTop - jumpedTo.current) < 2) return;
+    const sheets = [...view.querySelectorAll<HTMLElement>("[data-page]")];
+    // The pane was just resized. The old scroll position means nothing until the pages are refitted.
+    if (sheets[0]?.offsetWidth !== fitted.current) return;
     jumpedTo.current = NaN;
     const middle = view.scrollTop + view.clientHeight / 2;
-    const sheets = [...view.querySelectorAll<HTMLElement>("[data-page]")];
     const sheet = sheets.findLast((s) => s.offsetTop <= middle) ?? sheets[0];
     if (!sheet) return;
     const pdfPage = Number(sheet.dataset.page);

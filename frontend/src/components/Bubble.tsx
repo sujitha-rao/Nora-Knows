@@ -49,7 +49,7 @@ export function Bubble({ message, latest, onShowPage, onAsk }: Props) {
       {message.passage && (
         <blockquote>
           <p>{message.passage.text}</p>
-          <cite>Highlighted on {placeOf(message.passage)}</cite>
+          <cite>From {placeOf(message.passage)}</cite>
         </blockquote>
       )}
       {/* The language helps screen readers, and "auto" lets Arabic and Urdu run right to left. */}
