@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+.venv
+**/node_modules
+**/dist
+**/__pycache__
+data/handbook.*
+evals/results

@@ -1,2 +1,86 @@
-# Nora-Knows
-Nora is a voice and text AI assistant that turns a complex health plan handbook into clear, page-cited answers.
+# Nora Knows
+
+Nora is a guide to the Aetna Better Health of Illinois member handbook that you can type to, talk to, or show a letter to. Hold a denial letter up to the camera and Nora reads it, works out your appeal dates, and opens the handbook at the sentence that proves them.
+
+This is an independent demo. It is not run by Aetna, and it is not legal or medical advice.
+
+## What makes it different
+
+- **One conversation, three ways in.** Typing, live voice and camera share the same history and the same answers.
+- **Every answer is checked.** Code confirms that each quote exists in the handbook, corrects the page number, and rejects phone numbers, dollar amounts and emails the handbook doesn't contain. An answer that fails twice is withheld.
+- **The AI never calculates dates.** Deadlines come from five rules in [`deadlines.py`](backend/nora/deadlines.py), each tied by a test to its sentence in the handbook.
+- **No vector database.** The handbook is about 24,000 tokens, so the model reads all of it every time and prompt caching keeps that cheap. Nothing is lost to a bad search.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    T[Type] --> C[Conversation]
+    P[Letter photo] --> C
+    V[Voice and camera]
+  end
+  C --> API[FastAPI]
+  V <-->|WebRTC| L[GPT-Live-1.2]
+  L -->|asks for a tool| C
+  API --> A[Answer engine] --> S[GPT-6.2 Sol]
+  A --> K[Quote check]
+  API --> R[Letter reader] --> S
+  API --> D[Deadline rules]
+```
+
+The live model only talks. When it needs a fact it asks for one of three tools (`ask_handbook`, `read_letter`, `calculate_deadlines`), and the browser runs that tool through the same API that typed questions use. For `read_letter`, the browser takes a sharp still from the camera, because live video can misread small print.
+
+## Set up
+
+You need Python 3.12, Node 20 or later, and an OpenAI API key with access to `gpt-6.2-sol`, `gpt-6-luna` and `gpt-live-1.2`.
+
+1. Install the code.
+
+   ```bash
+   python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+   ```
+
+   ```bash
+   cd frontend && npm install && npm run build
+   ```
+
+2. Copy `.env.example` to `.env` and paste in your key. Git ignores `.env`. If OpenAI reports a regional hostname error, set `OPENAI_BASE_URL` as the example shows.
+3. Download the [handbook PDF](https://www.aetnabetterhealth.com/content/dam/aetna/medicaid/illinois/pdf/ABHIL_Member_Handbook.pdf) in a browser and save it as `data/handbook.pdf`. It isn't in this repo because it is Aetna's document.
+4. Build the structured handbook, then start Nora at <http://localhost:8000>.
+
+   ```bash
+   .venv/bin/python -m nora.handbook.ingest
+   ```
+
+   ```bash
+   .venv/bin/uvicorn nora.main:app --port 8000
+   ```
+
+For frontend work, also run `npm run dev` in `frontend/` and open <http://localhost:5173>.
+
+## Tests
+
+| What | Command | Calls OpenAI |
+| --- | --- | --- |
+| Unit and integration | `.venv/bin/pytest` | No |
+| Frontend unit | `npm test` in `frontend/` | No |
+| Browser, end to end | `npm run e2e` in `frontend/` | No |
+| Answer and letter accuracy | `.venv/bin/python evals/run.py` | Yes |
+| Real voice and camera (macOS) | `npm run live-check` in `frontend/` | Yes |
+
+On December 23, 2026, the accuracy check passed 31 of 31 questions and 9 of 9 made-up letters. The questions were also used to tune the prompt, so treat that as a regression check, not an independent score.
+
+## Where things are
+
+| Folder | Holds |
+| --- | --- |
+| `backend/nora/handbook` | PDF to structured pages |
+| `backend/nora/answers` | Prompt, model call, quote check |
+| `backend/nora/letters` | Reading a photographed letter |
+| `backend/nora/live` | Voice and camera sessions |
+| `backend/nora/deadlines.py` | The five deadline rules |
+| `frontend/src` | React app |
+| `evals` | Accuracy cases and made-up letters |
+
+See [Operations](docs/operations.md) for deployment and maintenance, and [Privacy and security](docs/privacy-and-security.md) for how data is handled.
