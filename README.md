@@ -57,6 +57,8 @@ You need Python 3.12, Node 20 or later, and an OpenAI API key with access to `gp
    .venv/bin/uvicorn nora.main:app --port 8000
    ```
 
+In VS Code, open this folder and press F5 (or Fn+F5) instead. That starts Nora and opens the browser.
+
 For frontend work, also run `npm run dev` in `frontend/` and open <http://localhost:5173>.
 
 ## Tests

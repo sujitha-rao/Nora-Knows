@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // Uses VS Code's built-in terminal launcher, so no extension is needed.
+      "name": "Run Nora",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": ".venv/bin/python -m nora",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}
