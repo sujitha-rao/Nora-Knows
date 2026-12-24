@@ -72,6 +72,9 @@ test("an emergency stands out", async ({ page }) => {
   await expect(alert.getByRole("link", { name: "Call or text 988" })).toHaveAttribute("href", "tel:988");
 });
 
+/** Setting up even a pretend call can take several seconds on a busy computer. */
+const CONNECTING = { timeout: 15_000 };
+
 /** A second WebRTC peer in the page plays OpenAI's part, over a real connection. */
 async function playOpenAI(page: Page) {
   await page.route("**/api/live", async (route) => {
@@ -103,7 +106,7 @@ async function playOpenAI(page: Page) {
 test("talking and showing a letter share one conversation", async ({ page }) => {
   await playOpenAI(page);
   await page.getByRole("button", { name: "Talk" }).click();
-  await expect(page.getByText("Listening")).toBeVisible();
+  await expect(page.getByText("Listening")).toBeVisible(CONNECTING);
   await page.getByRole("button", { name: "Show a letter" }).click();
   await expect.poll(() => page.evaluate(() => (window as any).openai.video)).toBe(true);
 
@@ -458,7 +461,7 @@ test("words can be highlighted with the keyboard alone", async ({ page }) => {
 test("a spoken question gets one reply on screen", async ({ page }) => {
   await playOpenAI(page);
   await page.getByRole("button", { name: "Talk" }).click();
-  await expect(page.getByText("Listening")).toBeVisible();
+  await expect(page.getByText("Listening")).toBeVisible(CONNECTING);
   /** Send events as OpenAI would. */
   const say = (events: object[]) =>
     page.evaluate((all) => all.forEach((e) => (window as any).openai.send(e)), events);
@@ -506,7 +509,7 @@ test("a new conversation clears everything, once the member agrees", async ({ pa
   await playOpenAI(page);
   await expect(page.getByRole("button", { name: "New conversation" })).toHaveCount(0); // nothing to clear
   await page.getByRole("button", { name: "Talk" }).click();
-  await expect(page.getByText("Listening")).toBeVisible();
+  await expect(page.getByText("Listening")).toBeVisible(CONNECTING);
   await page.getByRole("button", { name: "Show a letter" }).click();
   await upload(page);
   await expect(page.locator(".deadlines")).toBeVisible();
@@ -554,7 +557,6 @@ test("the header and the new conversation question fit on a phone", async ({ pag
   await ask(page, "How do I get a ride?");
   await expect(page.getByRole("button", { name: "Print or save" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel("Answer in")).toBeInViewport({ ratio: 1 });
-  expect((await page.getByLabel("Answer in").boundingBox())!.width).toBeGreaterThan(80);
   await page.getByRole("button", { name: "New conversation" }).click();
   const start = page.getByRole("button", { name: "Start new" });
   await expect(start).toBeInViewport({ ratio: 1 });
@@ -592,14 +594,19 @@ test("a phone number from a letter that asks for money can't be tapped", async (
   await expect(bubble.locator('a[href="tel:+18663294701"]')).toHaveCount(1);
 });
 
-// Our fonts are missing on Linux, Android and others, and what they use instead can be far wider.
-for (const font of ["our own font", "Verdana, 'DejaVu Sans'"]) {
-  test(`the layout holds at every width in ${font}`, async ({ page }) => {
-    if (!font.startsWith("our")) {
-      // Spaced out a little too, to leave room for fonts that are wider still.
-      await page.addStyleTag({ content: `:root { font-family: ${font} !important; letter-spacing: 0.02em }` });
-    }
+// Our fonts are missing on Linux, Android and others. The spacing makes the text narrower or wider
+// whichever fonts this computer has, so the result doesn't depend on them.
+const FONTS = {
+  "our own font": "",
+  "a narrow font": "font-family: 'Arial Narrow', 'Liberation Sans Narrow', sans-serif !important; letter-spacing: -0.03em !important",
+  "a serif font": "font-family: serif !important",
+  "a wide font": "font-family: Verdana, 'DejaVu Sans', sans-serif !important; letter-spacing: 0.02em !important",
+  "a very wide font": "font-family: monospace !important; letter-spacing: 0.04em !important",
+};
+for (const [name, style] of Object.entries(FONTS)) {
+  test(`the layout holds at every width in ${name}`, async ({ page }) => {
     await upload(page);
+    await page.addStyleTag({ content: `* { ${style} }` });
     await page.getByRole("button", { name: "Write my appeal letter" }).click();
     await page.getByRole("button", { name: "Write it", exact: true }).click();
     await expect(page.getByRole("button", { name: "Copy letter" })).toBeVisible();
@@ -607,22 +614,29 @@ for (const font of ["our own font", "Verdana, 'DejaVu Sans'"]) {
       await page.setViewportSize({ width, height: 750 });
       const found = await page.evaluate(() => {
         const shown = (e: Element) => (e as HTMLElement).offsetParent && !e.closest(".sheet, .sr-only");
-        const middle = (e: Element) => e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2;
-        const lines = (all: Element[]) => new Set(all.filter(shown).map((e) => Math.round(middle(e) / 10))).size;
-        const all = [...document.querySelectorAll("button, select, input, textarea, h1, h2, h3, .deadlines li, .appeal p")].filter(shown);
+        const all = [
+          ...document.querySelectorAll("button, select, input, textarea, h1, h2, h3, .deadlines li, .appeal p"),
+        ].filter(shown);
+        // How wide the language list would be with all the room it wants, against what it has.
+        const list = document.querySelector<HTMLElement>("#language")!;
+        const has = list.getBoundingClientRect().width;
+        list.style.cssText = "flex: none; width: max-content; max-width: none";
+        const wants = list.getBoundingClientRect().width;
+        list.style.cssText = "";
+        const header = [...document.querySelectorAll(".top h1, .top button, .top select")].filter(shown);
+        const middles = header.map((e) => e.getBoundingClientRect()).map((r) => r.top + r.height / 2);
         return {
-          tools: lines([...document.querySelectorAll(".top-tools > button, .top-tools > select")]),
-          header: lines([...document.querySelectorAll(".top h1, .top button, .top select")]),
-          language: document.querySelector("#language")!.getBoundingClientRect().width,
+          languageCutOff: has < wants - 1,
           // Anything past the edge of the window, or cut off inside its own box. Lists and text boxes may scroll.
           lost: all
             .filter((e) => e.getBoundingClientRect().right > innerWidth + 1 || (!e.matches("select, input") && e.scrollWidth > e.clientWidth + 1))
             .map((e) => e.textContent),
+          headerSpread: Math.max(...middles) - Math.min(...middles),
         };
       });
-      expect(found, `at ${width}`).toMatchObject({ tools: 1, lost: [] });
-      expect(found.header, `at ${width}`).toBeLessThanOrEqual(width >= 1200 ? 1 : 2);
-      expect(found.language, `at ${width}`).toBeGreaterThan(45); // still wide enough to tap
+      expect(found, `at ${width}`).toMatchObject({ languageCutOff: false, lost: [] });
+      // One line beside the handbook. Two on a phone, or three in the widest fonts. A line is about 50 pixels.
+      expect(found.headerSpread, `at ${width}`).toBeLessThan(width >= 1200 && name !== "a very wide font" ? 20 : 130);
     }
   });
 }

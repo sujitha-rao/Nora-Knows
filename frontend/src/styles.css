@@ -160,8 +160,8 @@ dialog div {
 }
 
 /*
- * The header must hold on one line in any font. Devices without ours use a wider one, so the
- * language list gives up its width first, and its label goes where there is little room.
+ * The header must hold in any font, because devices without ours use a wider or narrower one.
+ * The language list is always as wide as its longest name. If a line is too full, the tools wrap.
  */
 .top {
   flex-wrap: nowrap;
@@ -174,17 +174,18 @@ dialog div {
 }
 .top-tools {
   flex: 1;
+  flex-wrap: wrap;
   justify-content: flex-end;
   min-width: 0;
 }
 .top-tools select {
-  flex: 0 1 8.25rem;
-  min-width: 0;
-  text-overflow: ellipsis;
+  flex: none;
+  max-width: 100%;
 }
 .conversation {
   container-type: inline-size;
 }
+/* With little room, the label is left to screen readers. */
 @container (max-width: 680px) {
   .top-tools label {
     position: absolute;
@@ -204,19 +205,17 @@ dialog div {
     flex-basis: 100%;
   }
   .top-tools select {
-    flex: 1;
+    flex: 1 0 auto;
   }
 }
-/* The narrowest phones. */
-@container (max-width: 350px) {
-  .top h1 {
-    font-size: 1.15rem;
-  }
+/* Phones: smaller buttons, so the list and the others fit on one line in most fonts. */
+@container (max-width: 480px) {
   .top-tools {
     gap: 0.35rem;
   }
-  .top button {
-    padding-inline: 0.4rem;
+  .top button,
+  .top-tools > select {
+    padding-inline: 0.35rem;
     font-size: 0.8rem;
   }
 }
@@ -885,6 +884,14 @@ aside {
   .page-open .handbook {
     flex: 1;
     min-height: 0;
+  }
+  /* The Handbook button joins the first line, so the tools go below it. */
+  .top {
+    flex-wrap: wrap;
+  }
+  .top-tools {
+    order: 1;
+    flex-basis: 100%;
   }
   .open-page {
     display: block;
