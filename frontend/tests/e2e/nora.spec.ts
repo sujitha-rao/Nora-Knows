@@ -12,11 +12,15 @@ const PIXEL = Buffer.from(
 const upload = (page: Page) =>
   page.getByTestId("photo-input").setInputFiles({ name: "letter.png", mimeType: "image/png", buffer: PIXEL });
 
+/** Go through the first page. The scripted server has no access code. */
+const signIn = (page: Page) => page.getByRole("button", { name: "Continue as demo member" }).click();
+
 // Every test fails if the page throws an error, whatever else it checks.
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
+  await signIn(page);
   (page as any).errors = errors;
 });
 test.afterEach(({ page }) => expect((page as any).errors).toEqual([]));
@@ -61,8 +65,15 @@ test("a blocked camera points to photo upload", async ({ page }) => {
 test("an emergency stands out", async ({ page }) => {
   await page.getByLabel("Your question").fill("I have chest pain");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".bubble.emergency")).toContainText("Call 911 now.");
+  const alert = page.locator(".bubble.emergency");
+  await expect(alert).toContainText("Call 911 now.");
+  await expect(alert.locator(".prose p")).toHaveCSS("font-weight", "700");
+  await expect(alert.getByRole("link", { name: "Call 911" })).toHaveAttribute("href", "tel:911");
+  await expect(alert.getByRole("link", { name: "Call or text 988" })).toHaveAttribute("href", "tel:988");
 });
+
+/** Setting up even a pretend call can take several seconds on a busy computer. */
+const CONNECTING = { timeout: 15_000 };
 
 /** A second WebRTC peer in the page plays OpenAI's part, over a real connection. */
 async function playOpenAI(page: Page) {
@@ -88,14 +99,14 @@ async function playOpenAI(page: Page) {
       });
       return peer.localDescription!.sdp;
     }, sdp);
-    await route.fulfill({ json: { sdp: answer, max_seconds: 300 } });
+    await route.fulfill({ json: { id: "call_1", sdp: answer, max_seconds: 300 } });
   });
 }
 
 test("talking and showing a letter share one conversation", async ({ page }) => {
   await playOpenAI(page);
   await page.getByRole("button", { name: "Talk" }).click();
-  await expect(page.getByText("Listening")).toBeVisible();
+  await expect(page.getByText("Listening")).toBeVisible(CONNECTING);
   await page.getByRole("button", { name: "Show a letter" }).click();
   await expect.poll(() => page.evaluate(() => (window as any).openai.video)).toBe(true);
 
@@ -129,7 +140,9 @@ test("small screens switch between conversation and handbook", async ({ page }) 
   await page.setViewportSize({ width: 375, height: 760 });
   await page.getByLabel("Your question").fill("ride");
   await page.getByRole("button", { name: "Send" }).click();
-  await page.getByRole("button", { name: "Page 34" }).click();
+  // The handbook is out of sight here, so the quote itself is shown.
+  await expect(page.locator(".citations q")).toHaveText("at least two (2) business days in advance");
+  await page.locator(".cite").click();
   await expect(page.getByRole("heading", { name: "Page 34 of 51" })).toBeVisible();
   await page.getByRole("button", { name: "Back to conversation" }).click();
   await expect(page.getByText("Rides to appointments are free.")).toBeVisible();
@@ -168,14 +181,16 @@ test("the handbook scrolls from page to page, and the list keeps up", async ({ p
 
 test("an older server is reported instead of answering the wrong question", async ({ page }) => {
   await page.route("**/api/health", (route) => route.fulfill({ json: { ready: true, pages: 63 } }));
-  let asked = false;
-  page.on("request", (r) => (asked ||= r.url().endsWith("/api/ask")));
   await page.reload();
-  await expect(page.getByText("An older copy of Nora is still running").first()).toBeVisible();
-  await page.getByLabel("Your question").fill("How do I get a ride?");
-  await page.keyboard.press("Enter");
-  await expect(page.getByText("An older copy of Nora is still running")).toHaveCount(2);
-  expect(asked).toBe(false);
+  const warning = page.getByText("An older copy of Nora is still running");
+  await expect(warning).toBeVisible();
+  // It says so before anything can be asked, and again if the member tries to go on.
+  await signIn(page);
+  await expect(warning).toBeVisible();
+  await expect(page.getByLabel("Your question")).toHaveCount(0);
+  await page.unroute("**/api/health");
+  await signIn(page); // the server has been restarted, so now it works
+  await expect(page.getByLabel("Your question")).toBeVisible();
 });
 
 test("clicking a sentence highlights it and Nora explains it", async ({ page }) => {
@@ -228,14 +243,14 @@ test("a word search steps through the pages that have it", async ({ page }) => {
   const status = page.getByRole("search").getByRole("status");
   await box.fill("calendar days");
   await box.press("Enter");
-  await expect(status).toHaveText("1 of 3 pages");
+  await expect(status).toHaveText("1 of 4 pages");
   await expect(page.getByRole("heading", { name: "Page 44 of 51" })).toBeVisible();
   // Both sentences on the page are marked, not just the first.
   await expect.poll(() => page.locator('[data-page="46"] .mark').count()).toBeGreaterThan(1);
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Page 47 of 51" })).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(status).toHaveText("1 of 3 pages");
+  await expect(status).toHaveText("1 of 4 pages");
   await box.fill("zebra");
   await box.press("Enter");
   await expect(status).toHaveText("Not found");
@@ -270,7 +285,7 @@ test("an answer can be copied, reworded and read aloud", async ({ page, context 
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Copy", exact: true }).click();
   await expect(page.getByText("Copied")).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Handbook page 34: "at least two (2)');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('[1] Handbook page 34: "at least two (2)');
   await page.getByRole("button", { name: "Read aloud" }).click();
   await expect(page.getByRole("button", { name: "Stop reading" })).toBeVisible();
   expect(await page.evaluate(() => (window as any).said[0])).toBe("Rides to appointments are free.");
@@ -325,3 +340,303 @@ test("the page itself never scrolls, only the panes in it", async ({ page }) => 
   await page.getByRole("button", { name: "How to send it" }).scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
 });
+
+/** Type a question and send it. */
+async function ask(page: Page, question: string) {
+  await page.getByLabel("Your question").fill(question);
+  await page.keyboard.press("Enter");
+}
+
+test("numbered markers open each cited line, and the one asked for stands out", async ({ page }) => {
+  await ask(page, "both");
+  const active = page.locator(".mark.active").first();
+  await expect(page.locator('[data-page="36"] .mark.active').first()).toBeVisible();
+  // The quotes are on the page beside the answer, so they are not repeated under it.
+  await expect(page.locator(".citations")).toBeHidden();
+  await page.getByRole("button", { name: /^Source 2\. Page 44: "/ }).click();
+  await expect(page.getByRole("heading", { name: "Page 44 of 51" })).toBeVisible();
+  await expect(active).toBeInViewport();
+  await expect(page.locator('[data-page="46"] .mark-number')).toHaveText("2");
+  await expect(page.getByRole("link", { name: "1-866-329-4701" })).toHaveAttribute("href", "tel:+18663294701");
+});
+
+test("an answer from a chart marks its row and says so", async ({ page }) => {
+  await ask(page, "What does the chart say?");
+  const mark = page.locator('[data-page="26"] .mark.active');
+  await expect(mark).toHaveCount(1);
+  const [row, sheet] = [(await mark.boundingBox())!, (await page.locator('[data-page="26"]').boundingBox())!];
+  expect((row.y - sheet.y) / sheet.height).toBeCloseTo((841.89 - 600) / 841.89, 1);
+  await expect(page.getByText("Read from the chart")).toBeVisible();
+});
+
+test("a long answer opens at its first line", async ({ page }) => {
+  await ask(page, "a long answer");
+  await expect(page.getByText("Line", { exact: true })).toBeInViewport();
+  await page.waitForTimeout(600); // long enough for a smooth scroll to have gone too far
+  await expect(page.getByText("Line", { exact: true })).toBeInViewport();
+});
+
+test("the welcome is shown from its first line on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.reload();
+  await expect(page.locator(".lead")).toBeInViewport({ ratio: 1 });
+});
+
+test("a slow answer can be cancelled, and nothing is said about it", async ({ page }) => {
+  await page.route("**/api/ask", () => {}); // never answers
+  await ask(page, "How do I get a ride?");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Checking the handbook")).toHaveCount(0);
+  await expect(page.locator(".bubble")).toHaveCount(1);
+  await expect(page.getByLabel("Your question")).toBeEnabled();
+});
+
+test("a corrected date goes with the next question", async ({ page }) => {
+  await upload(page);
+  await page.getByLabel("Date on the letter").fill("2026-12-18");
+  await expect(page.getByText(/Friday, December 18, 2026/)).toBeVisible();
+  const sent = page.waitForRequest("**/api/ask");
+  await ask(page, "How long do I have?");
+  expect((await sent).postDataJSON().letter).toMatchObject({
+    letter_type: "adverse_benefit_determination",
+    letter_date: "2026-12-18",
+  });
+});
+
+test("a missed hearing counts from the day the notice arrived", async ({ page }) => {
+  await upload(page);
+  await page.getByLabel("What the letter says").selectOption("hearing_dismissal_notice");
+  // The date printed on a letter must not be used as the day it arrived.
+  await expect(page.getByLabel("Day I received it")).toHaveValue("");
+  await expect(page.locator("time")).toHaveCount(0);
+  await page.getByLabel("Day I received it").fill("2026-12-20");
+  await expect(page.locator('time[datetime="2026-12-30"]')).toBeVisible();
+  await expect(page.locator("time")).toHaveCount(1);
+});
+
+test("the chosen language is used for due dates too", async ({ page }) => {
+  await page.getByLabel("Answer in").selectOption({ label: "Español" });
+  const sent = page.waitForRequest("**/api/letter?language=Spanish");
+  await upload(page);
+  await sent;
+  await expect(page.locator(".deadlines")).toHaveAttribute("lang", "es");
+  await expect(page.locator(".deadlines")).not.toContainText("File an appeal");
+  await expect(page.locator(".deadlines")).not.toContainText("days left");
+});
+
+test("a member in danger gets help before the appeal letter", async ({ page }) => {
+  await upload(page);
+  await page.getByRole("button", { name: "Write my appeal letter" }).click();
+  await page.getByLabel("Why do you disagree?").fill("I will end my life without it");
+  await page.getByRole("button", { name: "Write it", exact: true }).click();
+  await expect(page.getByRole("alert").getByRole("link", { name: "Call or text 988" })).toBeVisible();
+  await expect(page.getByLabel("Check every line")).not.toHaveValue(/end my life/);
+});
+
+test("a search finds words in charts, and only whole short words", async ({ page }) => {
+  const box = page.getByLabel("Find a word in the handbook");
+  const status = page.getByRole("search").getByRole("status");
+  await box.fill("zinc");
+  await box.press("Enter");
+  await expect(status).toHaveText("1 of 1 page, in the chart");
+  await expect(page.getByRole("heading", { name: "Page 24 of 51" })).toBeVisible();
+  await box.fill("ex"); // inside "text", on nearly every page
+  await box.press("Enter");
+  await expect(status).toHaveText("Not found");
+});
+
+test("words can be highlighted with the keyboard alone", async ({ page }) => {
+  await openSection(page, 34);
+  await inView(page, 34);
+  // Caret browsing extends the browser's own selection, one key press at a time.
+  await page.locator(".text-layer").getByText("two (2) business days in advance").evaluate((line) => {
+    getSelection()!.setBaseAndExtent(line.firstChild!, 0, line.firstChild!, 4);
+  });
+  for (let i = 0; i < 6; i++) await page.evaluate(() => getSelection()!.modify("extend", "forward", "character"));
+  await expect(page.getByRole("button", { name: "Explain this" })).toBeVisible();
+  // It can still be extended after the pause.
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe("Call us at");
+});
+
+test("a spoken question gets one reply on screen", async ({ page }) => {
+  await playOpenAI(page);
+  await page.getByRole("button", { name: "Talk" }).click();
+  await expect(page.getByText("Listening")).toBeVisible(CONNECTING);
+  /** Send events as OpenAI would. */
+  const say = (events: object[]) =>
+    page.evaluate((all) => all.forEach((e) => (window as any).openai.send(e)), events);
+  const speech = (who: string, delta: string, start_ms: number, end_ms: number) => ({
+    type: `session.${who}_transcript.delta`, delta, start_ms, end_ms,
+  });
+  await say([
+    speech("input", "How do I get a ride?", 0, 1500),
+    speech("output", "Let me check.", 2000, 2800),
+    { type: "response.event", event: { type: "response.output_item.done", item: {
+      type: "function_call", call_id: "c1", name: "ask_handbook", arguments: '{"question":"How do I get a ride?"}',
+    } } },
+    { type: "response.event", event: { type: "response.completed" } },
+  ]);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).openai.sent.some((e: any) => e.type === "response.create")))
+    .toBe(true);
+  await say([speech("output", "Rides are free. ", 6000, 7000), speech("output", "Do you need one soon?", 7000, 8000)]);
+  const replies = page.locator(".bubble.nora");
+  await expect(replies).toHaveCount(1);
+  await expect(replies).toContainText("Rides to appointments are free.");
+  await expect(replies.locator(".said")).toHaveText("Do you need one soon?");
+  await expect(replies.locator(".aloud p")).toBeHidden(); // folded away, but there to check
+  // A spoken warning looks like one, even with no written answer.
+  await say([speech("input", "My chest hurts", 12000, 13000), speech("output", "Hang up and call nine one one now.", 14000, 16000)]);
+  await expect(page.locator(".bubble.emergency").getByRole("link", { name: "Call 911" })).toBeVisible();
+});
+
+test("ending a call before it connects still closes it", async ({ page }) => {
+  let answer = () => {};
+  await page.route("**/api/live", async (route) => {
+    await new Promise<void>((done) => (answer = done));
+    await route.fulfill({ json: { id: "call_9", sdp: "", max_seconds: 300 } });
+  });
+  const asked = page.waitForRequest("**/api/live");
+  await page.getByRole("button", { name: "Talk" }).click();
+  await asked;
+  await page.getByRole("button", { name: "End", exact: true }).click();
+  const closed = page.waitForRequest("**/api/live/end");
+  answer();
+  expect((await closed).postDataJSON()).toEqual({ id: "call_9" });
+});
+
+test("a new conversation clears everything, once the member agrees", async ({ page }) => {
+  await playOpenAI(page);
+  await expect(page.getByRole("button", { name: "New conversation" })).toHaveCount(0); // nothing to clear
+  await page.getByRole("button", { name: "Talk" }).click();
+  await expect(page.getByText("Listening")).toBeVisible(CONNECTING);
+  await page.getByRole("button", { name: "Show a letter" }).click();
+  await upload(page);
+  await expect(page.locator(".deadlines")).toBeVisible();
+  const before = page.waitForRequest("**/api/ask");
+  await ask(page, "How do I get a ride?");
+  const first = (await before).headers()["x-nora-conversation"];
+  await expect(page.getByText("Rides to appointments are free.")).toBeVisible();
+
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByRole("button", { name: "Keep this one" }).click();
+  await expect(page.locator(".deadlines")).toBeVisible();
+
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByRole("button", { name: "Start new" }).click();
+  await expect(page.locator(".bubble")).toHaveCount(0);
+  await expect(page.locator(".lead")).toBeVisible();
+  await expect(page.getByText("Listening")).toHaveCount(0);
+  await expect(page.locator("video")).toHaveCount(0);
+  await expect(page.locator(".mark")).toHaveCount(0);
+  const next = page.waitForRequest("**/api/ask");
+  await ask(page, "How do I get a ride?");
+  const sent = await next;
+  expect(sent.postDataJSON()).toMatchObject({ history: [], letter: null });
+  expect(sent.headers()["x-nora-conversation"]).not.toBe(first);
+});
+
+test("an answer still on its way does not appear in a new conversation", async ({ page }) => {
+  let finish = () => {};
+  await page.route("**/api/ask", async (route) => {
+    await new Promise<void>((done) => (finish = done));
+    await route.continue().catch(() => {}); // the page has already given up on it
+  });
+  await ask(page, "How do I get a ride?");
+  await expect(page.getByText("Checking the handbook")).toBeVisible();
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByRole("button", { name: "Start new" }).click();
+  finish();
+  await page.waitForTimeout(500);
+  await expect(page.locator(".bubble")).toHaveCount(0);
+  await expect(page.getByText("Checking the handbook")).toHaveCount(0);
+});
+
+test("the header and the new conversation question fit on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  await ask(page, "How do I get a ride?");
+  await expect(page.getByRole("button", { name: "Print or save" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("Answer in")).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "New conversation" }).click();
+  const start = page.getByRole("button", { name: "Start new" });
+  await expect(start).toBeInViewport({ ratio: 1 });
+  const [text, back] = await start.evaluate((b) => [getComputedStyle(b).color, getComputedStyle(b).backgroundColor]);
+  expect(text).not.toBe(back); // it was once white on white
+});
+
+test("911 and 988 are shown when a question can't be answered", async ({ page }) => {
+  await page.route("**/api/ask", (route) => route.abort()); // as if the server were gone
+  await ask(page, "Quiero morir");
+  const problem = page.locator(".bubble.problem");
+  await expect(problem.getByRole("link", { name: "Call 911" })).toBeVisible();
+  await expect(problem.getByRole("link", { name: "Call or text 988" })).toBeVisible();
+});
+
+test("a phone number from a letter that asks for money can't be tapped", async ({ page }) => {
+  await page.route("**/api/letter*", (route) =>
+    route.fulfill({
+      json: {
+        letter: {
+          readable: true, letter_type: null, letter_date: null, date_as_printed: null, favorable: null,
+          decision: "It is about your renewal.", to_do: "Call 1-900-555-0100 and pay $75.",
+          waiver_services: false, asks_for_money: true,
+        },
+        deadlines: null,
+        problem: null,
+      },
+    }),
+  );
+  await upload(page);
+  const bubble = page.locator(".bubble.nora");
+  await expect(bubble).toContainText("Be careful: this letter asks for money.");
+  await expect(bubble).toContainText("1-900-555-0100");
+  await expect(bubble.locator('a[href^="tel:"]')).toHaveCount(1);
+  await expect(bubble.locator('a[href="tel:+18663294701"]')).toHaveCount(1);
+});
+
+// Our fonts are missing on Linux, Android and others. The spacing makes the text narrower or wider
+// whichever fonts this computer has, so the result doesn't depend on them.
+const FONTS = {
+  "our own font": "",
+  "a narrow font": "font-family: 'Arial Narrow', 'Liberation Sans Narrow', sans-serif !important; letter-spacing: -0.03em !important",
+  "a serif font": "font-family: serif !important",
+  "a wide font": "font-family: Verdana, 'DejaVu Sans', sans-serif !important; letter-spacing: 0.02em !important",
+  "a very wide font": "font-family: monospace !important; letter-spacing: 0.04em !important",
+};
+for (const [name, style] of Object.entries(FONTS)) {
+  test(`the layout holds at every width in ${name}`, async ({ page }) => {
+    await upload(page);
+    await page.addStyleTag({ content: `* { ${style} }` });
+    await page.getByRole("button", { name: "Write my appeal letter" }).click();
+    await page.getByRole("button", { name: "Write it", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Copy letter" })).toBeVisible();
+    for (const width of [320, 360, 414, 768, 900, 1000, 1200, 1280, 1440, 1700]) {
+      await page.setViewportSize({ width, height: 750 });
+      const found = await page.evaluate(() => {
+        const shown = (e: Element) => (e as HTMLElement).offsetParent && !e.closest(".sheet, .sr-only");
+        const all = [
+          ...document.querySelectorAll("button, select, input, textarea, h1, h2, h3, .deadlines li, .appeal p"),
+        ].filter(shown);
+        // How wide the language list would be with all the room it wants, against what it has.
+        const list = document.querySelector<HTMLElement>("#language")!;
+        const has = list.getBoundingClientRect().width;
+        list.style.cssText = "flex: none; width: max-content; max-width: none";
+        const wants = list.getBoundingClientRect().width;
+        list.style.cssText = "";
+        const header = [...document.querySelectorAll(".top h1, .top button, .top select")].filter(shown);
+        const middles = header.map((e) => e.getBoundingClientRect()).map((r) => r.top + r.height / 2);
+        return {
+          languageCutOff: has < wants - 1,
+          // Anything past the edge of the window, or cut off inside its own box. Lists and text boxes may scroll.
+          lost: all
+            .filter((e) => e.getBoundingClientRect().right > innerWidth + 1 || (!e.matches("select, input") && e.scrollWidth > e.clientWidth + 1))
+            .map((e) => e.textContent),
+          headerSpread: Math.max(...middles) - Math.min(...middles),
+        };
+      });
+      expect(found, `at ${width}`).toMatchObject({ languageCutOff: false, lost: [] });
+      // One line beside the handbook. Two on a phone, or three in the widest fonts. A line is about 50 pixels.
+      expect(found.headerSpread, `at ${width}`).toBeLessThan(width >= 1200 && name !== "a very wide font" ? 20 : 130);
+    }
+  });
+}

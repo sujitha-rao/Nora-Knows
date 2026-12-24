@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import re
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -32,7 +33,10 @@ def letter(**changes) -> ModelLetter:
         "letter_date": "2026-01-02",
         "date_as_printed": "January 2, 2026",
         "decision": "The plan denied physical therapy.",
+        "to_do": None,
+        "favorable": None,
         "waiver_services": False,
+        "asks_for_money": False,
     }
     return ModelLetter.model_validate({**base, **changes})
 
@@ -53,7 +57,7 @@ def test_ask_refuses_bad_input(api, question):
 def test_letter_returns_facts_and_dates(api, fake_openai):
     """A readable letter gives its facts and due dates together."""
     fake_openai.queue = [letter()]
-    body = api.post("/api/letter", files={"photo": ("l.jpg", photo())}).json()
+    body = api.post("/api/letter", content=photo()).json()
     assert body["letter"]["letter_date"] == "2026-01-02"
     assert body["deadlines"]["deadlines"][0]["due"] == "2026-01-12"
 
@@ -61,26 +65,139 @@ def test_letter_returns_facts_and_dates(api, fake_openai):
 def test_unreadable_date_gives_no_deadlines(api, fake_openai):
     """With no date there is nothing to count from, so no dates are shown."""
     fake_openai.queue = [letter(readable=False, letter_date=None)]
-    body = api.post("/api/letter", files={"photo": ("l.jpg", photo())}).json()
+    body = api.post("/api/letter", content=photo()).json()
     assert body["deadlines"] is None
 
 
 def test_letter_dated_in_the_future_is_questioned(api, fake_openai):
     """The photo was probably misread, so ask the member to check."""
     fake_openai.queue = [letter(letter_date="2999-01-01")]
-    body = api.post("/api/letter", files={"photo": ("l.jpg", photo())}).json()
+    body = api.post("/api/letter", content=photo()).json()
     assert body["deadlines"] is None and "future" in body["problem"]
 
 
 def test_letter_refuses_other_files(api):
     """Only photos are accepted."""
-    assert api.post("/api/letter", files={"photo": ("l.jpg", b"%PDF-1.7")}).status_code == 415
+    assert api.post("/api/letter", content=b"%PDF-1.7").status_code == 415
 
 
 def test_letter_refuses_large_files(api, settings):
     """Photos over the size limit are turned away."""
-    files = {"photo": ("l.jpg", b"0" * (settings.max_image_bytes + 1))}
-    assert api.post("/api/letter", files=files).status_code == 413
+    assert api.post("/api/letter", content=b"0" * (settings.max_image_bytes + 1)).status_code == 413
+
+
+def test_a_huge_upload_stops_early_and_never_touches_the_disk(api, settings, monkeypatch):
+    """A request of unknown size is cut off at the limit, not after the last byte."""
+    sent = []
+
+    def endless():
+        """A 300 MB upload that doesn't say how big it is."""
+        for _ in range(300):
+            sent.append(1)
+            yield b"0" * 1024 * 1024
+
+    def no_files(*_, **__):
+        raise AssertionError("a photo was written to the disk")
+
+    monkeypatch.setattr("tempfile.SpooledTemporaryFile", no_files)
+    monkeypatch.setattr("tempfile.TemporaryFile", no_files)
+    assert api.post("/api/letter", content=endless()).status_code == 413
+    assert api.post("/api/ask", content=b"0" * (settings.max_json_bytes + 1)).status_code == 413
+
+
+def test_a_photo_over_one_megabyte_stays_in_memory(api, fake_openai, monkeypatch):
+    """Upload forms wrote these to a temporary file, against the promise in the privacy page."""
+    import os
+
+    def no_files(*_, **__):
+        raise AssertionError("a photo was written to the disk")
+
+    big = io.BytesIO()
+    Image.frombytes("RGB", (800, 700), os.urandom(800 * 700 * 3)).save(big, "PNG")
+    assert len(big.getvalue()) > 1024 * 1024
+    monkeypatch.setattr("tempfile.SpooledTemporaryFile", no_files)
+    monkeypatch.setattr("tempfile.TemporaryFile", no_files)
+    fake_openai.queue = [letter()]
+    assert api.post("/api/letter", content=big.getvalue()).status_code == 200
+
+
+def test_a_hearing_dismissal_waits_for_the_day_it_arrived(api, fake_openai):
+    """Its 10 days count from when it was received, so the printed date gives no due date."""
+    fake_openai.queue = [letter(letter_type="hearing_dismissal_notice", letter_date="2026-12-14")]
+    card = api.post("/api/letter", content=photo()).json()["deadlines"]
+    assert card["deadlines"] == [] and card["letter_date"] is None
+    assert card["counted_from"] == "received"
+    body = {"letter_type": "hearing_dismissal_notice", "letter_date": "2026-12-16"}
+    due = api.post("/api/deadlines", json=body).json()["deadlines"]
+    assert [d["due"] for d in due] == ["2026-12-26"]
+
+
+@pytest.mark.parametrize("kind", [None, "appeal_decision_notice"])
+def test_no_dates_for_other_letters_or_a_won_appeal(api, fake_openai, kind):
+    """A letter without a rule, or one that needs no fight, must not show deadlines."""
+    fake_openai.queue = [letter(letter_type=kind, favorable=True, to_do="Reply by January 31.")]
+    body = api.post("/api/letter", content=photo()).json()
+    assert body["deadlines"] is None
+    assert body["letter"]["to_do"] == "Reply by January 31."
+
+
+def test_a_letter_is_read_in_the_chosen_language(api, fake_openai):
+    """The summary is written by the model, so the model must know the language."""
+    fake_openai.queue = [letter(), letter()]
+    api.post("/api/letter?language=Spanish", content=photo())
+    api.post("/api/letter", content=photo())
+    first, second = (r["input"][0]["content"] for r in fake_openai.requests)
+    assert "in Spanish" in first and "in English" in second
+
+
+def test_a_call_given_up_while_connecting_is_closed(api, fake_openai):
+    """Otherwise it would stay open at OpenAI until the time limit."""
+    closed = []
+
+    class Connection:
+        """OpenAI's side of the server's own link to a call."""
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return None
+
+        async def send(self, event):
+            closed.append(event["type"])
+
+        async def __aiter__(self):
+            yield SimpleNamespace(type="session.closed")
+
+    fake_openai.live.sideband = SimpleNamespace(connect=lambda session_id: Connection())
+    call = api.post("/api/live", json={"sdp": "v=0 a long enough offer"}).json()
+    assert api.post("/api/live/end", json={"id": "someone-elses"}).status_code == 204
+    assert closed == []
+    assert api.post("/api/live/end", json={"id": call["id"]}).status_code == 204
+    assert closed == ["session.close"]
+
+
+def test_an_unexpected_error_does_not_log_the_members_words(api, fake_openai, caplog):
+    """Error messages can quote what was sent."""
+    fake_openai.queue = [ValueError("my secret condition")]
+    assert api.post("/api/ask", json={"question": "Hi"}).status_code == 500
+    assert "type=ValueError" in caplog.text and "secret condition" not in caplog.text
+
+
+def test_chart_words_can_be_searched(real_handbook, api):
+    """Two pages are pictures, so the page needs their words from the server."""
+    api.app.state.handbook = real_handbook
+    charts = api.get("/api/handbook/charts").json()
+    assert [c["pdf_page"] for c in charts] == [25, 26]
+    assert any("Lead screening" in line for line in charts[0]["lines"])
+
+
+def test_the_letter_goes_with_a_spoken_conversation(api, fake_openai):
+    """A corrected date must be known by voice too, with its due dates."""
+    facts = {"letter_type": "adverse_benefit_determination", "letter_date": "2026-10-10"}
+    api.post("/api/live", json={"sdp": "v=0 a long enough offer", "letter": facts})
+    told = str(fake_openai.live_requests[0]["session"]["input"])
+    assert "October 10, 2026" in told and "PASSED on Wednesday, December 9, 2026" in told
 
 
 def test_photo_location_is_removed():
@@ -100,7 +217,8 @@ def test_clean_image_rejects_junk():
 def test_live_session_locks_down_the_browser(api, fake_openai):
     """The browser cannot change the prompts, the model or the tools."""
     body = {"sdp": "v=0 a long enough offer", "history": [{"role": "assistant", "text": "Hi"}]}
-    assert api.post("/api/live", json=body).json() == {"sdp": "v=0 answer", "max_seconds": 300}
+    started = api.post("/api/live", json=body).json()
+    assert started == {"id": "live_test", "sdp": "v=0 answer", "max_seconds": 300}
     session = fake_openai.live_requests[0]["session"]
     assert "session.update" not in session["client"]["data_channel"]["allowed_client_events"]
     assert session["store"] is False

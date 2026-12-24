@@ -23,10 +23,15 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
+  // The second copy has an access code, for the sign-in tests.
+  webServer: [
+    { port: "8123", code: "" },
+    { port: "8124", code: "made-up-code" },
+  ].map(({ port, code }) => ({
     command: `${python} -m tests.fake_server`,
     cwd: "../backend",
-    url: "http://127.0.0.1:8123/api/health",
+    url: `http://127.0.0.1:${port}/api/health`,
+    env: { NORA_E2E_PORT: port, NORA_E2E_CODE: code },
     reuseExistingServer: false,
-  },
+  })),
 });

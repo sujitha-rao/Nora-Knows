@@ -8,6 +8,14 @@
       "request": "launch",
       "command": ".venv/bin/python -m nora",
       "cwd": "${workspaceFolder}"
+    },
+    {
+      // Also opens Arize Phoenix, which shows each step, its time and its cost.
+      "name": "Run Nora with the Phoenix dashboard",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": ".venv/bin/python -m nora --trace",
+      "cwd": "${workspaceFolder}"
     }
   ]
 }

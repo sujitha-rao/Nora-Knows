@@ -1,4 +1,4 @@
-/** Find a quoted passage among the pieces of text PDF.js reports for a page. */
+/** Find a quoted passage, or a word, among the pieces of text PDF.js reports for a page. */
 
 /** Remove differences between a quote and the page that don't matter, including all spaces. */
 const clean = (text: string) =>
@@ -18,32 +18,79 @@ export interface Match {
   end: number;
 }
 
-/**
- * The pieces that hold the quote. Spacing and line breaks are ignored.
- * `all` finds every place it appears, as a word search needs. Otherwise only the first counts.
- */
-export function findPieces(pieces: string[], quote: string, all = false): Match[] {
-  // Join the page into one string, remembering where each character came from.
-  const source: { index: number; at: number }[] = [];
-  let page = "";
+/** One character, where it came from, and what stood just before it. */
+interface Letter {
+  char: string;
+  index: number;
+  at: number;
+  /** "break" is the edge of a piece, which may or may not be the edge of a word. */
+  gap: "none" | "space" | "break";
+}
+
+/** Join the pieces into single characters without spaces, remembering where each came from. */
+function letters(pieces: string[]): Letter[] {
+  const found: Letter[] = [];
+  let gap: Letter["gap"] = "space";
   pieces.forEach((piece, index) => {
+    if (gap === "none") gap = "break";
     for (let at = 0; at < piece.length; at++) {
       const text = clean(piece[at]!);
-      page += text;
-      for (let i = 0; i < text.length; i++) source.push({ index, at });
+      if (!text) gap = "space";
+      for (const char of text) {
+        found.push({ char, index, at, gap });
+        gap = "none";
+      }
     }
   });
-  const needle = clean(quote).replace(/^[."']+|[."'…]+$/g, "");
+  return found;
+}
+
+/** Is there a word on both sides of this spot, so that a space there matters? */
+const insideWords = (all: Letter[], i: number) =>
+  !!all[i - 1] && !!all[i] && /[\p{L}\p{N}]/u.test(all[i - 1]!.char) && /[\p{L}\p{N}]/u.test(all[i]!.char);
+
+/** Every match from here to there, as the pieces that hold it. */
+function piecesOf(source: Letter[]): Match[] {
   const matches: Match[] = [];
-  let from = needle ? page.indexOf(needle) : -1;
-  while (from >= 0) {
+  for (const { index, at } of source) {
+    const last = matches.at(-1);
+    if (last?.index === index) last.end = at + 1;
+    else matches.push({ index, start: at, end: at + 1 });
+  }
+  return matches;
+}
+
+/** The pieces that hold the first place a quote appears. Spacing and line breaks are ignored. */
+export function findPieces(pieces: string[], quote: string): Match[] {
+  const page = letters(pieces);
+  const needle = clean(quote).replace(/^[."']+|[."'…]+$/g, "");
+  const from = needle ? page.map((l) => l.char).join("").indexOf(needle) : -1;
+  return from < 0 ? [] : piecesOf(page.slice(from, from + needle.length));
+}
+
+/** Terms this short must be a whole word. "ER" would otherwise find "error". */
+const SHORT = 3;
+
+/** Every place a word or phrase appears. It must begin where a word begins, so "ride" finds "rides". */
+export function findWords(pieces: string[], term: string): Match[] {
+  // A hyphen counts as a space, so "over the counter" finds "over-the-counter".
+  const loose = (text: string) => text.replace(/[-‐‑‒–—−]/g, " ");
+  const page = letters(pieces.map(loose));
+  const wanted = letters([loose(term)]);
+  const text = page.map((l) => l.char).join("");
+  const needle = wanted.map((l) => l.char).join("");
+  const matches: Match[] = [];
+  for (let from = needle ? text.indexOf(needle) : -1; from >= 0; from = text.indexOf(needle, from + 1)) {
     const to = from + needle.length;
-    let last: Match | undefined;
-    for (const { index, at } of source.slice(from, to)) {
-      if (last?.index === index) last.end = at + 1;
-      else matches.push((last = { index, start: at, end: at + 1 }));
-    }
-    from = all ? page.indexOf(needle, to) : -1;
+    const startsWord = !insideWords(page, from) || page[from]!.gap !== "none";
+    const endsWord = needle.length > SHORT || !insideWords(page, to) || page[to]!.gap !== "none";
+    // Spaces must agree too, or "then" would find "the network".
+    const spaced = wanted.every((l, i) => {
+      if (!i || !insideWords(page, from + i)) return true;
+      const gap = page[from + i]!.gap;
+      return gap === "break" || gap === l.gap;
+    });
+    if (startsWord && endsWord && spaced) matches.push(...piecesOf(page.slice(from, to)));
   }
   return matches;
 }

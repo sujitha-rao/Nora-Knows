@@ -11,12 +11,13 @@ dependencies = [
   "pydantic-settings>=2.16,<3",
   "pdfplumber>=0.11.11,<0.12",
   "pillow>=13,<14",
-  "python-multipart>=0.0.37",
   "tzdata",
 ]
 
 [project.optional-dependencies]
-dev = ["httpx>=0.29", "pytest>=9.2", "pytest-asyncio>=1.5", "pytest-cov>=7.1", "pyyaml>=6", "reportlab>=5.2", "ruff>=0.17"]
+# Sends traces to Arize Phoenix. Nora runs without it.
+tracing = ["opentelemetry-sdk>=1.46,<2", "opentelemetry-exporter-otlp-proto-http>=1.46,<2"]
+dev = ["nora-knows[tracing]", "httpx>=0.29", "pytest>=9.2", "pytest-asyncio>=1.5", "pytest-cov>=7.1", "pyyaml>=6", "reportlab>=5.2", "ruff>=0.17"]
 
 [build-system]
 requires = ["setuptools>=75"]

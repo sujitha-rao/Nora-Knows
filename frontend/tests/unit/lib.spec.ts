@@ -1,12 +1,20 @@
 /** Logic that needs no browser: conversation, quotes, selection and tools. */
 
 import { expect, test } from "@playwright/test";
-import type { DeadlineCard, LetterResult } from "../../src/lib/api";
+import type { Answer, DeadlineCard, LetterResult } from "../../src/lib/api";
 import { sharpness } from "../../src/lib/camera";
-import { add, addSpeech, describeLetter, toHistory, type Message } from "../../src/lib/conversation";
-import { findPieces } from "../../src/lib/highlight";
+import { readFileSync, readdirSync } from "node:fs";
+import { answerAsSpeech, answerAsText } from "../../src/components/AnswerTools";
+import {
+  add, addSpeech, addSpokenAnswer, correct, deadlineSummary, describeLetter, endSpeech, glue, memberLetter, onlySpoken, toHistory,
+  type Message,
+} from "../../src/lib/conversation";
+import { findPieces, findWords } from "../../src/lib/highlight";
+import { LANGUAGES } from "../../src/lib/languages";
 import { LiveSession } from "../../src/lib/live";
 import { pickVoice } from "../../src/lib/speech";
+import { deadlineLines, mentionsHelp, say, splitLine } from "../../src/lib/text";
+import { TRANSLATIONS } from "../../src/lib/translations";
 import { sentenceAt, type Piece } from "../../src/lib/selection";
 import { runTool, type ToolContext } from "../../src/lib/tools";
 
@@ -14,6 +22,8 @@ const card: DeadlineCard = {
   letter_type: "adverse_benefit_determination",
   letter_date: "2026-12-15",
   letter_date_text: "Tuesday, December 15, 2026",
+  counted_from: "printed",
+  waiver_services: false,
   today: "2026-12-23",
   caution: "",
   deadlines: [
@@ -26,7 +36,8 @@ const card: DeadlineCard = {
 const letter: LetterResult = {
   letter: {
     readable: true, letter_type: "adverse_benefit_determination", letter_date: "2026-12-15",
-    date_as_printed: "12/15/2026", decision: "Therapy was denied.", waiver_services: false,
+    date_as_printed: "12/15/2026", decision: "Therapy was denied.", to_do: null, favorable: null,
+    waiver_services: false,
   },
   deadlines: card,
   problem: null,
@@ -45,7 +56,7 @@ test("speech fragments join until the speaker changes", () => {
 
 test("a card that lands mid-sentence does not split what the member said", () => {
   let all = addSpeech([], "user", "I got this");
-  all = add(all, { role: "nora", text: "Read it.", channel: "photo", letter });
+  all = addSpokenAnswer(all, { role: "nora", text: "Read it.", channel: "photo", letter });
   all = addSpeech(all, "user", " letter today");
   expect(all.map((m) => m.text)).toEqual(["I got this letter today", "Read it."]);
 });
@@ -84,6 +95,8 @@ const context = (changes: Partial<ToolContext>): ToolContext => ({
   history: () => [],
   passage: () => null,
   language: () => null,
+  letter: () => null,
+  letterLanguage: () => null,
   photo: async () => new Blob(["x"]),
   showAnswer: () => {},
   showLetter: () => {},
@@ -107,7 +120,7 @@ test("a spoken question carries the highlighted words", async () => {
   };
   const changes = { api: { ask } as unknown as ToolContext["api"], passage: () => passage, language: () => "Polish" };
   await runTool("ask_handbook", '{"question":"What is this?"}', context(changes));
-  expect(sent).toEqual(["What is this?", [], passage, "Polish"]);
+  expect(sent).toEqual(["What is this?", [], { passage, language: "Polish", letter: null }]);
 });
 
 test("tools explain failures instead of throwing", async () => {
@@ -118,7 +131,7 @@ test("tools explain failures instead of throwing", async () => {
 
 test("a repeated tool call runs once", async () => {
   let calls = 0;
-  const live = new LiveSession(async () => ({ sdp: "", max_seconds: 1 }), {
+  const live = new LiveSession(async () => ({ id: "call", sdp: "", max_seconds: 1 }), {
     onState: () => {},
     onSpeech: () => {},
     onAudio: () => {},
@@ -185,7 +198,7 @@ test("history remembers what was highlighted", () => {
 
 test("a word search finds every place, and a quote only the first", () => {
   const page = ["Call us. Then call", " again."];
-  expect(findPieces(page, "call", true)).toHaveLength(2);
+  expect(findWords(page, "call")).toHaveLength(2);
   expect(findPieces(page, "call")).toHaveLength(1);
 });
 
@@ -195,4 +208,239 @@ test("reading aloud uses only voices that stay on the device", () => {
   expect(pickVoice(all, "en")).toBe(all[2]);
   expect(pickVoice(all, "tl")).toBe(all[3]);
   expect(pickVoice(all, "es")).toBeUndefined();
+});
+
+test("a finished call reports its numbers once, and never what was said", async () => {
+  const reports: object[] = [];
+  const live = new LiveSession(async () => ({ id: "call", sdp: "", max_seconds: 1 }), {
+    onState: () => {},
+    onSpeech: () => {},
+    onAudio: () => {},
+    onTool: async () => ({}),
+    onReport: (report) => reports.push(report),
+  });
+  const usage = {
+    input_tokens: 900, output_tokens: 40,
+    input_tokens_details: { cached_tokens: 500, cache_write_tokens: 0 },
+    output_tokens_details: { reasoning_tokens: 10 },
+  };
+  await live.receive({ type: "session.started" });
+  await live.receive({ type: "session.input_transcript.delta", delta: "my private words" });
+  await live.receive({ type: "response.event", event: { type: "response.completed", response: { usage } } });
+  await live.receive({ type: "response.event", event: { type: "response.completed", response: { usage } } });
+  await live.receive({ type: "session.closed", reason: "expired" });
+  live.stop();
+  expect(reports).toHaveLength(1);
+  expect(reports[0]).toMatchObject({ ended_by: "time_limit", input_tokens: 1800, output_tokens: 80 });
+  expect(JSON.stringify(reports)).not.toContain("private");
+});
+
+test("a call that never connected sends no report", () => {
+  const reports: object[] = [];
+  const quiet = { onState: () => {}, onSpeech: () => {}, onAudio: () => {}, onTool: async () => ({}) };
+  new LiveSession(async () => ({ id: "call", sdp: "", max_seconds: 1 }), { ...quiet, onReport: (r) => reports.push(r) }).stop();
+  expect(reports).toEqual([]);
+});
+
+/** A checked answer, with any fields changed. */
+const answer = (changes: Partial<Answer> = {}): Answer => ({
+  status: "answered", answer: "Call first [1].", language: "en", citations: [], verified: true, deadlines: null,
+  follow_ups: [], ...changes,
+});
+/** Nora's message for an answer. */
+const reply = (changes: Partial<Answer> = {}) => {
+  const checked = answer(changes);
+  return { role: "nora", text: checked.answer, channel: "voice", answer: checked, language: "en" } as const;
+};
+
+test("missing spaces between pieces of speech are put back, and only those", () => {
+  expect(glue("can enroll.", "It's", 200)).toBe("can enroll. It's"); // a new sentence
+  expect(glue("so", "call", 900)).toBe("so call"); // after a pause
+  // Pieces that really do belong together, as OpenAI sent them in a real call.
+  expect(glue(" 202", "6", 0)).toBe(" 2026");
+  expect(glue("plan ", "—can", 0)).toBe("plan —can");
+  expect(glue("letter", ".", 200)).toBe("letter.");
+  expect(glue("aetna.", "com", 0)).toBe("aetna.com");
+  expect(glue("您好", "请问", 900)).toBe("您好请问");
+});
+
+test("a spoken question gets one bubble from Nora, not two", () => {
+  let all = addSpeech([], "user", "Can I enroll?", 0, 900);
+  all = addSpeech(all, "nora", "Let me check.", 2000, 2800);
+  all = addSpokenAnswer(all, reply());
+  all = addSpeech(all, "nora", "You should call first.", 5000, 6000);
+  all = addSpeech(all, "nora", " Do you have your card?", 6100, 7000);
+  expect(all.map((m) => m.text)).toEqual(["Can I enroll?", "Call first [1]."]);
+  expect(all[1]).toMatchObject({ before: "Let me check.", spoken: "You should call first. Do you have your card?" });
+  // Her question is not in the answer, so someone who can't hear it still sees it.
+  expect(onlySpoken(all[1]!)).toEqual(["Do you have your card?"]);
+  // The next turn is a new bubble for each of them.
+  all = addSpeech(all, "user", "Yes.", 9000, 9300);
+  all = addSpeech(all, "nora", "Great.", 11000, 11400);
+  expect(all.map((m) => m.text)).toEqual(["Can I enroll?", "Call first [1].", "Yes.", "Great."]);
+});
+
+test("two people talking at once each keep one bubble", () => {
+  let all = addSpeech([], "nora", "The letter says", 0, 1000);
+  all = addSpeech(all, "user", " My", 1100, 1200);
+  all = addSpeech(all, "nora", " the plan", 1200, 1500);
+  all = addSpeech(all, "user", ".", 1900, 2000);
+  all = addSpeech(all, "nora", " denied it.", 1900, 2600);
+  all = addSpeech(all, "user", " I", 5000, 5100);
+  expect(all.map((m) => m.text)).toEqual(["The letter says the plan denied it.", "My. I"]);
+});
+
+test("a new call never adds to what was said in the last one", () => {
+  const all = addSpeech(endSpeech(addSpeech([], "nora", "Goodbye.", 60_000)), "nora", "Hello.", 100);
+  expect(all.map((m) => m.text)).toEqual(["Goodbye.", "Hello."]);
+});
+
+test("a spoken warning is noticed and never folded away", () => {
+  for (const words of ["Call 911 now.", "call nine one one", "Text 9-8-8", "nine eight eight"]) {
+    expect(mentionsHelp(words)).toBe(true);
+  }
+  expect(mentionsHelp("Call 1-866-988-4701 or 312-911-2222")).toBe(false);
+  let all = addSpeech([], "user", "My chest hurts", 0);
+  all = addSpeech(all, "nora", "Call 911 right away.", 1500);
+  all = addSpokenAnswer(all, reply());
+  expect(all[1]!.text).toBe("Call 911 right away.");
+});
+
+test("a corrected date is used from then on, however long ago the letter was", () => {
+  let all = add([], { role: "nora", text: "Read it.", channel: "photo", letter, language: "en" });
+  const later = { ...card, letter_date: "2026-12-18", letter_date_text: "Friday, December 18, 2026", waiver_services: true };
+  all = correct(all, all[0]!.id, later);
+  expect(all[0]!.text).toContain("Friday, December 18, 2026");
+  for (let i = 0; i < 30; i++) all = add(all, { role: "user", text: `Question ${i}`, channel: "typed" });
+  expect(memberLetter(all)).toMatchObject({ letter_date: "2026-12-18", waiver_services: true });
+  expect(memberLetter(all)!.reading).toContain("Therapy was denied.");
+  expect(memberLetter([])).toBeNull();
+});
+
+test("correcting an older card makes it the one that counts", () => {
+  let all = add([], reply({ deadlines: card }));
+  all = add(all, reply({ deadlines: { ...card, letter_date: "2026-11-01" } }));
+  expect(memberLetter(all)!.letter_date).toBe("2026-11-01");
+  all = correct(all, all[0]!.id, { ...card, letter_date: "2026-12-10" });
+  expect(memberLetter(all)!.letter_date).toBe("2026-12-10");
+});
+
+test("each kind of letter gets the right next step", () => {
+  const read = (changes: object, deadlines: DeadlineCard | null = null): LetterResult => ({
+    letter: { ...letter.letter, ...changes }, deadlines, problem: null,
+  });
+  expect(describeLetter(read({ letter_type: "appeal_decision_notice", favorable: true }))).toContain("in your favor");
+  const renewal = { letter_type: null, decision: "Your Medicaid is up for renewal.", to_do: "Reply by January 31." };
+  expect(describeLetter(read(renewal))).toMatch(/renewal\. Reply by January 31\./);
+  const dismissed: DeadlineCard = {
+    ...card, letter_type: "hearing_dismissal_notice", letter_date: null, counted_from: "received", deadlines: [],
+  };
+  expect(describeLetter(read({ letter_type: "hearing_dismissal_notice" }, dismissed))).toContain("What day did it arrive?");
+  const late = { ...card, deadlines: [{ ...card.deadlines[0]!, status: "passed" as const, due: "2026-12-09" }] };
+  expect(describeLetter(read({}, late))).toContain("this date has passed. It was Wednesday, December 9, 2026");
+});
+
+test("Nora's own words follow the member's language, dates included", () => {
+  const text = describeLetter({ ...letter, letter: { ...letter.letter, decision: "Negaron la terapia." } }, "es");
+  expect(text).toMatch(/^Negaron la terapia\./);
+  expect(text).toContain("15 de diciembre de 2026");
+  expect(text).not.toMatch(/Please|December/);
+  expect(say("ja", "Passed")).toBe("Passed"); // not one of ours, so English
+});
+
+test("every fixed sentence is listed and translated, with nothing lost", () => {
+  const phrases: string[] = JSON.parse(readFileSync("src/lib/phrases.json", "utf8"));
+  const files = ["src/App.tsx", ...["components", "lib"].flatMap((d) => readdirSync(`src/${d}`).map((f) => `src/${d}/${f}`))];
+  for (const file of files.filter((f) => /\.tsx?$/.test(f) && !f.includes("translations"))) {
+    for (const [, words] of readFileSync(file, "utf8").matchAll(/\b(?:say\([\w()]+,|t\()\s*"([^"]+)"/g)) {
+      expect(phrases, file).toContain(words);
+    }
+  }
+  const parts = (text: string) => text.match(/\{\w+\}|\d-\d{3}-\d{3}-\d{4}/g) ?? [];
+  for (const { code } of LANGUAGES.filter((l) => l.code !== "en")) {
+    for (const phrase of phrases) {
+      const translated = TRANSLATIONS[code]?.[phrase];
+      expect(translated, `${code}: ${phrase}`).toBeTruthy();
+      expect(parts(translated!).sort(), `${code}: ${phrase}`).toEqual(parts(phrase).sort());
+    }
+  }
+});
+
+test("copying and reading aloud include the due dates, and only copying has the markers", () => {
+  const citations = [{ page: 24, pdf_page: 26, section: "", quote: "At age 15", from_chart: true, rows: [] }];
+  const shown = { text: "Yes [1].", citations, card, language: "en" };
+  const copied = answerAsText(shown);
+  expect(copied).toContain('[1] Handbook page 24, read from the chart: "At age 15"');
+  expect(copied).toContain("File an appeal: by Saturday, February 13, 2027.");
+  expect(answerAsSpeech(shown)).toBe("Yes .\nFile an appeal: by Saturday, February 13, 2027.".replace(" .", "."));
+});
+
+test("markers become buttons and phone numbers can be tapped", () => {
+  expect(splitLine("Call 1-866-329-4701 (TTY: 711)[1], by May 10.").map((p) => [p.kind, p.text])).toEqual([
+    ["text", "Call "], ["phone", "1-866-329-4701"], ["text", " (TTY: 711)"], ["marker", "[1]"], ["text", ", by May 10."],
+  ]);
+});
+
+test("a word search respects the edges of words", () => {
+  const page = ["The network, then other", " rides. Go to the ER.", "lead screening"];
+  const words = (term: string) => findWords(page, term).map((m) => page[m.index]!.slice(m.start, m.end));
+  expect(words("ER")).toEqual(["ER"]); // not "other"
+  expect(words("then")).toEqual(["then"]); // not "The network"
+  expect(words("ride")).toEqual(["ride"]); // the start of "rides"
+  expect(words("lead screening")).toEqual(["lead screening"]);
+  expect(words("etwork")).toEqual([]);
+});
+
+test("a vague date is not used by voice either", async () => {
+  const args = { letter_type: "adverse_benefit_determination", letter_date: "2026-12-22", waiver_services: false };
+  const run = (date_is_stated: boolean) => runTool("calculate_deadlines", JSON.stringify({ ...args, date_is_stated }), context({}));
+  expect(await run(false)).toHaveProperty("error");
+  expect(await run(true)).toHaveProperty("due_dates");
+});
+
+test("looking the same thing up twice for one question shows it once", () => {
+  const read = { role: "nora", text: "Read it.", channel: "photo", letter } as const;
+  let all = addSpokenAnswer(addSpeech([], "user", "Read this", 0, 500), read);
+  all = addSpeech(all, "nora", "It says", 3000, 3400);
+  all = addSpokenAnswer(all, read);
+  expect(all).toHaveLength(2);
+  expect(all[1]!.spoken).toBe("It says"); // what she already said is kept
+  // Shown again because the member asked again, it is a new answer.
+  all = addSpokenAnswer(addSpeech(all, "user", "And this one?", 9000, 9500), read);
+  expect(all).toHaveLength(4);
+});
+
+test("a relative's letter does not replace the member's own", () => {
+  const about = (someone: boolean, date: string) => ({
+    role: "nora" as const, text: "x", channel: "typed" as const,
+    answer: {
+      status: "answered" as const, answer: "x", language: "en", citations: [], verified: true, follow_ups: [],
+      deadlines: { ...card, letter_date: date }, about_someone_else: someone,
+    },
+  });
+  const husband = add([], about(true, "2026-10-01"));
+  // With only his letter known, follow-up questions are about his.
+  expect(memberLetter(husband)).toMatchObject({ letter_date: "2026-10-01", someone_else: true });
+  const both = add(add([], about(false, "2026-12-14")), about(true, "2026-10-01"));
+  expect(memberLetter(both)).toMatchObject({ letter_date: "2026-12-14", someone_else: false });
+});
+
+test("the last day is called the last day everywhere", () => {
+  const today = { ...card, deadlines: [{ ...card.deadlines[0]!, status: "today" as const }] };
+  expect(deadlineLines(today, "en")[0]).toContain("today is the last day");
+  expect(deadlineSummary(today)).toContain("TODAY is the last day");
+  expect(describeLetter({ ...letter, deadlines: today })).toContain("today is the last day");
+});
+
+test("a letter that asks for money comes with a warning first", () => {
+  const scam = { ...letter, deadlines: null, letter: { ...letter.letter, letter_type: null, asks_for_money: true } };
+  expect(describeLetter(scam)).toMatch(/^Be careful: this letter asks for money/);
+  expect(describeLetter(letter)).not.toContain("asks for money");
+});
+
+test("a search treats hyphens and spaces alike", () => {
+  const page = ["Get $25 for over-the-counter items"];
+  expect(findWords(page, "over the counter")).toEqual([{ index: 0, start: 12, end: 28 }]);
+  expect(findWords(page, "over-the-counter")).toHaveLength(1);
+  expect(findWords(["over the counter"], "over-the-counter")).toHaveLength(1);
 });

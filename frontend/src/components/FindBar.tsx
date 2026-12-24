@@ -1,7 +1,8 @@
 /** Finds an exact word or phrase in the handbook and steps through the pages that have it. */
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { findPieces } from "../lib/highlight";
+import { api } from "../lib/api";
+import { findWords } from "../lib/highlight";
 import type { PageInfo, PageTarget } from "./PdfPage";
 
 /** The text of every page, read once and only when someone first searches. */
@@ -10,10 +11,13 @@ const texts = new WeakMap<PageInfo[], Promise<string[][]>>();
 const readAll = (pages: PageInfo[]) => {
   let all = texts.get(pages);
   if (!all) {
+    // Two pages are pictures. Their words come from the server, and the search works without them.
+    const charts = api.charts().catch(() => []);
     all = Promise.all(
       pages.map(async (p) => {
         const { items } = await p.proxy.getTextContent();
-        return items.flatMap((i) => ("str" in i ? [i.str] : []));
+        const chart = (await charts).find((c) => c.pdf_page === p.pdfPage);
+        return [...items.flatMap((i) => ("str" in i ? [i.str] : [])), ...(chart?.lines ?? [])];
       }),
     );
     texts.set(pages, all);
@@ -33,6 +37,7 @@ export function FindBar({ pages, pageNow, onFound }: Props) {
   const [searched, setSearched] = useState(""); // the word that `hits` belongs to
   const [hits, setHits] = useState<number[]>([]); // pages that contain it
   const [at, setAt] = useState(0);
+  const charts = useRef<number[]>(null); // pages that are pictures
   const wanted = useRef(""); // the newest search, so a slow older one is ignored
 
   // Changing the word starts over.
@@ -44,7 +49,7 @@ export function FindBar({ pages, pageNow, onFound }: Props) {
   function show(list: number[], index: number, term: string) {
     const next = (index + list.length) % list.length;
     setAt(next);
-    onFound({ pdfPage: list[next]!, quote: term, all: true });
+    onFound({ pdfPage: list[next]!, word: term });
   }
 
   /** Search, or move to the next page when the word hasn't changed. */
@@ -55,13 +60,16 @@ export function FindBar({ pages, pageNow, onFound }: Props) {
     if (term === searched && hits.length) return show(hits, at + 1, term);
     wanted.current = term;
     const all = await readAll(pages);
+    charts.current ??= (await api.charts().catch(() => [])).map((c) => c.pdf_page);
     if (wanted.current !== term) return;
-    const found = pages.filter((_, i) => findPieces(all[i]!, term).length).map((p) => p.pdfPage);
+    const found = pages.filter((_, i) => findWords(all[i]!, term).length).map((p) => p.pdfPage);
     setHits(found);
     setSearched(term);
     if (found.length) show(found, Math.max(0, found.findIndex((p) => p >= pageNow)), term);
   }
 
+  // The charts have no words to mark, so say where to look.
+  const inChart = hits.length > 0 && !!charts.current?.includes(hits[at]!);
   const done = searched !== "" && word.trim() === searched;
   return (
     <form className="find" role="search" onSubmit={submit}>
@@ -80,7 +88,10 @@ export function FindBar({ pages, pageNow, onFound }: Props) {
         </button>
       )}
       <span role="status">
-        {done && (hits.length ? `${at + 1} of ${hits.length} ${hits.length === 1 ? "page" : "pages"}` : "Not found")}
+        {done &&
+          (hits.length
+            ? `${at + 1} of ${hits.length} ${hits.length === 1 ? "page" : "pages"}${inChart ? ", in the chart" : ""}`
+            : "Not found")}
       </span>
     </form>
   );

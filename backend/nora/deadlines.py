@@ -7,16 +7,24 @@ against the real handbook, so a new edition that changes a rule fails loudly.
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
+from nora.tracing import step
+
 
 class LetterType(StrEnum):
-    """The two letters that start a deadline."""
+    """The letters that start a deadline."""
 
     DENIAL = "adverse_benefit_determination"
     APPEAL_DECISION = "appeal_decision_notice"
+    HEARING_DISMISSAL = "hearing_dismissal_notice"
+
+
+# These count from the day the letter arrived, not the date printed on it.
+COUNTED_FROM_RECEIPT = frozenset({LetterType.HEARING_DISMISSAL})
 
 
 @dataclass(frozen=True)
@@ -86,7 +94,29 @@ RULES: tuple[Rule, ...] = (
         quote="you can ask for a State Fair Hearing Appeal within one hundred-twenty (120) "
         "calendar days of the date on the Decision Notice",
     ),
+    Rule(
+        key="reschedule_hearing",
+        letter=LetterType.HEARING_DISMISSAL,
+        title="Ask to reschedule your hearing",
+        days=10,
+        page=48,
+        quote="Your hearing may be rescheduled if you let us know within ten (10) calendar days "
+        "from the date you received the Dismissal Notice",
+        note="You missed the hearing because of a death in the family, an injury or illness, or a "
+        "sudden emergency.",
+    ),
 )
+
+CAUTION = (
+    "Counted in calendar days from the date printed on the letter. Your letter controls if it "
+    "gives a different date. Call Member Services at 1-866-329-4701 (TTY: 711) to confirm."
+)
+CAUTION_RECEIVED = (
+    "Counted in calendar days from the day you received the notice. Your letter controls if it "
+    "gives a different date. Call Member Services at 1-866-329-4701 (TTY: 711) to confirm."
+)
+FUTURE = "That letter date is in the future. Please check the date."
+TOO_OLD = "That letter date is more than five years ago. Please check the date."
 
 
 class Deadline(BaseModel):
@@ -109,8 +139,10 @@ class DeadlineCard(BaseModel):
     """Everything the page needs to show the due dates for one letter."""
 
     letter_type: LetterType
-    letter_date: date
+    letter_date: date | None  # None until the member says when the notice arrived
     letter_date_text: str
+    counted_from: Literal["printed", "received"]
+    waiver_services: bool  # kept, so correcting the date can't bring back a step they can't use
     today: date
     deadlines: list[Deadline]
     caution: str
@@ -130,17 +162,18 @@ def today_in(timezone: str) -> date:
     return datetime.now(ZoneInfo(timezone)).date()
 
 
+@step("Work out due dates", "TOOL")
 def calculate(
-    letter_type: LetterType, letter_date: date, today: date, waiver_services: bool = False
+    letter_type: LetterType, letter_date: date | None, today: date, waiver_services: bool = False
 ) -> DeadlineCard:
-    """Apply every rule that fits the letter, soonest deadline first."""
-    if letter_date > today:
-        raise DeadlineError("That letter date is in the future. Please check the date.")
-    if letter_date < today - timedelta(days=5 * 365):
-        raise DeadlineError("That letter date is more than five years ago. Please check the date.")
+    """Apply every rule that fits the letter, soonest deadline first. No date, no due dates."""
+    if letter_date and letter_date > today:
+        raise DeadlineError(FUTURE)
+    if letter_date and letter_date < today - timedelta(days=5 * 365):
+        raise DeadlineError(TOO_OLD)
 
     deadlines = []
-    for rule in RULES:
+    for rule in RULES if letter_date else ():
         if rule.letter != letter_type or (waiver_services and rule.excludes_waiver_services):
             continue
         # Calendar days, so weekends and holidays count.
@@ -164,10 +197,18 @@ def calculate(
     return DeadlineCard(
         letter_type=letter_type,
         letter_date=letter_date,
-        letter_date_text=long_date(letter_date),
+        letter_date_text=long_date(letter_date) if letter_date else "",
+        counted_from="received" if letter_type in COUNTED_FROM_RECEIPT else "printed",
+        waiver_services=waiver_services,
         today=today,
         deadlines=sorted(deadlines, key=lambda d: d.due),
-        caution="Counted in calendar days from the date printed on the letter. Your letter "
-        "controls if it gives a different date. Call Member Services at 1-866-329-4701 "
-        "(TTY: 711) to confirm.",
+        caution=CAUTION_RECEIVED if letter_type in COUNTED_FROM_RECEIPT else CAUTION,
+    )
+
+
+def in_words(card: DeadlineCard) -> str:
+    """The due dates as text for a model, which must say so when one has passed."""
+    states = {"open": "due", "today": "due TODAY,", "passed": "PASSED on"}
+    return "\n".join(
+        f"- {d.title} ({d.rule_days} days): {states[d.status]} {d.due_text}" for d in card.deadlines
     )

@@ -2,13 +2,17 @@
 
 import logging
 import time
+import traceback
 import uuid
 from collections import defaultdict, deque
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.datastructures import Headers
 
+from nora import tracing
 from nora.config import Settings
+from nora.sessions import Sessions
 
 log = logging.getLogger("nora.request")
 
@@ -27,6 +31,39 @@ CONTENT_POLICY = "; ".join(
         "base-uri 'none'",
     ]
 )
+
+
+TOO_LARGE = "That file is too large. Please use a photo under 8 MB."
+
+
+class BodyLimit:
+    """Stops a request that is too big while it is still arriving, and keeps it off the disk."""
+
+    def __init__(self, app, settings: Settings):
+        self._app = app
+        self._settings = settings
+
+    async def __call__(self, scope, receive, send) -> None:
+        """Refuse by the stated size at once, or by counting if the size was not stated."""
+        if scope["type"] != "http":
+            return await self._app(scope, receive, send)
+        photo = scope["path"] == "/api/letter"
+        limit = self._settings.max_image_bytes if photo else self._settings.max_json_bytes
+        stated = Headers(scope=scope).get("content-length", "")
+        if stated.isdigit() and int(stated) > limit:
+            return await JSONResponse({"detail": TOO_LARGE}, 413)(scope, receive, send)
+        arrived = 0
+
+        async def counted() -> dict:
+            """Pass on each part of the request, until there are too many."""
+            nonlocal arrived
+            message = await receive()
+            arrived += len(message.get("body", b""))
+            if arrived > limit:
+                raise HTTPException(413, TOO_LARGE)
+            return message
+
+        await self._app(scope, counted, send)
 
 
 class RateLimiter:
@@ -55,22 +92,48 @@ class RateLimiter:
         hits.append(now)
 
 
-def install(app: FastAPI, settings: Settings) -> None:
+def _conversation(request: Request) -> str | None:
+    """The page's random id for this conversation. Anything that isn't a UUID is ignored."""
+    try:
+        return str(uuid.UUID(request.headers.get("x-nora-conversation", "")))
+    except ValueError:
+        return None
+
+
+def install(app: FastAPI, settings: Settings, sessions: Sessions) -> None:
     """Wrap every request in the checks, headers and logging below."""
+    app.add_middleware(BodyLimit, settings=settings)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        # Browsers send Origin with a POST, so another site cannot spend the owner's credit.
+        # Browsers send Origin with a change, so another site cannot spend the owner's credit.
         request_id = uuid.uuid4().hex[:12]
         started = time.perf_counter()
+        tracing.request_id.set(request_id)
+        tracing.conversation_id.set(_conversation(request))
         origin = request.headers.get("origin")
-        if request.method == "POST" and origin and origin not in settings.allowed_origins:
+        if (
+            request.method not in ("GET", "HEAD")
+            and origin
+            and origin not in settings.allowed_origins
+        ):
             response = JSONResponse({"detail": "This site may not call Nora."}, 403)
+        elif not sessions.allows(request):  # checked here so that no route can forget to
+            response = JSONResponse({"detail": "Please sign in first."}, 401)
         else:
             try:
                 response = await call_next(request)
-            except Exception:
-                log.exception("unhandled id=%s path=%s", request_id, request.url.path)
+            except Exception as error:
+                # An error's message can quote the member, so log its kind and place, not its text.
+                place = traceback.extract_tb(error.__traceback__)[-1]
+                log.error(
+                    "unhandled id=%s path=%s type=%s at=%s:%s",
+                    request_id,
+                    request.url.path,
+                    type(error).__name__,
+                    place.filename,
+                    place.lineno,
+                )
                 response = JSONResponse({"detail": "Something went wrong. Please try again."}, 500)
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Content-Type-Options"] = "nosniff"

@@ -1,13 +1,56 @@
 """Check a model's answer against the handbook before anyone sees it."""
 
 import re
+from dataclasses import dataclass
+from decimal import Decimal
 
-from nora.answers.schemas import Citation, ModelAnswer, Status
-from nora.handbook.models import Handbook
+from nora.answers.schemas import Citation, ModelAnswer, ModelCitation, Status
+from nora.handbook.models import ChartRow, Handbook, Page, normalize
 
 _PHONE = re.compile(r"(?<![\w-])(?:1[-. ])?\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}(?!\d)")
-_MONEY = re.compile(r"\$\s?\d+(?:,\d{3})*(?:\.\d{2})?")
+_MONEY = re.compile(r"\$\s?(\d+(?:,\d{3})*(?:\.\d{1,2})?)")
+_NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
+_MONTH_DAY = re.compile(_MONTH + r"\s+(\d{1,2})(?!\d)", re.I)
+_DAY_MONTH = re.compile(r"(?<!\d)(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?" + _MONTH, re.I)
+_SLASHED = re.compile(r"(?<!\d)(\d{1,2})[/-](\d{1,2})(?!\d)")
+# Only full month names count as dates in an answer, so "may 30" in a sentence is not one.
+_FULL_DATE = re.compile(
+    r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+    r"\s+\d{1,2}\b"
+)
+_MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+_MARKER = re.compile(r"\s*[\[【](\d{1,2})[\]】]")
+_GROUPED = re.compile(r"[\[【](\d{1,2}(?:\s*[,;]\s*\d{1,2})+)[\]】]")
+
+# Small numbers as members write them, in English and Spanish.
+COUNTS = {
+    **dict.fromkeys(["two", "both", "twins", "couple", "dos", "gemelos", "gemelas"], 2),
+    **dict.fromkeys(["three", "triplets", "tres"], 3),
+    **dict.fromkeys(["four", "cuatro"], 4),
+    **dict.fromkeys(["five", "cinco"], 5),
+    **dict.fromkeys(["six", "seis"], 6),
+    **dict.fromkeys(["seven", "siete"], 7),
+    **dict.fromkeys(["eight", "ocho"], 8),
+}
+
+MAX_QUOTE_WORDS = 45
+MAX_CHAT_WORDS = 45
+
+
+@dataclass(frozen=True)
+class Known:
+    """What besides the handbook may back up a detail."""
+
+    member: str = ""  # what the member wrote
+    letter: str = ""  # what was read from their letter
+    dates: str = ""  # dates worked out by our own code
+
+
+def without_markers(text: str) -> str:
+    """The answer as it is read aloud or copied, without [1] and the like."""
+    return _MARKER.sub("", _GROUPED.sub("", text))
 
 
 def _digits(phone: str) -> str:
@@ -15,42 +58,143 @@ def _digits(phone: str) -> str:
     return re.sub(r"\D", "", phone)[-10:]
 
 
-def _amount(money: str) -> str:
-    """A dollar amount without its sign and commas."""
-    return money.replace("$", "").replace(",", "").strip()
+def _number(text: str) -> Decimal:
+    """A number without its commas, so 80 and 80.00 are the same amount."""
+    return Decimal(text.replace(",", ""))
 
 
-def unsupported_details(text: str, handbook: Handbook) -> list[str]:
-    """Phone numbers, amounts and emails that appear nowhere in the handbook."""
-    source = handbook.normalized
+def _dates(text: str) -> set[tuple[int, int]]:
+    """Every month and day written in the text, in the usual American ways."""
+    found = {(_MONTHS.index(m[:3].lower()) + 1, int(d)) for m, d in _MONTH_DAY.findall(text)}
+    found |= {(_MONTHS.index(m[:3].lower()) + 1, int(d)) for d, m in _DAY_MONTH.findall(text)}
+    return found | {(int(m), int(d)) for m, d in _SLASHED.findall(text)}
+
+
+def _known_amounts(handbook: Handbook, known: Known, quotes: list[str]) -> set[Decimal]:
+    """Amounts an answer may use, including simple sums that code can confirm.
+
+    A sum must start from a number the member gave, and use only that and a quoted amount. The one
+    exception is a quoted monthly amount for a whole year.
+    """
+    printed = {_number(m) for m in _MONEY.findall(handbook.normalized + " " + known.letter)}
+    theirs = {_number(m) for m in _NUMBER.findall(known.member)}
+    quoted = {_number(m) for quote in quotes for m in _MONEY.findall(quote)}
+    sums = {total for a in theirs for b in theirs | quoted for total in (a + b, abs(a - b))}
+    counts = {n for n in theirs if n in range(2, 13)} | {Decimal(12)}
+    counts |= {Decimal(COUNTS[w]) for w in re.findall(r"\w+", known.member.lower()) if w in COUNTS}
+    totals = {amount * n * year for amount in quoted for n in counts for year in (1, 12)}
+    return printed | theirs | sums | totals
+
+
+def unsupported_details(
+    text: str, handbook: Handbook, known: Known | None = None, quotes: list[str] | None = None
+) -> list[str]:
+    """Phone numbers, amounts, emails and dates that nothing we know of backs up."""
+    known = known or Known()
+    source = f"{handbook.normalized} {normalize(known.letter)}"
     phones = {_digits(p) for p in _PHONE.findall(source)}
-    money = {_amount(m) for m in _MONEY.findall(source)}
+    amounts = _known_amounts(handbook, known, quotes or [])
+    dates = _dates(" ".join((source, known.member, known.dates)))
     found = [p for p in _PHONE.findall(text) if _digits(p) not in phones]
-    found += [m for m in _MONEY.findall(text) if _amount(m) not in money]
+    found += [f"${m}" for m in _MONEY.findall(text) if _number(m) not in amounts]
     found += [e for e in _EMAIL.findall(text) if e.lower() not in source]
+    found += [d for d in _FULL_DATE.findall(text) if not _dates(d) <= dates]
     return found
 
 
-def check(draft: ModelAnswer, handbook: Handbook) -> tuple[list[Citation], list[str]]:
-    """Return the citations that hold up, with corrected pages, and a list of problems."""
+def too_long(draft: ModelAnswer) -> list[str]:
+    """Quotes that would bury the part that matters. Worth a second try, but not a refusal."""
+    return [
+        f'Quote only the part that matters, in at most 30 words, instead of: "{c.quote}"'
+        for c in draft.citations
+        if len(c.quote.split()) > MAX_QUOTE_WORDS
+    ]
+
+
+def shorten(quote: str) -> str:
+    """Cut a quote that is still too long, at the end of a sentence if there is one."""
+    words = quote.split()
+    if len(words) <= MAX_QUOTE_WORDS:
+        return quote
+    cut = " ".join(words[:MAX_QUOTE_WORDS])
+    sentence = re.match(r".*[.?!](?=\s|$)", cut, re.S)
+    return sentence[0] if sentence and len(sentence[0]) > 30 else cut
+
+
+def _rows(cited: ModelCitation, page: Page, words: str) -> list[ChartRow]:
+    """The chart rows a citation is about. An age nobody mentioned could mark the wrong row."""
+    mentioned = {int(n) for n in re.findall(r"\d{1,2}", f"{words} {cited.quote}")}
+    wanted = set(cited.ages) & mentioned
+    return [row for row in page.rows if row.age in wanted]
+
+
+def _number_citations(
+    answer: str, citations: list[Citation], position: dict[int, int]
+) -> tuple[str, list[Citation]]:
+    """Renumber the markers in reading order, and put the citations in the same order.
+
+    `position` turns the model's number for a quote into its place in `citations`.
+    """
+    order: list[int] = []
+
+    def renumber(match: re.Match) -> str:
+        at = position.get(int(match[1]))
+        if at is None:
+            return ""  # it points at nothing
+        if at not in order:
+            order.append(at)
+        return f"[{order.index(at) + 1}]"
+
+    split = _GROUPED.sub(lambda m: "".join(f"[{n}]" for n in re.findall(r"\d+", m[1])), answer)
+    text = _MARKER.sub(renumber, split).rstrip()
+    # A quote with no marker supports the answer as a whole, so it goes at the end.
+    for at in range(len(citations)):
+        if at not in order:
+            order.append(at)
+            text += f"[{len(order)}]"
+    text = re.sub(r"(\[\d+\])\1+", r"\1", text)
+    return text, [citations[at] for at in order]
+
+
+def check(
+    draft: ModelAnswer, handbook: Handbook, known: Known | None = None
+) -> tuple[str, list[Citation], list[str]]:
+    """Return the numbered answer, the citations that hold up, and a list of problems."""
+    known = known or Known()
+    plain = without_markers(draft.answer)
     citations: list[Citation] = []
     problems: list[str] = []
+    position: dict[int, int] = {}
     # Find each quote. The page the model named is only a hint.
-    for cited in draft.citations:
+    for number, cited in enumerate(draft.citations, start=1):
         page = handbook.find_quote(cited.quote, near=cited.page)
         if page is None:
             problems.append(f'This quote is not in the handbook: "{cited.quote}"')
             continue
         citation = Citation(
-            page=page.printed_page, pdf_page=page.pdf_page, section=page.section, quote=cited.quote
+            page=page.printed_page,
+            pdf_page=page.pdf_page,
+            section=page.section,
+            quote=shorten(cited.quote),
+            from_chart=page.from_image,
+            rows=_rows(cited, page, f"{known.member} {plain}"),
         )
         if citation not in citations:
             citations.append(citation)
-    # Then look for invented phone numbers, amounts and emails in the answer itself.
+        position[number] = citations.index(citation)
+    # Then look for invented phone numbers, amounts, emails and dates in the answer itself.
     problems += [
-        f"This detail is not in the handbook: {detail}"
-        for detail in unsupported_details(draft.answer, handbook)
+        f"Nothing in the handbook or the conversation backs this up: {detail}"
+        for detail in unsupported_details(plain, handbook, known, [c.quote for c in citations])
     ]
     if draft.status == Status.ANSWERED and not citations:
         problems.append("An answered question needs at least one exact quote.")
-    return citations, problems
+    if draft.status == Status.FROM_LETTER and not known.letter:
+        problems.append("No letter has been read in this conversation, so from_letter is wrong.")
+    if draft.status == Status.CHAT:
+        # These need no quote, so they must not become a way to state facts without one.
+        citations, position = [], {}
+        if len(plain.split()) > MAX_CHAT_WORDS:
+            problems.append("chat is only for a short greeting or thanks. Use another status.")
+    answer, citations = _number_citations(draft.answer, citations, position)
+    return answer, citations, problems

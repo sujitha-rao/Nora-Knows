@@ -123,13 +123,137 @@ mark {
   margin-left: auto;
   font-size: 0.92rem;
 }
-.top-tools select,
-.top-tools button {
+.top-tools label {
+  white-space: nowrap;
+}
+.top-tools > select,
+.top-tools > button {
+  white-space: nowrap;
   min-height: 40px;
   padding: 0.3rem 0.6rem;
   border: 1.5px solid var(--ink);
   border-radius: 6px;
   background: var(--paper);
+}
+
+dialog {
+  max-width: 26rem;
+  margin: auto;
+  padding: 1.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+dialog h2 {
+  margin-bottom: 0.5rem;
+  font-size: 1.2rem;
+}
+dialog div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/*
+ * The header must hold in any font, because devices without ours use a wider or narrower one.
+ * The language list is always as wide as its longest name. If a line is too full, the tools wrap.
+ */
+.top {
+  flex-wrap: nowrap;
+  column-gap: 0.75rem;
+}
+.top h1,
+.top button {
+  flex: none;
+  white-space: nowrap;
+}
+.top-tools {
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.top-tools select {
+  flex: none;
+  max-width: 100%;
+}
+.conversation {
+  container-type: inline-size;
+}
+/* With little room, the label is left to screen readers. */
+@container (max-width: 680px) {
+  .top-tools label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+/* Phones, and a narrow window beside the handbook: the tools get a line of their own. */
+@container (max-width: 600px) {
+  .top {
+    flex-wrap: wrap;
+  }
+  .top-tools {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .top-tools select {
+    flex: 1 0 auto;
+  }
+}
+/* Phones: smaller buttons, so the list and the others fit on one line in most fonts. */
+@container (max-width: 480px) {
+  .top-tools {
+    gap: 0.35rem;
+  }
+  .top button,
+  .top-tools > select {
+    padding-inline: 0.35rem;
+    font-size: 0.8rem;
+  }
+}
+
+.sign-in {
+  display: grid;
+  min-height: 100dvh;
+  padding: 1.5rem;
+  place-items: center;
+}
+.sign-in form {
+  display: grid;
+  gap: 1.1rem;
+  width: 100%;
+  max-width: 25rem;
+}
+.sign-in .code {
+  display: grid;
+  gap: 0.3rem;
+}
+.sign-in label {
+  font-weight: 600;
+}
+.sign-in input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.5rem 0.75rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+}
+.sign-in button {
+  min-height: 48px;
+}
+.sign-in .fine,
+#code-help {
+  font-size: 0.88rem;
+  color: var(--ink-soft);
 }
 
 .messages {
@@ -184,7 +308,7 @@ mark {
   font-weight: 700;
   color: var(--ink-soft);
 }
-.bubble ul:not(.citations) {
+.bubble ul {
   padding-left: 1.2rem;
 }
 .bubble.problem,
@@ -193,9 +317,67 @@ mark {
   border-radius: 8px;
   background: var(--alert-wash);
 }
-.bubble.emergency > p {
+.bubble.emergency .prose p {
   font-size: 1.2rem;
   font-weight: 700;
+}
+/* Links to 911 and 988, big enough to tap in a hurry. */
+.help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.help a {
+  padding: 0.6rem 1rem;
+  border-radius: 6px;
+  background: var(--alert);
+  color: var(--paper);
+  font-weight: 700;
+  text-decoration: none;
+}
+.crisis {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 1rem;
+  border-radius: 8px;
+  background: var(--alert-wash);
+}
+.bubble .prose a {
+  color: inherit;
+  white-space: nowrap;
+}
+/* The small number after a claim. Its padding makes it easier to hit than it looks. */
+button.marker {
+  min-height: 0;
+  min-width: 1.5rem;
+  margin: -0.2rem 0 -0.2rem 0.2rem;
+  padding: 0.1rem 0.35rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--marker);
+  color: var(--ink);
+  font-size: 0.8rem;
+  line-height: 1.3;
+  vertical-align: 0.1em;
+}
+button.marker:hover:not(:disabled) {
+  background: #ffcf0f;
+}
+/* Words Nora only spoke, such as a question. */
+.said {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--line);
+}
+.corrected {
+  font-weight: 600;
+}
+.aloud {
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+.aloud summary {
+  cursor: pointer;
 }
 .prose > * + * {
   margin-top: 0.6rem;
@@ -219,10 +401,23 @@ mark {
   background: none;
   text-decoration-thickness: 2px;
 }
-.citations {
+.bubble .citations {
   list-style: none;
   display: grid;
   gap: 0.5rem;
+}
+.citations strong {
+  display: block;
+}
+/* Beside the answer the page itself shows the quotes, so only the chart label is kept. */
+@media screen and (min-width: 861px) {
+  .citations li:not(.chart),
+  .citations q {
+    display: none;
+  }
+  .citations:not(:has(.chart)) {
+    display: none;
+  }
 }
 .citations li {
   display: grid;
@@ -246,9 +441,12 @@ button.cite:hover:not(:disabled) {
   background: #ffcf0f;
 }
 .busy {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
   color: var(--ink-soft);
 }
-.busy::after {
+.busy span::after {
   content: "…";
 }
 .notice {
@@ -327,6 +525,8 @@ button.cite:hover:not(:disabled) {
   opacity: 0.6;
 }
 .deadlines .cite {
+  white-space: normal;
+  text-align: left;
   margin-top: 0.35rem;
 }
 /* The appeal letter, inside the card of due dates. */
@@ -335,11 +535,13 @@ button.cite:hover:not(:disabled) {
 }
 .appeal {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   justify-items: start;
   padding: 1rem;
   border-top: 1px solid var(--line);
   font-size: 0.95rem;
+  overflow-wrap: anywhere; /* a long email address */
 }
 .appeal label:not(.check) {
   display: grid;
@@ -412,7 +614,7 @@ button.cite:hover:not(:disabled) {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0.5rem;
-  padding-block: 0.75rem 0.5rem;
+  padding-block: 0.75rem 1rem;
 }
 .composer > input:not([hidden]) {
   min-width: 0;
@@ -427,11 +629,6 @@ button.cite:hover:not(:disabled) {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-.fine-print {
-  padding-bottom: 0.9rem;
-  font-size: 0.8rem;
-  color: var(--ink-soft);
 }
 
 aside {
@@ -505,6 +702,30 @@ aside {
 
 .mark.mine {
   background: var(--mine);
+}
+/* The line that was asked for: stronger, and underlined for anyone who can't tell the colors. */
+.mark.active {
+  background: #ffc400;
+  box-shadow: 0 2px 0 var(--ink);
+}
+.mark-number {
+  position: absolute;
+  z-index: 1;
+  min-width: 1.35em;
+  padding: 0 0.3em;
+  transform: translate(-70%, -55%);
+  border-radius: 4px;
+  background: var(--marker);
+  color: var(--ink);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+}
+.mark-number.active {
+  background: var(--ink);
+  color: var(--paper);
 }
 .handbook {
   container-type: inline-size;
@@ -664,17 +885,17 @@ aside {
     flex: 1;
     min-height: 0;
   }
-  /* The name and Handbook share the first line, with the tools below. */
+  /* The Handbook button joins the first line, so the tools go below it. */
+  .top {
+    flex-wrap: wrap;
+  }
   .top-tools {
     order: 1;
     flex-basis: 100%;
   }
-  .top-tools select {
-    flex: 1;
-    min-width: 0;
-  }
   .open-page {
     display: block;
+    margin-left: auto;
   }
   .close-page {
     display: block;
@@ -683,6 +904,9 @@ aside {
   .conversation > * {
     padding-inline: 1rem;
   }
+  dialog {
+    max-width: calc(100% - 2rem);
+  }
   .handbook header,
   .page-tools,
   .hint,
@@ -690,7 +914,7 @@ aside {
     padding-inline: 1rem;
   }
   .deadlines li {
-    grid-template-columns: 5rem 1fr;
+    grid-template-columns: 5rem minmax(0, 1fr);
     gap: 0.75rem;
   }
 }
@@ -719,6 +943,7 @@ aside {
   .live,
   .composer,
   .answer-tools,
+  .aloud,
   .follow-ups,
   .appeal button,
   .write-appeal {

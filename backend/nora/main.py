@@ -1,33 +1,44 @@
 """The HTTP API. Run: uvicorn nora.main:app"""
 
+import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
 from datetime import date
-from typing import Annotated
+from types import SimpleNamespace
+from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from nora import web
+from nora import tracing, web
 from nora.answers.engine import AnswerEngine
-from nora.answers.schemas import Answer, AskRequest, Language, Turn
+from nora.answers.schemas import Answer, AskRequest, Language, MemberLetter, Turn
 from nora.appeals import AppealLetter, AppealRequest, AppealWriter
 from nora.config import Settings, get_settings
-from nora.deadlines import DeadlineCard, DeadlineError, LetterType, calculate, today_in
+from nora.deadlines import (
+    COUNTED_FROM_RECEIPT,
+    DeadlineCard,
+    DeadlineError,
+    LetterType,
+    calculate,
+    today_in,
+)
 from nora.handbook.ingest import ingest
 from nora.handbook.models import FORMAT, Handbook, Section
 from nora.letters.reader import LetterReader, LetterReading
 from nora.live.broker import LiveBroker
-from nora.openai_client import AssistantError, make_client
+from nora.openai_client import AssistantError, check_models, make_client
+from nora.sessions import Sessions, SessionState, SignIn
+from nora.spending import Budget
 
 log = logging.getLogger(__name__)
 
 # Raise this with API_VERSION in frontend/src/lib/api.ts whenever a request or reply changes.
 # The page refuses to work with a server of another version, instead of giving wrong answers.
-API_VERSION = 3
+API_VERSION = 6
 
 NO_KEY = "Nora needs an OpenAI key. Add OPENAI_API_KEY to the .env file, then restart."
 
@@ -37,7 +48,7 @@ class DeadlineRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     letter_type: LetterType
-    letter_date: date
+    letter_date: date | None = None
     waiver_services: bool = False
 
 
@@ -56,6 +67,37 @@ class LiveRequest(BaseModel):
     sdp: str = Field(min_length=10, max_length=64_000)
     history: list[Turn] = Field(default_factory=list, max_length=12)
     language: Language | None = None
+    letter: MemberLetter | None = None
+
+
+class EndRequest(BaseModel):
+    """A call the member gave up on before it connected."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=200)
+
+
+class ChartText(BaseModel):
+    """What a picture of a chart says, so it can be searched."""
+
+    pdf_page: int
+    lines: list[str]
+
+
+class CallReport(BaseModel):
+    """What the browser measured about a finished voice call. Numbers only, never any words."""
+
+    model_config = ConfigDict(extra="forbid")
+    seconds: float = Field(ge=0, le=7200)
+    camera_seconds: float = Field(default=0, ge=0, le=7200)
+    ended_by: Literal["member", "time_limit", "content", "connection_lost", "closed"]
+    tool_calls: int = Field(default=0, ge=0, le=1000)
+    # Tokens used by the helper model that chooses tools.
+    input_tokens: int = Field(default=0, ge=0, le=10_000_000)
+    cached_tokens: int = Field(default=0, ge=0, le=10_000_000)
+    cache_write_tokens: int = Field(default=0, ge=0, le=10_000_000)
+    output_tokens: int = Field(default=0, ge=0, le=10_000_000)
+    reasoning_tokens: int = Field(default=0, ge=0, le=10_000_000)
 
 
 def load_handbook(settings: Settings) -> Handbook:
@@ -76,27 +118,42 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
     )
     logging.getLogger("httpx2").setLevel(logging.WARNING)
 
+    async def report(openai_client) -> None:
+        """Warn the owner about models their key can't use, before a member finds out."""
+        for problem in await check_models(openai_client, settings):
+            log.error(problem)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         """Load everything once at the start, and close live sessions at the end."""
+        tracing.start(settings)
         handbook = load_handbook(settings)
         openai_client = client or make_client(settings)
         app.state.handbook = handbook
         app.state.engine = app.state.reader = None
         app.state.broker = app.state.writer = None
         if openai_client:
-            app.state.engine = AnswerEngine(openai_client, handbook, settings)
-            app.state.reader = LetterReader(openai_client, settings)
-            app.state.broker = LiveBroker(openai_client, settings)
-            app.state.writer = AppealWriter(openai_client, settings)
+            budget = Budget(settings)  # one limit shared by every service
+            app.state.engine = AnswerEngine(openai_client, handbook, settings, budget)
+            app.state.reader = LetterReader(openai_client, settings, budget)
+            app.state.broker = LiveBroker(openai_client, settings, budget)
+            app.state.writer = AppealWriter(openai_client, settings, budget)
         else:
             log.warning("no_openai_key")
+        # In the background, so a slow connection doesn't delay the start.
+        checking = (
+            None if client or not openai_client else asyncio.create_task(report(openai_client))
+        )
         yield
+        if checking:
+            checking.cancel()
         if app.state.broker:
             await app.state.broker.shutdown()
+        tracing.stop()
 
-    app = FastAPI(title="Nora Knows", lifespan=lifespan, docs_url=None, redoc_url=None)
-    web.install(app, settings)
+    app = FastAPI(title="Nora Knows", lifespan=lifespan, openapi_url=None)
+    sessions = Sessions(settings)
+    web.install(app, settings, sessions)
 
     @app.exception_handler(AssistantError)
     async def assistant_error(_: Request, error: AssistantError) -> JSONResponse:
@@ -118,6 +175,8 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
     ask_limit = Depends(web.RateLimiter(settings.asks_per_minute, 60))
     letter_limit = Depends(web.RateLimiter(settings.letters_per_minute, 60))
     live_limit = Depends(web.RateLimiter(settings.live_starts_per_hour, 3600))
+    sign_in_limit = Depends(web.RateLimiter(settings.sign_ins_per_minute, 60))
+    ended_limit = Depends(web.RateLimiter(settings.live_starts_per_hour, 3600))
 
     @app.get("/api/health")
     async def health(request: Request) -> dict:
@@ -128,6 +187,25 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
             "pages": len(request.app.state.handbook.pages),
             "handbook": request.app.state.handbook.title,
         }
+
+    @app.get("/api/session")
+    async def session(request: Request) -> SessionState:
+        """Is this browser signed in, and does Nora need a code?"""
+        return sessions.state(sessions.signed_in(request))
+
+    @app.post("/api/session", dependencies=[sign_in_limit])
+    async def sign_in(body: SignIn, request: Request, response: Response) -> SessionState:
+        """Sign in as the demo member, with the owner's code if there is one."""
+        if not sessions.accepts(body.code):
+            raise HTTPException(403, "That code isn't right. Please check it and try again.")
+        sessions.start(request, response)
+        return sessions.state(True)
+
+    @app.delete("/api/session")
+    async def sign_out(request: Request, response: Response) -> SessionState:
+        """Sign out. The page forgets the conversation, which was never kept here."""
+        sessions.end(request, response)
+        return sessions.state(False)
 
     @app.get("/api/handbook.pdf")
     async def handbook_pdf() -> FileResponse:
@@ -141,10 +219,21 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
         """The headings for the drop-down list."""
         return request.app.state.handbook.sections
 
+    @app.get("/api/handbook/charts")
+    async def charts(request: Request) -> list[ChartText]:
+        """The words of the pages that are pictures, for the word search."""
+        return [
+            ChartText(pdf_page=p.pdf_page, lines=p.text.split("\n"))
+            for p in request.app.state.handbook.pages
+            if p.from_image
+        ]
+
     @app.post("/api/ask", dependencies=[ask_limit])
     async def ask(body: AskRequest, engine: Annotated[AnswerEngine, service("engine")]) -> Answer:
         """Answer a typed or spoken question, about highlighted words if there are any."""
-        return await engine.ask(body.question.strip(), body.history, body.passage, body.language)
+        return await engine.ask(
+            body.question.strip(), body.history, body.passage, body.language, body.letter
+        )
 
     @app.post("/api/deadlines")
     async def deadlines(body: DeadlineRequest) -> DeadlineCard:
@@ -168,31 +257,62 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
 
     @app.post("/api/letter", dependencies=[letter_limit])
     async def letter(
-        photo: Annotated[UploadFile, File()], reader: Annotated[LetterReader, service("reader")]
+        request: Request,
+        reader: Annotated[LetterReader, service("reader")],
+        language: Language = Language.ENGLISH,
     ) -> LetterResult:
         """Read a photographed letter and work out its due dates."""
-        # Read one byte past the limit, so an oversized photo is noticed but never fully loaded.
-        data = await photo.read(settings.max_image_bytes + 1)
-        if len(data) > settings.max_image_bytes:
-            raise HTTPException(413, "That photo is too large. Please use one under 8 MB.")
-        reading = await reader.read(data)
-        if not (reading.letter_type and reading.letter_date):
-            return LetterResult(letter=reading)
-        try:
-            card = calculate(
-                reading.letter_type,
-                reading.letter_date,
-                today_in(settings.timezone),
-                reading.waiver_services,
-            )
-            return LetterResult(letter=reading, deadlines=card)
-        except DeadlineError as error:
-            return LetterResult(letter=reading, problem=str(error))
+        # The photo is the whole request, not a form, because forms write large files to the disk.
+        data = await request.body()
+        with tracing.step("Read a letter", "CHAIN"):
+            reading = await reader.read(data, language)
+            # These count from the day the letter arrived, which only the member knows.
+            received = reading.letter_type in COUNTED_FROM_RECEIPT
+            if not reading.letter_type or reading.favorable:
+                return LetterResult(letter=reading)
+            if not reading.letter_date and not received:
+                return LetterResult(letter=reading)
+            try:
+                card = calculate(
+                    reading.letter_type,
+                    None if received else reading.letter_date,
+                    today_in(settings.timezone),
+                    reading.waiver_services,
+                )
+                return LetterResult(letter=reading, deadlines=card)
+            except DeadlineError as error:
+                return LetterResult(letter=reading, problem=str(error))
 
     @app.post("/api/live", dependencies=[live_limit])
     async def live(body: LiveRequest, broker: Annotated[LiveBroker, service("broker")]) -> dict:
         """Start a voice and camera session."""
-        return await broker.start(body.sdp, body.history, body.language)
+        return await broker.start(body.sdp, body.history, body.language, body.letter)
+
+    @app.post("/api/live/end", status_code=204, dependencies=[ended_limit])
+    async def live_end(body: EndRequest, broker: Annotated[LiveBroker, service("broker")]) -> None:
+        """Close a call that was given up on while it was still connecting."""
+        await broker.end(body.id)
+
+    @app.post("/api/live/ended", status_code=204, dependencies=[ended_limit])
+    async def live_ended(body: CallReport) -> None:
+        """Record how a voice call went. The call itself never passes through this server."""
+        tracing.record_call(
+            model=settings.live_model,
+            backend_model=settings.live_backend_model,
+            seconds=body.seconds,
+            camera_seconds=min(body.camera_seconds, body.seconds),
+            ended_by=body.ended_by,
+            tool_calls=body.tool_calls,
+            usage=SimpleNamespace(
+                input_tokens=body.input_tokens,
+                output_tokens=body.output_tokens,
+                total_tokens=body.input_tokens + body.output_tokens,
+                input_tokens_details=SimpleNamespace(
+                    cached_tokens=body.cached_tokens, cache_write_tokens=body.cache_write_tokens
+                ),
+                output_tokens_details=SimpleNamespace(reasoning_tokens=body.reasoning_tokens),
+            ),
+        )
 
     # Last, because it answers every path the routes above did not.
     if settings.frontend_dist.exists():

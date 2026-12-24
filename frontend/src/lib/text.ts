@@ -1,0 +1,73 @@
+/** Nora's own fixed words in the member's language, and small helpers for text. */
+
+import type { DeadlineCard } from "./api";
+import { LANGUAGES } from "./languages";
+import { TRANSLATIONS } from "./translations";
+
+/** "es-US" also means "es". */
+const base = (code: string) => code.toLowerCase().split(/[-_]/)[0]!;
+
+/**
+ * A fixed sentence in the member's language. The English sentence is its own key, so one that
+ * has no translation yet is shown in English. Every sentence is listed in phrases.json.
+ */
+export function say(code: string, english: string, values: Record<string, string | number> = {}): string {
+  const text = TRANSLATIONS[base(code)]?.[english] ?? english;
+  return text.replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
+}
+
+/** The code for a language's name, such as "es" for "Spanish". */
+export const codeOf = (name: string) => LANGUAGES.find((l) => l.name === name)?.code;
+/** The name for a language's code, if it is one a member can choose. */
+export const nameOf = (code: string) => LANGUAGES.find((l) => l.code === base(code))?.name;
+
+/** A date such as 2026-12-09, written the way the language does it. */
+export function formatDate(iso: string, code: string, style: Intl.DateTimeFormatOptions): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  // Built from its parts, because parsing the text would shift the day in some time zones.
+  // English follows American style, and all digits are 0-9 so they match the letter.
+  const locale = `${base(code) === "en" ? "en-US" : base(code)}-u-nu-latn`;
+  return new Date(year!, month! - 1, day!).toLocaleDateString(locale, style);
+}
+/** A date in full, with its weekday. */
+export const longDate = (iso: string, code: string) =>
+  formatDate(iso, code, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+
+/** Each due date as a sentence, for copying and reading aloud. */
+export const deadlineLines = (card: DeadlineCard, code: string): string[] =>
+  card.deadlines.map((d) => {
+    const values = { step: say(code, d.title), date: longDate(d.due, code) };
+    if (d.status === "passed") return say(code, "{step}: this date has passed. It was {date}.", values);
+    if (d.status === "today") return say(code, "{step}: today is the last day, {date}.", values);
+    return say(code, "{step}: by {date}.", values);
+  });
+
+const MARKER = /\s*\[(\d+)\]/g;
+/** An answer without its [1] markers, for reading aloud and for the models. */
+export const withoutMarkers = (text: string) => text.replace(MARKER, "");
+
+/** A phone number as the handbook writes them. */
+const PHONE = String.raw`(?<![\d-])(?:1[-. ])?\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}(?!\d)`;
+
+/** A run of plain text, a citation marker, or a phone number. */
+export interface Part {
+  kind: "text" | "marker" | "phone";
+  text: string;
+}
+/** Split a line, so markers can become buttons and phone numbers can be tapped. */
+export function splitLine(line: string): Part[] {
+  return line
+    .split(new RegExp(String.raw`(\[\d+\]|${PHONE})`))
+    .filter(Boolean)
+    .map((text) => ({
+      kind: /^\[\d+\]$/.test(text) ? "marker" : new RegExp(`^${PHONE}$`).test(text) ? "phone" : "text",
+      text,
+    }));
+}
+
+/** Member Services, the one number that is safe to tap in words that came from a letter. */
+export const isMemberServices = (phone: string) => phone.replace(/\D/g, "").endsWith("8663294701");
+
+/** Does this text send someone to 911 or 988, however a transcript spells it? */
+export const mentionsHelp = (text: string) =>
+  /(?<![\d-])(9[ .-]?1[ .-]?1|9[ .-]?8[ .-]?8)(?![\d-])|nine[ -]one[ -]one|nine[ -]eight[ -]eight/i.test(text);

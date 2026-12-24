@@ -1,22 +1,36 @@
-/** The small buttons under an answer: listen, copy, and ask for it simpler or longer. */
+/** The small buttons under an answer: listen, copy, and any others passed in. */
 
-import { useEffect, useRef, useState } from "react";
-import type { Answer } from "../lib/api";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Citation, DeadlineCard } from "../lib/api";
+import { placeOf } from "../lib/conversation";
 import { hush, readAloud } from "../lib/speech";
+import { deadlineLines, withoutMarkers } from "../lib/text";
 import { CopyButton } from "./CopyButton";
 
-/** The answer with its quotes and page numbers, ready to paste elsewhere. */
-export const answerAsText = (answer: Answer) =>
-  [answer.answer, ...answer.citations.map((c) => `Handbook page ${c.page}: "${c.quote}"`)].join("\n\n");
-
 interface Props {
-  answer: Answer;
-  /** Only the newest answer can be reworded, since "that" means the last thing said. */
-  latest: boolean;
-  onAsk: (question: string) => void;
+  text: string;
+  citations: Citation[];
+  /** The due dates shown with the answer. They are read and copied too. */
+  card: DeadlineCard | null;
+  language: string;
+  children?: ReactNode;
 }
 
-export function AnswerTools({ answer, latest, onAsk }: Props) {
+/** The answer with its due dates and its numbered quotes, ready to paste elsewhere. */
+export const answerAsText = ({ text, citations, card, language }: Omit<Props, "children">) =>
+  [
+    text,
+    card && deadlineLines(card, language).join("\n"),
+    ...citations.map((c, i) => `[${i + 1}] Handbook ${placeOf(c)}${c.from_chart ? ", read from the chart" : ""}: "${c.quote}"`),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+/** What Read aloud says: the due dates too, but no marker numbers. */
+export const answerAsSpeech = ({ text, card, language }: Pick<Props, "text" | "card" | "language">) =>
+  [withoutMarkers(text), ...(card ? deadlineLines(card, language) : [])].join("\n");
+
+export function AnswerTools({ text, citations, card, language, children }: Props) {
   const [reading, setReading] = useState(false);
   const [problem, setProblem] = useState("");
   const shown = useRef(true);
@@ -36,7 +50,7 @@ export function AnswerTools({ answer, latest, onAsk }: Props) {
     setProblem("");
     setReading(true);
     try {
-      await readAloud(answer.answer, answer.language);
+      await readAloud(answerAsSpeech({ text, card, language }), language);
     } catch (error) {
       if (shown.current) setProblem((error as Error).message);
     } finally {
@@ -47,13 +61,8 @@ export function AnswerTools({ answer, latest, onAsk }: Props) {
   return (
     <div className="answer-tools">
       <button onClick={listen}>{reading ? "Stop reading" : "Read aloud"}</button>
-      <CopyButton label="Copy" text={() => answerAsText(answer)} />
-      {latest && answer.status === "answered" && (
-        <>
-          <button onClick={() => onAsk("Say that more simply.")}>Simpler</button>
-          <button onClick={() => onAsk("Give me more detail about that.")}>More detail</button>
-        </>
-      )}
+      <CopyButton label="Copy" text={() => answerAsText({ text, citations, card, language })} />
+      {children}
       {problem && <span role="alert">{problem}</span>}
     </div>
   );

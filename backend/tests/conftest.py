@@ -125,4 +125,9 @@ def draft(**changes) -> ModelAnswer:
         "letter": None,
         "follow_ups": [],
     }
-    return ModelAnswer.model_validate({**base, **changes})
+    fields = {**base, **changes}
+    # Fill in what most tests don't care about.
+    fields["citations"] = [{"ages": [], **c} for c in fields["citations"]]
+    if fields["letter"]:
+        fields["letter"] = {"date_is_stated": True, "someone_else": False, **fields["letter"]}
+    return ModelAnswer.model_validate(fields)

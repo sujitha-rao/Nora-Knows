@@ -2,16 +2,33 @@
 
 import * as pdfjs from "pdfjs-dist";
 import { memo, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import type { Passage } from "../lib/api";
-import { findPieces } from "../lib/highlight";
+import type { ChartRow, Citation, Passage } from "../lib/api";
+import { findPieces, findWords } from "../lib/highlight";
 import { sentenceAt, type Piece } from "../lib/selection";
 
-/** Where to open the handbook, and the quote to mark there, if any. */
+/** Where to open the handbook, and what to mark there. */
 export interface PageTarget {
   pdfPage: number;
+  /** A single quote, such as the rule behind a due date. */
   quote?: string;
-  /** Mark every place the quote appears on the page, for a word search. */
-  all?: boolean;
+  /** Every quote of an answer, on whatever pages they are. */
+  cited?: Citation[];
+  /** Which of `cited` was asked for. It stands out from the others. */
+  active?: number;
+  /** A word search marks every place its word appears on the page. */
+  word?: string;
+}
+
+/** Something to mark on one page. */
+export interface Highlight {
+  text: string;
+  /** Mark every place these words appear, not just the first. */
+  everywhere?: boolean;
+  /** The number beside it, matching the marker in the answer. */
+  number?: number;
+  active?: boolean;
+  /** Rows of a chart. A picture has no words to find. */
+  rows?: ChartRow[];
 }
 
 /** A page's size is known before it is drawn, so the scroll bar never jumps. */
@@ -32,6 +49,27 @@ export interface Mark {
   height: number;
 }
 
+/** A mark that belongs to a highlight. */
+interface NumberedMark extends Mark {
+  active: boolean;
+  /** Only on the first mark of its highlight. */
+  number?: string;
+}
+
+/** Two quotes can come from the same row of a chart. Draw it once, with both numbers. */
+function mergeSame(marks: NumberedMark[]): NumberedMark[] {
+  const kept: NumberedMark[] = [];
+  for (const mark of marks) {
+    const same = kept.find((k) => k.top === mark.top && k.left === mark.left && k.width === mark.width);
+    if (!same) kept.push(mark);
+    else {
+      same.active ||= mark.active;
+      same.number = [same.number, mark.number].filter(Boolean).join(", ") || undefined;
+    }
+  }
+  return kept;
+}
+
 /** Turn a mark into the CSS that positions it. */
 export const place = (m: Mark): CSSProperties => ({
   left: `${m.left}%`,
@@ -45,7 +83,9 @@ const DRAW_SCALE = 2;
 
 interface Props {
   page: PageInfo;
-  /** Set only on the page that should show a quote. */
+  /** What to mark on this page. The same list must be passed until it changes. */
+  highlights?: Highlight[];
+  /** This page was asked for, so report where its mark is. A new object asks again. */
   target?: PageTarget;
   /** Width on screen divided by width in PDF points. */
   scale: number;
@@ -85,12 +125,12 @@ export const PdfPage = memo(function PdfPage({ page, scale, children, ...rest }:
 });
 
 /** Draws the page and its words. Unmounting frees the memory they use. */
-function PageContent({ page, target, busy, onFound, onPick, onExplain }: Omit<Props, "scale" | "children">) {
+function PageContent({ page, highlights, target, busy, onFound, onPick, onExplain }: Omit<Props, "scale" | "children">) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const spans = useRef<HTMLElement[]>([]); // one element per piece of text, in the same order
   const [pieces, setPieces] = useState<Piece[] | null>(null); // null until the text is loaded
-  const [quoteMarks, setQuoteMarks] = useState<Mark[]>([]);
+  const [quoteMarks, setQuoteMarks] = useState<NumberedMark[]>([]);
 
   // Draw the picture, then lay invisible text over it so it can be selected and read aloud.
   useEffect(() => {
@@ -139,29 +179,41 @@ function PageContent({ page, target, busy, onFound, onPick, onExplain }: Omit<Pr
     };
   }, [page]);
 
-  // Mark the quote an answer pointed to, and report where it is so the handbook can scroll there.
+  // Mark what an answer quoted, and report where it is so the handbook can scroll there.
   useEffect(() => {
-    if (!pieces || !target?.quote) return setQuoteMarks([]);
+    if (!pieces || !highlights?.length) return setQuoteMarks([]);
     const box = layer.current!.getBoundingClientRect();
-    const marks = findPieces(pieces.map((p) => p.str), target.quote, target.all).flatMap(({ index, start, end }) => {
-      const text = spans.current[index]?.firstChild;
-      if (!text) return [];
-      // Letters differ in width, so ask the browser where these ones are instead of estimating.
-      const range = document.createRange();
-      range.setStart(text, start);
-      range.setEnd(text, end);
-      const words = range.getBoundingClientRect();
-      if (words.width < 1) return [];
-      return {
-        left: ((words.left - box.left) / box.width) * 100,
-        top: ((words.top - box.top) / box.height) * 100,
-        width: (words.width / box.width) * 100,
-        height: (words.height / box.height) * 100,
-      };
-    });
-    setQuoteMarks(marks);
-    if (marks.length) onFound(page.pdfPage, marks[0]!.top / 100);
-  }, [target, pieces, page, onFound]);
+    const words = pieces.map((p) => p.str);
+
+    /** The boxes around some words, measured by the browser because letters differ in width. */
+    const measure = ({ text, everywhere }: Highlight): Mark[] =>
+      (everywhere ? findWords : findPieces)(words, text).flatMap(({ index, start, end }) => {
+        const node = spans.current[index]?.firstChild;
+        if (!node) return [];
+        const range = document.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, end);
+        const found = range.getBoundingClientRect();
+        if (found.width < 1) return [];
+        return {
+          left: ((found.left - box.left) / box.width) * 100,
+          top: ((found.top - box.top) / box.height) * 100,
+          width: (found.width / box.width) * 100,
+          height: (found.height / box.height) * 100,
+        };
+      });
+
+    const marks = highlights.flatMap((h) =>
+      (h.rows?.length ? h.rows : measure(h)).map(({ left, top, width, height }, i) => ({
+        left, top, width, height,
+        active: !!h.active,
+        number: i || !h.number ? undefined : String(h.number),
+      })),
+    );
+    setQuoteMarks(mergeSame(marks));
+    const first = marks.find((m) => m.active) ?? marks[0];
+    if (target && first) onFound(page.pdfPage, first.top / 100);
+  }, [highlights, target, pieces, page, onFound]);
 
   /** A plain click selects the whole sentence, list item or heading. */
   function pickSentence(event: MouseEvent) {
@@ -184,8 +236,21 @@ function PageContent({ page, target, busy, onFound, onPick, onExplain }: Omit<Pr
     <>
       <canvas ref={canvas} aria-hidden="true" />
       {quoteMarks.map((m, i) => (
-        <span key={i} className="mark" style={place(m)} />
+        <span key={i} className={m.active ? "mark active" : "mark"} style={place(m)} />
       ))}
+      {quoteMarks.map(
+        (m, i) =>
+          m.number && (
+            <span
+              key={i}
+              className={m.active ? "mark-number active" : "mark-number"}
+              style={{ left: `${m.left}%`, top: `${m.top}%` }}
+              aria-hidden="true"
+            >
+              {m.number}
+            </span>
+          ),
+      )}
       <div ref={layer} className="text-layer" onClick={pickSentence} />
       {/* Two pages are pictures of charts, with no words to select. */}
       {isPicture && (

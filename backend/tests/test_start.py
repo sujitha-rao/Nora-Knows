@@ -1,6 +1,7 @@
 """Starting Nora from the Run button. Nothing here opens a browser or a real server."""
 
 import signal
+from types import SimpleNamespace
 
 import pytest
 from nora import __main__ as start
@@ -12,6 +13,8 @@ def calls(monkeypatch):
     seen = {"started": [], "stopped": []}
     monkeypatch.setattr(start.uvicorn, "run", lambda *a, **k: seen["started"].append(a))
     monkeypatch.setattr(start.os, "kill", lambda pid, how: seen["stopped"].append((pid, how)))
+    monkeypatch.setattr(start.sys, "argv", ["nora"])
+    monkeypatch.setattr(start.download, "ensure", lambda *_: None)
     monkeypatch.setattr(start, "open_when_ready", lambda: None)
     monkeypatch.setattr(start, "listener_pids", lambda: [4321])
     return seen
@@ -51,3 +54,19 @@ def test_a_free_port_starts_nora(calls, monkeypatch):
     monkeypatch.setattr(start, "port_is_taken", lambda: False)
     start.main()
     assert calls["started"] == [("nora.main:app",)]
+
+
+def test_trace_starts_the_dashboard_and_closes_it_after(calls, monkeypatch):
+    """The dashboard belongs to this run, so it must not be left behind."""
+    phoenix = SimpleNamespace(terminate=lambda: calls["stopped"].append("phoenix"))
+    monkeypatch.setattr(start, "nora_is_up", lambda: False)
+    monkeypatch.setattr(start, "port_is_taken", lambda: False)
+    monkeypatch.setattr(start.sys, "argv", ["nora", "--trace"])
+    monkeypatch.setattr(start.dashboard, "launch", lambda: phoenix)
+    monkeypatch.setattr(start.webbrowser, "open", lambda _: None)
+    monkeypatch.setattr(start.signal, "signal", lambda *_: None)
+    monkeypatch.setenv("NORA_TRACING", "false")
+    start.main()
+    assert start.os.environ["NORA_TRACING"] == "true"
+    assert calls["started"] == [("nora.main:app",)]
+    assert calls["stopped"] == ["phoenix"]
