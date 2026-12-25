@@ -20,7 +20,8 @@ class Document:
     id: str = field(default_factory=lambda: secrets.token_urlsafe(24))
     # Marks where the PDF's words begin and end. The PDF can't fake it, because it is random.
     fence: str = field(default_factory=lambda: secrets.token_hex(8))
-    used: float = field(default_factory=time.monotonic)
+    # Looked up on each call, so that tests can replace the clock.
+    used: float = field(default_factory=lambda: time.monotonic())
 
 
 class Documents:
