@@ -1,26 +1,27 @@
 /*
- * How Nora looks. Yellow is kept for one meaning: words that were found in the handbook.
+ * How Nora looks. Deep plum, with yellow kept for one meaning: words that were
+ * found in the handbook.
  * Sizes that change the layout (860px and 1199px) match lib/media.ts.
  */
 :root {
-  --ink: #12332b;
-  --ink-soft: #4c635b;
-  --ground: #e6ede9;
+  --ink: #2a1838;
+  --ink-soft: #62546e;
+  --ground: #ece6f1;
   --paper: #ffffff;
-  --wash: #f3f7f5;
-  --desk: #dbe5df;
-  --line: #d3ded8;
-  --edge: #7f958c; /* the outline of a box to type in, dark enough to see */
-  --deep: #0e3b31;
-  --deep-lit: #1b5446;
-  --leaf: #17694f;
-  --mint: #dcefe6;
+  --wash: #f7f4fa;
+  --desk: #e1d8e9;
+  --line: #d9cfe3;
+  --edge: #8b7a99; /* the outline of a box to type in, dark enough to see */
+  --deep: #4a2560;
+  --deep-lit: #643a7d;
+  --accent: #653283;
+  --soft: #e6daf0;
   --marker: #ffdf4f;
   --mine: #a9dcff;
   --alert: #b3341f;
   --alert-wash: #fdece8;
   --round: 14px;
-  --lift: 0 1px 2px rgb(14 59 49 / 0.06), 0 6px 20px rgb(14 59 49 / 0.07);
+  --lift: 0 1px 2px rgb(74 37 96 / 0.06), 0 6px 20px rgb(74 37 96 / 0.07);
   --glide: cubic-bezier(0.2, 0.8, 0.2, 1);
   --display: "Bricolage Grotesque Variable", "Avenir Next", "Segoe UI", system-ui, sans-serif;
   font-family: "Figtree Variable", "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
@@ -69,8 +70,8 @@ button {
   transition: background-color 0.16s, border-color 0.16s, color 0.16s, transform 0.16s var(--glide), box-shadow 0.16s;
 }
 button:hover:not(:disabled) {
-  border-color: var(--leaf);
-  background: var(--mint);
+  border-color: var(--accent);
+  background: var(--soft);
 }
 button:active:not(:disabled) {
   transform: scale(0.97);
@@ -85,8 +86,8 @@ button.primary {
   color: var(--paper);
 }
 button.primary:hover:not(:disabled) {
-  border-color: var(--leaf);
-  background: var(--leaf);
+  border-color: var(--accent);
+  background: var(--accent);
 }
 :focus-visible {
   outline: 3px solid #1c7ed6;
@@ -198,7 +199,7 @@ aside {
   position: fixed;
   inset: 0;
   z-index: 8;
-  background: rgb(14 40 34 / 0.45);
+  background: rgb(38 18 50 / 0.45);
   animation: fade 0.2s;
 }
 
@@ -265,7 +266,7 @@ aside {
   justify-content: start;
 }
 .panel .new-chat:hover:not(:disabled) {
-  background: #266a59;
+  background: #74498e;
 }
 .new-chat .icon,
 .new-here .icon {
@@ -286,7 +287,7 @@ aside {
 .chat-list p,
 .keep p {
   font-size: 0.82rem;
-  color: #bcd3ca;
+  color: #d6c6e2;
 }
 .chat-list ul {
   list-style: none;
@@ -332,7 +333,7 @@ aside {
 }
 .chat .when {
   font-size: 0.78rem;
-  color: #bcd3ca;
+  color: #d6c6e2;
 }
 .chat .when b {
   color: var(--marker);
@@ -340,7 +341,7 @@ aside {
 .chat-list .delete {
   flex: none;
   padding: 0.4rem 0.6rem;
-  color: #bcd3ca;
+  color: #d6c6e2;
 }
 .chat-list .delete:hover:not(:disabled) {
   color: #fff;
@@ -373,7 +374,7 @@ aside {
   flex: none;
   width: 2.5rem;
   height: 1.4rem;
-  border: 1.5px solid #bcd3ca;
+  border: 1.5px solid #d6c6e2;
   border-radius: 999px;
   transition: background-color 0.2s, border-color 0.2s;
 }
@@ -437,13 +438,13 @@ dialog {
   border-radius: 20px;
   background: var(--paper);
   color: var(--ink);
-  box-shadow: 0 20px 60px rgb(14 40 34 / 0.3);
+  box-shadow: 0 20px 60px rgb(38 18 50 / 0.3);
 }
 dialog[open] {
   animation: rise 0.28s var(--glide);
 }
 dialog::backdrop {
-  background: rgb(14 40 34 / 0.45);
+  background: rgb(38 18 50 / 0.45);
   animation: fade 0.2s;
 }
 dialog h2 {
@@ -458,7 +459,7 @@ dialog .choices {
   background: var(--paper);
 }
 .panel dialog button:not(.primary):hover {
-  background: var(--mint);
+  background: var(--soft);
 }
 .panel dialog button.primary {
   background: var(--deep);
@@ -716,13 +717,13 @@ button.proof {
   min-height: 32px;
   padding: 0.15rem 0.8rem 0.15rem 0.55rem;
   border-color: transparent;
-  background: var(--mint);
+  background: var(--soft);
   color: var(--deep);
   font-size: 0.88rem;
   text-align: start;
 }
 button.proof:hover:not(:disabled) {
-  border-color: var(--leaf);
+  border-color: var(--accent);
 }
 /* Words Nora only spoke, such as a question. */
 .said {
@@ -757,7 +758,7 @@ summary {
   color: var(--ink-soft);
 }
 .answer-tools button:hover:not(:disabled) {
-  background: var(--mint);
+  background: var(--soft);
   color: var(--ink);
 }
 .bubble .citations {
@@ -892,7 +893,7 @@ summary {
   content: "✓" / "";
   margin-inline-end: 0.5rem;
   font-weight: 700;
-  color: var(--leaf);
+  color: var(--accent);
 }
 
 /* Cards in the conversation */
@@ -989,7 +990,7 @@ button.remind {
   font-size: 0.92rem;
 }
 .confirm {
-  border-color: var(--leaf);
+  border-color: var(--accent);
 }
 .confirm dl {
   display: grid;
@@ -1080,7 +1081,7 @@ button.remind {
   align-self: start;
   padding-bottom: 0.45rem;
   border-radius: 12px;
-  background: var(--mint);
+  background: var(--soft);
   overflow: hidden;
   font-size: 0.85rem;
   line-height: 1.15;
@@ -1117,7 +1118,7 @@ button.remind {
 }
 .remaining {
   font-weight: 700;
-  color: var(--leaf);
+  color: var(--accent);
 }
 .today .remaining,
 .passed .remaining {
@@ -1260,7 +1261,7 @@ button.remind {
 .cards button:hover:not(:disabled) {
   background: var(--paper);
   transform: translateY(-3px);
-  box-shadow: 0 2px 4px rgb(14 59 49 / 0.06), 0 14px 30px rgb(14 59 49 / 0.13);
+  box-shadow: 0 2px 4px rgb(74 37 96 / 0.06), 0 14px 30px rgb(74 37 96 / 0.13);
 }
 .cards button:active:not(:disabled) {
   transform: none;
@@ -1271,7 +1272,7 @@ button.remind {
   height: 2.7rem;
   padding: 0.6rem;
   border-radius: 12px;
-  background: var(--mint);
+  background: var(--soft);
   color: var(--deep);
   transition: background-color 0.2s, color 0.2s;
 }
@@ -1355,7 +1356,7 @@ button.remind {
   width: 4px;
   height: 100%;
   border-radius: 2px;
-  background: #9fe0c6;
+  background: #d9b8f0;
   animation: wave 1s ease-in-out infinite alternate;
 }
 .waves b:nth-child(2) {
@@ -1394,8 +1395,8 @@ button.remind {
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 .composer:focus-within {
-  border-color: var(--leaf);
-  box-shadow: 0 0 0 4px rgb(23 105 79 / 0.14), var(--lift);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgb(101 50 131 / 0.14), var(--lift);
 }
 .composer textarea {
   display: block;
@@ -1558,7 +1559,7 @@ aside {
   max-width: 850px;
   margin: 0 auto 1rem;
   background: var(--paper);
-  box-shadow: 0 1px 3px rgb(14 59 49 / 0.18), 0 8px 24px rgb(14 59 49 / 0.1);
+  box-shadow: 0 1px 3px rgb(74 37 96 / 0.18), 0 8px 24px rgb(74 37 96 / 0.1);
 }
 .sheet canvas {
   display: block;
@@ -1627,7 +1628,7 @@ button.picture {
 }
 button.picture:hover:not(:disabled) {
   background: transparent;
-  box-shadow: 0 0 0 3px var(--leaf);
+  box-shadow: 0 0 0 3px var(--accent);
 }
 .picture span {
   position: absolute;
@@ -1756,7 +1757,7 @@ dialog.enlarged {
   padding: 0.5rem;
   border-radius: 20px;
   background: var(--paper);
-  box-shadow: 0 2px 6px rgb(14 59 49 / 0.18), 0 14px 34px rgb(14 59 49 / 0.22);
+  box-shadow: 0 2px 6px rgb(74 37 96 / 0.18), 0 14px 34px rgb(74 37 96 / 0.22);
   animation: rise 0.22s var(--glide);
 }
 /* A narrow pane puts the page number above the list of sections. */
@@ -1898,15 +1899,15 @@ dialog.enlarged {
   position: relative;
   height: 0.65rem;
   border-radius: 2px;
-  background: #dfe7e3;
+  background: #e5dfea;
 }
 .scene-page .scene-title {
   height: 1rem;
   margin-bottom: 0.3rem;
-  background: #a9bdb4;
+  background: #b7a9c2;
 }
 .scene-page .scene-marked {
-  background: #8fa69c;
+  background: #a294ae;
 }
 .scene-marked::after {
   content: "";
