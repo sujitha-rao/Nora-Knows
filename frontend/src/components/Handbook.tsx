@@ -88,6 +88,15 @@ function highlightsOf({ pdfPage, quote, word, cited, active }: PageTarget): Map<
   return pages;
 }
 
+/** Slide a page in from the side it lies on, so a jump feels like leafing there. Nothing waits for it. */
+function slideIn(sheet: Element | null | undefined, down: boolean) {
+  if (!sheet || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  sheet.animate([{ opacity: 0.3, transform: `translateY(${down ? 56 : -56}px)` }, {}], {
+    duration: 380,
+    easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+  });
+}
+
 interface Props {
   /** The uploaded PDF to show. Without one, it is the handbook. */
   pdf?: OpenPdf;
@@ -169,8 +178,12 @@ export function Handbook(props: Props) {
   useLayoutEffect(() => {
     setFound(null);
     if (target.stay) return; // only the marks change
+    const from = spot.current.pdfPage;
     reveal({ pdfPage: target.pdfPage, at: 0, centred: false });
     setSectionNow(sectionAt(listed.current, target.pdfPage, PAGE_TOP));
+    if (from !== target.pdfPage) {
+      slideIn(desk.current?.querySelector(`[data-page="${target.pdfPage}"]`), target.pdfPage > from);
+    }
   }, [target, reveal]);
 
   // The PDF has just loaded. Go to the last spot asked for, which may be a section picked meanwhile.

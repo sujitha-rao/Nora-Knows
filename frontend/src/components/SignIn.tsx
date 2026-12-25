@@ -76,19 +76,9 @@ export function SignIn({ needsCode, demoAccount, uploads, demoUploads, notice, o
           <NoraMark />
           Nora <span>Knows</span>
         </h1>
-        {uploads && (
-          <div className="modes" role="group" aria-label="What to ask about">
-            <button type="button" disabled={busy} aria-pressed={!uploading} onClick={() => setUploading(false)}>
-              <Icon name="book" />
-              Ask about the Aetna handbook
-            </button>
-            <button type="button" disabled={busy} aria-pressed={uploading} onClick={() => setUploading(true)}>
-              <Icon name="upload" />
-              Upload your own PDF
-            </button>
-          </div>
-        )}
-        <p className="lead">{uploading ? "Your PDF, explained." : "Your handbook, explained."}</p>
+        <p className="lead">
+          Answers from your {uploading ? "PDF" : "handbook"}, <mark>with proof</mark>.
+        </p>
         <p>
           Nora is an AI assistant that answers questions about{" "}
           {uploading ? (
@@ -101,6 +91,18 @@ export function SignIn({ needsCode, demoAccount, uploads, demoUploads, notice, o
             </>
           )}
         </p>
+        {uploads && (
+          <div className="modes" role="group" aria-label="What to ask about">
+            <button type="button" disabled={busy} aria-pressed={!uploading} onClick={() => setUploading(false)}>
+              <Icon name="book" />
+              Ask about the Aetna handbook
+            </button>
+            <button type="button" disabled={busy} aria-pressed={uploading} onClick={() => setUploading(true)}>
+              <Icon name="upload" />
+              Upload your own PDF
+            </button>
+          </div>
+        )}
         {demoCannot && (
           <p className="notice" role="status">
             The demo account can't upload PDFs here. Sign in with your own account to upload one.
@@ -181,7 +183,7 @@ export function SignIn({ needsCode, demoAccount, uploads, demoUploads, notice, o
         <p className="fine">Demo project, not an official Aetna service. Please use made-up details only.</p>
       </form>
       <div className="showcase">
-        <Scene />
+        <Scene uploading={uploading} />
         <ul>
           {POINTS.map(([icon, text]) => (
             <li key={text}>

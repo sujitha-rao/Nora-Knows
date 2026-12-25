@@ -39,6 +39,30 @@ test("the first page says what this is, and the keyboard is enough to sign in", 
   await expect(page.getByLabel("Your question")).toBeVisible();
 });
 
+test("the headline and the picture follow what someone wants to ask about", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".lead")).toHaveText("Answers from your handbook, with proof.");
+  await expect(page.locator(".scene")).toContainText("How do I get a ride to my doctor?");
+  await page.getByRole("button", { name: "Upload your own PDF" }).click();
+  await expect(page.locator(".lead")).toHaveText("Answers from your PDF, with proof.");
+  await expect(page.locator(".scene")).toContainText("How much notice do I give before I move?");
+  // It plays once and then rests, so nothing moves while someone types.
+  await expect
+    .poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length), { timeout: 10_000 })
+    .toBe(0);
+});
+
+test("with motion turned off, everything is in place at once", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.locator(".scene-answer")).toHaveCSS("opacity", "1");
+  await enter(page).click();
+  await page.getByLabel("Your question").fill("How do I get a ride?");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".mark").first()).toBeVisible();
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});
+
 test("signing out clears the conversation and turns the camera off", async ({ page }) => {
   await page.goto("/");
   await enter(page).click();

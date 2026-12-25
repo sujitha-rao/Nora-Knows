@@ -27,10 +27,13 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-/** A drawing beside words, or on a button that has its own label. Screen readers skip it. */
+/**
+ * A drawing beside words, or on a button that has its own label. Screen readers skip it.
+ * Every line counts as 1 long, so the style sheet can draw it like a pen would.
+ */
 export const Icon = ({ name }: { name: IconName }) => (
   <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-    <path d={PATHS[name]} />
+    <path d={PATHS[name]} pathLength={1} />
   </svg>
 );
 

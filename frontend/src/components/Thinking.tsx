@@ -22,7 +22,8 @@ export const Thinking = ({ doing, steps, language, onCancel }: Props) => (
         <b />
         <b />
       </i>
-      <span>{doing}</span>
+      {/* A new key lets each new step fade in. */}
+      <span key={doing}>{doing}</span>
       <button onClick={onCancel}>Cancel</button>
     </p>
   </div>

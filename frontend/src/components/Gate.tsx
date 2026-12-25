@@ -1,6 +1,7 @@
 /** Shows the sign-in page first, and the app once someone is signed in. */
 
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import App from "../App";
 import { api, onSignedOut, renewConversation, type SessionState } from "../lib/api";
 import { MemberContext } from "../lib/member";
@@ -15,14 +16,28 @@ const UNKNOWN: SessionState = {
   uploads: false, uploads_offered: false, demo_uploads: false,
 };
 
+/** Go from the first page into the app, with its picture growing into the handbook where the browser can. */
+function enter(change: () => void) {
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+  const page = document.documentElement;
+  page.classList.add("entering"); // the style sheet names the two panels only for this moment
+  const move = document.startViewTransition(() => flushSync(change));
+  move.ready.catch(() => undefined); // the browser may skip the movement, but never the change
+  void move.finished.finally(() => page.classList.remove("entering"));
+}
+
 /** Leaving the app removes it from the page, which ends any call and forgets the conversation. */
 export function Gate() {
   const [state, setState] = useState<State>({ at: "checking" });
 
-  /** Ask the server who is here. `uploading` opens the page for a PDF first. */
-  const look = (notice = "", uploading = false) =>
+  /** Ask the server who is here. `uploading` opens the page for a PDF first, `moving` shows the way in. */
+  const look = (notice = "", uploading = false, moving = false) =>
     api.session().then(
-      (session) => setState({ at: session.signed_in ? "in" : "door", session, notice, uploading }),
+      (session) => {
+        const show = () => setState({ at: session.signed_in ? "in" : "door", session, notice, uploading });
+        if (moving && session.signed_in) enter(show);
+        else show();
+      },
       (error) => setState({ at: "door", session: UNKNOWN, notice: error.message }),
     );
   useEffect(() => {
@@ -71,7 +86,7 @@ export function Gate() {
       uploads={session.uploads_offered}
       demoUploads={session.demo_uploads}
       notice={notice}
-      onSignedIn={(uploading) => void look("", uploading)}
+      onSignedIn={(uploading) => void look("", uploading, true)}
     />
   );
 }

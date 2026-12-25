@@ -7,7 +7,9 @@ This is an independent demo. It is not run by Aetna, and it is not legal or medi
 <!-- DEMO VIDEO: replace the line below with [Watch the demo](your link) once it is recorded. -->
 **Demo video:** coming soon.
 
-![A question about a ride to the doctor, answered with two numbered markers. The same two sentences are highlighted on page 34 of the handbook beside it, and other chats are listed on the left](docs/images/chats.png)
+![Clip: the sign-in page plays a question, the page behind it and the answer. After Try the demo, someone asks how to get a ride to the doctor. Nora's answer appears with two numbered markers while the same sentences are highlighted on page 34 of the handbook beside it](docs/images/ask.gif)
+
+These clips show the real app with made-up details. Only the waiting is cut short: most answers take a few seconds, and an appeal can take about 20.
 
 | Numbered markers point to the exact lines | Charts that are pictures work too |
 | --- | --- |
@@ -17,13 +19,9 @@ Pictures in the handbook can be opened too. Click one to enlarge it, then ask No
 
 ![The sample member ID card from page 8, enlarged, with a button to ask Nora about it](docs/images/picture.png)
 
-Show her a denial letter, and she works out the due dates and opens the rule behind them:
+Show her a denial letter, and she works out the due dates and opens the rule behind them. Ask her to help fight it, and she stops for a yes before she drafts anything:
 
-![Nora reads a made-up denial letter, shows two due dates, and highlights the rule on page 44 of the handbook](docs/images/letter.png)
-
-Nora also does the next step, but asks first. Ask her to help fight a denial, and she reads the letter, checks the rules, works out the dates and stops for a yes before she drafts anything.
-
-![Nora asks the member to check the letter's date and the denied service, with buttons for yes, no and a change](docs/images/confirm.png)
+![Clip: Nora reads a made-up denial letter, shows two due dates and highlights the rule on page 44. Asked to help fight it, she asks the member to check the date and the denied service. After Yes, draft it, the appeal letter appears](docs/images/letter.gif)
 
 Mention an appointment, and she tells you what you didn't think to ask:
 
@@ -33,7 +31,7 @@ Sign in with the demo account (username `demo`, password `demo`), or press **Try
 
 She can also answer from a PDF of your own, such as a lease, in a separate chat that never mixes with the handbook:
 
-![A question about the rent in an uploaded lease. The answer has a numbered marker, and the same line is highlighted in the lease beside it](docs/images/upload.png)
+![Clip: someone chooses Upload your own PDF, uploads a made-up lease and asks about the rent and paying late. The answer has two numbered markers, and the same lines are highlighted in the lease beside it](docs/images/upload.gif)
 
 <img src="docs/images/sign-in.png" alt="The Nora Knows sign-in page, which says who Nora is, with a choice between the Aetna handbook and a PDF of your own, a username, a password, a Try the demo button and a line saying it is not Aetna's website" width="600">
 
@@ -49,7 +47,7 @@ She can also answer from a PDF of your own, such as a lease, in a separate chat 
 - **Dates don't get lost.** Save any due date to your own calendar, or keep it on your device for the next time you sign in.
 - **She says when she doesn't know.** If the handbook has no answer, Nora says so. She can then check a few official websites, only if you ask, and shows you the exact words first.
 - **Point at the page.** Click a sentence or a picture, or drag across any words, and ask what they mean, by typing or by voice. **Maximize** fills the window with the PDF when the print is small, and **Restore** or Esc brings the chat back.
-- **Several chats at once.** Start a new chat without losing the old one. An answer still on its way lands in the chat that asked for it. Chats go when the tab closes, unless you choose to keep them on your device.
+- **Several chats at once.** ([Picture](docs/images/chats.png)) Start a new chat without losing the old one. An answer still on its way lands in the chat that asked for it. Chats go when the tab closes, unless you choose to keep them on your device.
 - **Fifteen languages.** Members can write in any language, or pick one for every answer, due date and warning. Quotes stay in the handbook's English, so they can be checked.
 - **Your own PDF too.** Choose **Upload your own PDF** and ask about a lease, a report or a manual, with the same quotes, highlights and checks. It is a chat of its own: the handbook is never used there, and your PDF is never used anywhere else.
 - **Help first.** An emergency or a mention of suicide puts 911 and 988 on screen as buttons, even when it comes up by voice or in an appeal, and even when OpenAI can't be reached.
@@ -94,7 +92,7 @@ To try a PDF of your own, choose **Upload your own PDF** before you sign in, or 
 - **The model's quotes are not trusted.** Code looks up each one in the handbook before showing it.
 - **A second model reads, but code decides.** Code can prove that a quote is real, not that it backs up the sentence, so a small model judges that and nothing else. Fixed code rules decide whether to try again or withhold. If that model can't be reached after a second try, an answer about a deadline, a cost, coverage, who qualifies or an approval gives way to the handbook's own words, with their pages. Any other answer comes with a notice that it wasn't double-checked. The idea of comparing sentences comes from the [IncarnaMind](https://github.com/IncarnaMind/IncarnaMind) project. None of its code was copied.
 - **Chats stay out of the server.** They can hold health details, so they live in the browser tab. Keeping them on the device is off until the member turns it on, is never offered on the shared demo account, lasts 30 days, and is undone with one switch.
-- **Yellow means proof.** Apart from the logo, that color is used only for words taken from the handbook, so members learn what it stands for. All motion stops for anyone whose device asks for less.
+- **Yellow means proof.** Apart from the logo and the word "proof" on the first page, that color is used only for words taken from the handbook, so members learn what it stands for. Movement shows what Nora is doing, such as a highlighter crossing the quote. It never holds up an answer, and all of it stops for anyone whose device asks for less.
 - **The voice model only talks.** For facts it calls the same checked answers that typing uses, so both give the same result. The checked wording is what stays on screen.
 - **Fixed sentences are translated in advance.** Due dates and warnings must work even when OpenAI doesn't, so their translations are part of the code.
 - **Every step can be seen.** An optional [Arize Phoenix dashboard](docs/observability.md) shows the time, cost and result of each step, without recording what members say.

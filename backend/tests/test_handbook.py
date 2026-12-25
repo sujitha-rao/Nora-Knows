@@ -1,6 +1,8 @@
 """Reading the PDF: pages, columns, sections, and finding quotes."""
 
 import json
+import re
+from pathlib import Path
 
 import pytest
 from nora.handbook.ingest import IngestError, ingest
@@ -132,3 +134,14 @@ def test_a_page_with_a_table_keeps_the_rest_of_its_words(real_handbook):
     assert page.text.startswith("How often should my child receive")
     assert page.normalized.count("what will the doctor do") == 1
     assert "blood lead screening test" in page.normalized
+
+
+def test_sign_in_picture_quotes_the_handbook(real_handbook):
+    """The picture on the first page shows two sentences as proof, so they must be on that page."""
+    scene = Path(__file__).parents[2] / "frontend/src/components/Scene.tsx"
+    story = scene.read_text().split("const HANDBOOK")[1].split("const OWN_PDF")[0]
+    quotes = re.findall(r'"([^"]+)"', story.split("quotes:")[1].split("answer:")[0])
+    page = int(re.search(r"page: (\d+)", story)[1])
+    assert len(quotes) == 2
+    words = " ".join(real_handbook.by_printed_page[page].text.split())
+    assert all(quote in words for quote in quotes)

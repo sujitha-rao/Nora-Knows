@@ -87,6 +87,11 @@ const LARGEST_SCALE = 4;
 /** How finely to draw a page. A page that is already wide needs no more than usual. */
 const drawScale = (width: number, large: boolean) =>
   large ? Math.max(DRAW_SCALE, Math.min(LARGEST_SCALE, LARGE_DOTS / width)) : DRAW_SCALE;
+/** The highlighter moves down the page, line after line. A long list of marks doesn't take any longer. */
+const LINE_MS = 90;
+const LAST_LINE_MS = 540;
+/** When a mark starts to be drawn. */
+const drawnAfter = (line: number): CSSProperties => ({ animationDelay: `${100 + Math.min(line * LINE_MS, LAST_LINE_MS)}ms` });
 /** How long marks take to fade once they are cleared. The same as in the style sheet. */
 const FADE_MS = 250;
 
@@ -261,7 +266,7 @@ function PageContent(props: Omit<Props, "scale" | "children">) {
         <span
           key={i}
           className={["mark", m.active && "active", m.outline && "outline", cleared && "cleared"].filter(Boolean).join(" ")}
-          style={place(m)}
+          style={{ ...place(m), ...drawnAfter(i) }}
         />
       ))}
       {quoteMarks.map(
@@ -271,7 +276,7 @@ function PageContent(props: Omit<Props, "scale" | "children">) {
             <span
               key={i}
               className={m.active ? "mark-number active" : "mark-number"}
-              style={{ left: `${m.left}%`, top: `${m.top}%` }}
+              style={{ left: `${m.left}%`, top: `${m.top}%`, ...drawnAfter(i) }}
               aria-hidden="true"
             >
               {m.number}
