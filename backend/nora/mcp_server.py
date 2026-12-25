@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from nora import tracing
 from nora.answers.engine import AnswerEngine
-from nora.answers.schemas import Status
+from nora.answers.schemas import Status, Support
 from nora.answers.verify import without_markers
 from nora.config import Settings, get_settings
 from nora.deadlines import DeadlineError, LetterType, calculate, today_in
@@ -53,6 +53,11 @@ class HandbookAnswer(BaseModel):
     answer: str
     quotes: list[Quote]
     verified: bool = Field(description="False if no answer could be confirmed")
+    support: Support = Field(
+        description="checked: each sentence was compared with its quote. unchecked: that check "
+        "could not run, so say so when you pass it on. quotes_only: it could not run, so the "
+        "answer is only the handbook's own words. Pass them on as they are"
+    )
 
 
 class HandbookPage(BaseModel):
@@ -105,6 +110,7 @@ def build(handbook: Handbook, settings: Settings, engine: AnswerEngine | None) -
             answer=without_markers(answer.answer),
             quotes=[Quote(page=c.page, section=c.section, text=c.quote) for c in answer.citations],
             verified=answer.verified,
+            support=answer.support,
         )
 
     @server.tool(annotations=READS_ONLY)

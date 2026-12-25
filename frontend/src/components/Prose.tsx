@@ -14,12 +14,15 @@ interface Props {
   onOpen?: (index: number) => void;
   /** The words came from a letter, which could be a scam, so its phone numbers can't be tapped. */
   fromLetter?: boolean;
+  /** The words came from an uploaded PDF, which nobody has checked, so no number in it can be tapped. */
+  fromPdf?: boolean;
 }
 
 /** A line of text, with its markers as buttons and its phone numbers as links. */
-function Line({ text, citations = [], active, onOpen, fromLetter }: Props) {
+function Line({ text, citations = [], active, onOpen, fromLetter, fromPdf }: Props) {
   return splitLine(text).map((part, i) => {
     if (part.kind === "phone") {
+      if (fromPdf) return part.text;
       if (fromLetter && !isMemberServices(part.text)) return part.text;
       return (
         <a key={i} href={`tel:+1${part.text.replace(/\D/g, "").slice(-10)}`}>

@@ -30,6 +30,14 @@ class JobKind(StrEnum):
     APPOINTMENT = "appointment"
 
 
+class Support(StrEnum):
+    """Was each sentence compared with its quote, and what is shown if it couldn't be?"""
+
+    CHECKED = "checked"  # also when there was nothing to compare
+    UNCHECKED = "unchecked"  # shown with a notice, because nothing in it is risky
+    QUOTES_ONLY = "quotes_only"  # the handbook's own words replaced the answer
+
+
 class Language(StrEnum):
     """Languages a member can choose. Keep in step with frontend/src/lib/languages.ts."""
 
@@ -202,6 +210,7 @@ class Answer(BaseModel):
     language: str = "en"  # lets the page read it aloud in the right voice
     citations: list[Citation]
     verified: bool
+    support: Support = Support.CHECKED
     deadlines: DeadlineCard | None = None
     about_someone_else: bool = False  # the due dates are for another person's letter
     follow_ups: list[str] = []

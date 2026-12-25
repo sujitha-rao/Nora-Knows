@@ -32,6 +32,7 @@ from nora.config import get_settings
 from nora.letters.reader import LetterReader
 from nora.main import load_handbook
 from nora.openai_client import make_client
+from nora.spending import Budget
 from nora.websearch import WebRequest, WebSearch
 from nora.websearch import accepted as official
 
@@ -117,12 +118,13 @@ async def timed(gate, work):
 async def ask_all(client, settings, file: str) -> list[dict]:
     """Ask every question in a file, grade the answers, and have the judge review the failures."""
     handbook = load_handbook(settings)
-    engine = AnswerEngine(client, handbook, settings)
     cases = yaml.safe_load((HERE / file).read_text())
     gate = asyncio.Semaphore(AT_ONCE)
 
     async def one(case: dict) -> dict:
         """Ask one question. An error is a failure too, but there is no answer to review."""
+        budget = Budget(settings)  # its own, so that it adds up what this answer cost
+        engine = AnswerEngine(client, handbook, settings, budget)
         answer, seconds = await timed(
             gate, lambda: engine.ask(case["q"], [], passage(case), language(case), letter(case))
         )
@@ -130,6 +132,7 @@ async def ask_all(client, settings, file: str) -> list[dict]:
             return row(case["q"], seconds, [Problem(repr(answer), certain=True)], None)
         problems = grade(case, answer)
         found = row(case["q"], seconds, problems, answer.model_dump(mode="json"))
+        found["cost"] = round(budget.spent, 6)
         if problems:
             texts = [p.text for p in problems]
             found["verdict"] = await verdict(gate, client, settings, handbook, case, answer, texts)
@@ -372,10 +375,8 @@ async def support(client, settings) -> list[dict]:
             section=page.section,
             quote=case["quote"],
         )
-        # `strict` makes a check that could not run count as a failure instead of a pass.
-        found, seconds = await timed(
-            gate, lambda: checker.doubts(f"{case[twin]}[1]", [cited], strict=True)
-        )
+        # A check that could not run raises an error, which counts as a failure below.
+        found, seconds = await timed(gate, lambda: checker.doubts(f"{case[twin]}[1]", [cited]))
         name = f"{'held out' if case.get('held_out') else 'tuning'} / {twin}: {case[twin]}"
         if isinstance(found, Exception):
             return row(name, seconds, [Problem(repr(found), certain=True)], None)
@@ -477,7 +478,13 @@ async def main() -> int:
     if unknown := set(chosen) - suites.keys():
         print(f"No suite called {', '.join(unknown)}. Choose from {', '.join(suites)}.")
         return 2
-    report = {}
+    models = {
+        "answers": settings.answer_model,
+        "checks each sentence": settings.support_model,
+        "reads letters": settings.vision_model,
+        "judges": settings.judge_model,
+    }
+    report = {"_about": {"models": models, "at_once": AT_ONCE}}
     for name in chosen:
         rows = report[name] = await suites[name](client, settings)
         show(name, rows)
@@ -487,7 +494,9 @@ async def main() -> int:
     path = folder / f"{datetime.now():%Y%m%d-%H%M%S}.json"
     path.write_text(json.dumps(report, indent=1, ensure_ascii=False))
     print(f"\nDetails: {path}")
-    return int(any(r["wrong"] and not accepted(r) for rows in report.values() for r in rows))
+    if len(chosen) == len(suites):
+        print("For a one-page summary, run: python evals/report.py")
+    return int(any(r["wrong"] and not accepted(r) for name in chosen for r in report[name]))
 
 
 if __name__ == "__main__":

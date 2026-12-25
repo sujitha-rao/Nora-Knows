@@ -4,6 +4,7 @@ import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type Box, type Passage, type Picture, type Section } from "../lib/api";
+import type { OpenPdf } from "../lib/pdf";
 import { tidy } from "../lib/selection";
 import { FindBar } from "./FindBar";
 import { PdfPage, place, type Highlight, type PageInfo, type PageTarget } from "./PdfPage";
@@ -22,22 +23,52 @@ interface Spot {
   centred: boolean;
 }
 
-let loading: Promise<PageInfo[]> | undefined;
+/** An opened document, and how to let go of it. */
+interface Opened {
+  pages: Promise<PageInfo[]>;
+  close: () => void;
+}
+let handbook: Opened | undefined;
+const uploaded = new Map<Blob, Opened>(); // by file, so going back to a chat doesn't open it again
 
-/** Open the PDF once and measure every page. A failure is forgotten so it can be tried again. */
-const loadPages = () =>
-  (loading ??= (async () => {
-    const pdf = await pdfjs.getDocument({ url: "/api/handbook.pdf", isEvalSupported: false }).promise;
+/** Open a PDF and measure every page. The first `covers` pages have no number of their own. */
+function openPages(source: () => Promise<{ url: string } | { data: ArrayBuffer }>, covers: number): Opened {
+  let task: pdfjs.PDFDocumentLoadingTask | undefined;
+  const pages = (async () => {
+    task = pdfjs.getDocument({ ...(await source()), isEvalSupported: false });
+    const pdf = await task.promise;
     const numbers = Array.from({ length: pdf.numPages }, (_, i) => i + 1);
     const proxies = await Promise.all(numbers.map((n) => pdf.getPage(n)));
     return proxies.map((proxy, i) => {
       const { width, height } = proxy.getViewport({ scale: 1 });
-      return { pdfPage: i + 1, printed: i + 1 > COVERS ? i + 1 - COVERS : null, width, height, proxy };
+      return { pdfPage: i + 1, printed: i + 1 > covers ? i + 1 - covers : null, width, height, proxy };
     });
-  })().catch((error) => {
-    loading = undefined;
+  })();
+  return { pages, close: () => void task?.destroy() };
+}
+
+/** The pages of the handbook, or of an uploaded PDF, opened once. A failure can be tried again. */
+function loadPages(file?: Blob): Promise<PageInfo[]> {
+  if (!file) {
+    handbook ??= openPages(async () => ({ url: "/api/handbook.pdf" }), COVERS);
+    return handbook.pages.catch((error) => {
+      handbook = undefined;
+      throw error;
+    });
+  }
+  // The file never left this browser's memory, so it is drawn from there.
+  const opened = uploaded.get(file) ?? openPages(async () => ({ data: await file.arrayBuffer() }), 0);
+  uploaded.set(file, opened);
+  return opened.pages.catch((error) => {
+    uploaded.delete(file);
     throw error;
-  }));
+  });
+}
+/** Let go of an uploaded PDF whose chat was deleted. */
+export function closePdf(file: Blob): void {
+  uploaded.get(file)?.close();
+  uploaded.delete(file);
+}
 
 /** The index of the last section that starts at or before a spot, or -1 on the covers. */
 const sectionAt = (sections: Section[], pdfPage: number, at: number) =>
@@ -57,6 +88,8 @@ function highlightsOf({ pdfPage, quote, word, cited, active }: PageTarget): Map<
 }
 
 interface Props {
+  /** The uploaded PDF to show. Without one, it is the handbook. */
+  pdf?: OpenPdf;
   /** The page to open. A new object reopens it, even for the same page. */
   target: PageTarget;
   passage: Passage | null;
@@ -75,7 +108,9 @@ interface Props {
 
 /** The handbook pane. The app owns the highlighted words; this owns where they are drawn. */
 export function Handbook(props: Props) {
-  const { target, passage, busy, onHighlight, onClear, onExplain, onAskOwn, onSummarize, translateTo, onTranslate } = props;
+  const { pdf, target, passage, busy, onHighlight, onClear, onExplain, onAskOwn, onSummarize, translateTo, onTranslate } = props;
+  const covers = pdf ? 0 : COVERS;
+  const file = pdf?.file;
   const desk = useRef<HTMLDivElement>(null); // the part that scrolls
   const spot = useRef<Spot>({ pdfPage: 1, at: 0, centred: false }); // where the member is reading
   const jumpedTo = useRef(NaN); // scroll position left by our own last jump
@@ -94,7 +129,12 @@ export function Handbook(props: Props) {
   const [picked, setPicked] = useState<{ pdfPage: number; marks: Box[] } | null>(null);
 
   useEffect(() => {
-    loadPages().then(setPages, () => setFailed(true));
+    let left = false; // the pane may show something else by the time a PDF is open
+    loadPages(file).then((all) => left || setPages(all), () => left || setFailed(true));
+    if (pdf) {
+      setSections(pdf.sections);
+      return () => void (left = true);
+    }
     // Without the list the handbook still scrolls, so a failure here is not worth a warning.
     api.sections().then(setSections, () => setSections([]));
     // Without these the pictures are still on the page, but can't be clicked.
@@ -102,7 +142,9 @@ export function Handbook(props: Props) {
       const numbers = new Set(all.map((p) => p.pdf_page));
       setPictures(new Map([...numbers].map((n) => [n, all.filter((p) => p.pdf_page === n)])));
     }, () => undefined);
-  }, []);
+    return () => void (left = true);
+    // The app gives each document a pane of its own, so this never changes.
+  }, [file]);
 
   /** Scroll to a spot. While the handbook is hidden it is remembered and used when it appears. */
   const reveal = useCallback((next: Spot) => {
@@ -222,8 +264,8 @@ export function Handbook(props: Props) {
     if (!keep) selection.removeAllRanges();
     const pdfPage = Number(sheet.dataset.page);
     setPicked({ pdfPage, marks });
-    onHighlight({ page: pdfPage > COVERS ? pdfPage - COVERS : null, text });
-  }, [onHighlight]);
+    onHighlight({ page: pdfPage > covers ? pdfPage - covers : null, text });
+  }, [onHighlight, covers]);
 
   /** A click has selected a sentence. The page is redrawn only when its props change, so keep this one. */
   const capturePick = useCallback(() => capture(), [capture]);
@@ -281,7 +323,7 @@ export function Handbook(props: Props) {
     const section = sections[sectionNow];
     if (!section) return;
     const next = sections.slice(sectionNow + 1).find((s) => s.level <= section.level);
-    const last = next ? Math.max(section.printed_page, next.printed_page - (next.top < PAGE_TOP ? 1 : 0)) : pages.length - COVERS;
+    const last = next ? Math.max(section.printed_page, next.printed_page - (next.top < PAGE_TOP ? 1 : 0)) : pages.length - covers;
     onSummarize({
       page: section.printed_page,
       text: `The whole section "${section.title}", from page ${section.printed_page} to page ${last}.`,
@@ -325,7 +367,12 @@ export function Handbook(props: Props) {
   const shown = found ?? target;
   const highlights = useMemo(() => highlightsOf(shown), [shown]);
   return (
-    <section className="handbook" aria-label="Member handbook">
+    <section className="handbook" aria-label={pdf ? "Your PDF" : "Member handbook"}>
+      {pdf && (
+        <p className="file-name" title={pdf.name}>
+          {pdf.name}
+        </p>
+      )}
       <header>
         <label htmlFor="sections">Sections</label>
         <select
@@ -344,22 +391,26 @@ export function Handbook(props: Props) {
             </option>
           ))}
         </select>
-        <h2>{printed ? `Page ${printed} of ${pages.length - COVERS}` : "Cover"}</h2>
+        <h2>{printed ? `Page ${printed} of ${pages.length - covers}` : "Cover"}</h2>
       </header>
       <div className="page-tools">
         <button disabled={busy || sectionNow < 0} onClick={summarize}>
           Summarize this section
         </button>
-        <FindBar pages={pages} pageNow={pageNow} onFound={showFound} />
+        <FindBar pages={pages} pageNow={pageNow} pdf={!!pdf} onFound={showFound} />
       </div>
       <div className="hint">
-        <p>Click a sentence or picture, or drag across words, to ask Nora.</p>
+        <p>Click a sentence{pdf ? "" : " or picture"}, or drag across words, to ask Nora.</p>
         {highlights.size > 0 && <button onClick={() => (setFound(null), onClear())}>Clear highlights</button>}
       </div>
       {/* Focusable, so the arrow and Page Down keys scroll it. */}
-      <div className="desk" ref={desk} onScroll={follow} tabIndex={0} role="region" aria-label="Handbook pages">
+      <div className="desk" ref={desk} onScroll={follow} tabIndex={0} role="region" aria-label={pdf ? "PDF pages" : "Handbook pages"}>
         {failed && (
-          <p className="notice">The handbook couldn't be opened. Check that data/handbook.pdf is in place.</p>
+          <p className="notice">
+            {pdf
+              ? "This browser couldn't draw the PDF. You can still ask about it."
+              : "The handbook couldn't be opened. Check that data/handbook.pdf is in place."}
+          </p>
         )}
         {pages.map((page) => (
           <PdfPage

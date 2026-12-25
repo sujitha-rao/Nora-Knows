@@ -82,6 +82,7 @@ def test_the_right_password_works_until_sign_out(out):
         "member": "",
         "member_id": "",
         "shared_account": False,
+        "uploads": False,
     }
     # Spaces around a name and capital letters in it don't matter.
     state = sign_in(out, "  sam sample ", SAM["password"])
@@ -227,18 +228,48 @@ def test_the_demo_account_can_be_turned_off(start):
 
 
 @pytest.mark.parametrize(
-    ("changes", "warned"),
+    "changes",
     [
-        ({}, False),  # on the owner's own computer
-        ({"allowed_origins": [HOSTED]}, True),
-        ({"allowed_origins": [HOSTED], "demo_account": False}, False),
-        ({"allowed_origins": [HOSTED], "access_code": SecretStr(CODE)}, False),
+        {},  # on the owner's own computer
+        {"allowed_origins": [HOSTED], "demo_account": False},
+        {"hosted": True, "access_code": SecretStr(CODE)},
     ],
 )
-def test_an_open_hosted_copy_is_warned_about(settings, caplog, changes, warned):
+def test_a_safe_copy_starts(start, changes):
+    """Local use needs no extra settings."""
+    assert start(**changes).get("/api/health").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"allowed_origins": [HOSTED]},
+        {"hosted": True},  # its web address was never set, but the Docker image says so
+        {"hosted": True, "access_code": SecretStr("short")},
+    ],
+)
+def test_an_open_hosted_copy_does_not_start(start, changes):
     """Anyone who knows the demo account could spend the owner's credit."""
-    sessions.warn_if_open(settings.model_copy(update=changes))
-    assert ("anyone_can_sign_in" in caplog.text) == warned
+    with pytest.raises(sessions.UnsafeSettings, match="NORA_DEMO_ACCOUNT=false"):
+        start(**changes)
+
+
+def test_a_short_password_stops_working_when_hosted(start, settings, people, caplog):
+    """It was fine on the owner's computer. The visitor learns nothing, but the log says why."""
+    people.add("Kim", "short")
+    kim = {"username": "Kim", "password": "short"}
+    assert start().post("/api/session", json=kim).status_code == 200
+    out = start(hosted=True, demo_account=False)
+    reply = out.post("/api/session", json=kim)
+    assert (reply.status_code, reply.json()["detail"]) == (403, sessions.WRONG)
+    assert "password_too_short_for_hosting" in caplog.text
+    assert "Kim" not in caplog.text and "kim" not in caplog.text
+    assert out.post("/api/session", json=SAM).status_code == 200
+
+
+def test_the_demo_account_works_behind_an_access_code(start):
+    """Its short password is public anyway. The code is what keeps strangers out."""
+    sign_in(start(hosted=True, access_code=SecretStr(CODE)), code=CODE)
 
 
 def test_a_damaged_file_lets_nobody_in(start, settings, people, caplog):

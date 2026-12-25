@@ -2,7 +2,7 @@
 
 import type { DeadlineCard, JobReply, WebResult } from "../lib/api";
 import { cardOf, headsUpText, onlySpoken, placeOf, type Message } from "../lib/conversation";
-import { mentionsHelp, say, stepLine } from "../lib/text";
+import { mentionsHelp, NOT_CHECKED, say, stepLine } from "../lib/text";
 import { AnswerTools } from "./AnswerTools";
 import { Appointment } from "./Appointment";
 import { Confirm } from "./Confirm";
@@ -17,6 +17,8 @@ import { WebAnswer, WebCheck } from "./WebCheck";
 
 /** Where a handbook with no answer leaves the member. */
 const NO_ANSWER = "If the handbook doesn't say, I won't guess.";
+/** The same for an uploaded PDF. */
+const NOT_IN_PDF = "If the PDF doesn't say, I won't guess.";
 const CALL = "Member Services can tell you: 1-866-329-4701 (TTY: 711).";
 
 interface Props {
@@ -29,6 +31,8 @@ interface Props {
   marked?: boolean;
   /** Which of them stands out. */
   active?: number;
+  /** The chat is about an uploaded PDF, not the handbook. */
+  pdf?: boolean;
   onShowPage: (target: PageTarget) => void;
   onAsk: (question: string) => void;
   /** The member corrected the date or the kind of letter. */
@@ -39,7 +43,7 @@ interface Props {
 }
 
 /** Shows a message in the style that fits who said it and how it turned out. */
-export function Bubble({ message, latest, busy, marked, active, onShowPage: show, onAsk, onCorrect, onReply, onWebResult }: Props) {
+export function Bubble({ message, latest, busy, marked, active, pdf, onShowPage: show, onAsk, onCorrect, onReply, onWebResult }: Props) {
   const { role, answer, letter, job, spoken } = message;
   const language = message.language ?? "en";
   const citations = answer?.citations ?? [];
@@ -55,7 +59,9 @@ export function Bubble({ message, latest, busy, marked, active, onShowPage: show
   const proven = answer?.verified && !urgent ? citations.filter((c) => !c.from_chart).length : 0;
   const appointment = answer?.appointment;
   const headsUp = answer?.heads_up;
+  const unchecked = answer?.support === "unchecked" && !urgent && say(language, NOT_CHECKED);
   const more = [
+    ...(unchecked ? [unchecked] : []),
     ...(appointment?.steps.map((step) => stepLine(step, language)) ?? []),
     ...(headsUp ? [headsUpText(headsUp, language)] : []),
   ];
@@ -78,12 +84,17 @@ export function Bubble({ message, latest, busy, marked, active, onShowPage: show
       )}
       {/* The language helps screen readers, and "auto" lets Arabic and Urdu run right to left. */}
       <div className="prose" lang={message.language} dir="auto">
-        <Prose text={message.text} citations={citations} active={marked ? active : undefined} onOpen={open} fromLetter={!!letter || answer?.status === "from_letter"} />
+        <Prose text={message.text} citations={citations} active={marked ? active : undefined} onOpen={open} fromLetter={!!letter || answer?.status === "from_letter"} fromPdf={pdf} />
       </div>
+      {unchecked && (
+        <p className="unchecked" lang={language} dir="auto">
+          {unchecked}
+        </p>
+      )}
       {(urgent || message.help) && <Help language={language} />}
       {answer?.status === "not_in_handbook" && answer.verified && (
         <div className="no-answer" lang={language} dir="auto">
-          <Prose text={[say(language, NO_ANSWER), !message.text.includes("329-4701") && say(language, CALL)].filter(Boolean).join(" ")} />
+          <Prose text={pdf ? say(language, NOT_IN_PDF) : [say(language, NO_ANSWER), !message.text.includes("329-4701") && say(language, CALL)].filter(Boolean).join(" ")} />
         </div>
       )}
       {proven > 0 && (
@@ -94,13 +105,13 @@ export function Bubble({ message, latest, busy, marked, active, onShowPage: show
         >
           <Icon name="shield" />
           {proven === 1
-            ? say(language, "1 quote checked against the handbook")
-            : say(language, "{n} quotes checked against the handbook", { n: proven })}
+            ? say(language, pdf ? "1 quote checked against your PDF" : "1 quote checked against the handbook")
+            : say(language, pdf ? "{n} quotes checked against your PDF" : "{n} quotes checked against the handbook", { n: proven })}
         </button>
       )}
       {/* On a wide screen the page beside the answer shows the quotes, so CSS hides most of this. */}
       {citations.length > 0 && (
-        <ol className="citations" aria-label="Where this is in the handbook">
+        <ol className="citations" aria-label={pdf ? "Where this is in the PDF" : "Where this is in the handbook"}>
           {citations.map((c, i) => (
             <li key={i} className={c.from_chart ? "chart" : undefined}>
               <button className="cite" onClick={() => open(i)}>
@@ -158,7 +169,7 @@ export function Bubble({ message, latest, busy, marked, active, onShowPage: show
         </details>
       )}
       {(answer || (letter && !message.problem)) && (
-        <AnswerTools text={message.text} citations={citations} card={card} more={more} language={language}>
+        <AnswerTools text={message.text} citations={citations} card={card} more={more} language={language} source={pdf ? "PDF" : "Handbook"}>
           {latest && (answer?.status === "answered" || answer?.status === "from_letter") && !!answer.answer && (
             <>
               <button onClick={() => onAsk("Say that more simply.")}>Simpler</button>
@@ -172,6 +183,15 @@ export function Bubble({ message, latest, busy, marked, active, onShowPage: show
           <summary>What Nora said aloud</summary>
           <p dir="auto">{aloud}</p>
         </details>
+      )}
+      {latest && message.tries && (
+        <div className="follow-ups">
+          {message.tries.map((q) => (
+            <button key={q} onClick={() => onAsk(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
       )}
       {latest && answer && answer.follow_ups.length > 0 && (
         <div className="follow-ups">

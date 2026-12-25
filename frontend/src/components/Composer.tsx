@@ -14,6 +14,8 @@ interface Props {
   cameraOn: boolean;
   /** Before a chat begins the box sits in the middle of the page. */
   centred: boolean;
+  /** The chat is about an uploaded PDF. Talking and letters only work with the handbook. */
+  pdf: boolean;
   box: Ref<HTMLTextAreaElement>;
   onDraft: (words: string) => void;
   onSend: () => void;
@@ -25,7 +27,7 @@ interface Props {
 
 /** Glides from the middle of the page to its foot when a chat begins. */
 export function Composer(props: Props) {
-  const { draft, passage, busy, talking, cameraOn, centred, box, onDraft, onSend, onClearPassage, onTalk, onCamera, onUpload } = props;
+  const { draft, passage, busy, talking, cameraOn, centred, pdf, box, onDraft, onSend, onClearPassage, onTalk, onCamera, onUpload } = props;
   const form = useRef<HTMLFormElement>(null);
   const was = useRef({ centred, top: 0 }); // where the box was drawn last time
 
@@ -75,23 +77,27 @@ export function Composer(props: Props) {
         value={draft}
         maxLength={1000}
         autoComplete="off"
-        placeholder={passage ? "What do you want to know about this?" : "Ask about the handbook"}
+        placeholder={passage ? "What do you want to know about this?" : pdf ? "Ask about this PDF" : "Ask about the handbook"}
         onChange={(e) => onDraft(e.target.value)}
         onKeyDown={onKey}
       />
       <div className="ways">
-        <button type="button" onClick={onTalk} disabled={talking}>
-          <Icon name="mic" />
-          Talk
-        </button>
-        <button type="button" onClick={onCamera} disabled={cameraOn}>
-          <Icon name="camera" />
-          Show a letter
-        </button>
-        <button type="button" onClick={onUpload} disabled={busy}>
-          <Icon name="upload" />
-          Upload a photo
-        </button>
+        {!pdf && (
+          <>
+            <button type="button" onClick={onTalk} disabled={talking}>
+              <Icon name="mic" />
+              Talk
+            </button>
+            <button type="button" onClick={onCamera} disabled={cameraOn}>
+              <Icon name="camera" />
+              Show a letter
+            </button>
+            <button type="button" onClick={onUpload} disabled={busy}>
+              <Icon name="upload" />
+              Upload a photo
+            </button>
+          </>
+        )}
         <button className="primary send" aria-label="Send" disabled={!draft.trim() || busy}>
           <Icon name="send" />
         </button>

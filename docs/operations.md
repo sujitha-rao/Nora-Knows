@@ -12,9 +12,11 @@ docker build -t nora .
 docker run -p 8000:8000 --env-file .env -v "$PWD/data/handbook.pdf:/app/data/handbook.pdf:ro" -v nora-users:/app/users nora
 ```
 
+If it says `refused_to_start`, see **Close the demo account** below. To try the image on your own computer only, change `-p 8000:8000` to `-p 127.0.0.1:8000:8000` and add `-e NORA_HOSTED=false`.
+
 The `nora-users` volume keeps who may sign in when the container is replaced.
 
-The Dockerfile has not been built yet: Docker was not available where this was written.
+`scripts/check_image.sh` builds the image, then checks that it refuses unsafe settings, starts, serves the page and lets the right person in. It uses a made-up handbook and needs no key. GitHub runs it for every pull request, so look there to see if the newest version passed.
 
 On a public host:
 
@@ -22,7 +24,9 @@ On a public host:
 - **Set `NORA_ALLOWED_ORIGINS`** to your site, for example `["https://nora.example.com"]`. Other origins are refused.
 - **Put the key in the host's secret store** as `OPENAI_API_KEY`, never in the image.
 - **Set a spending limit** on the OpenAI project. Nora's own daily cap resets when she restarts, so it is not enough alone.
-- **Close the demo account.** Its password is public, so anyone who finds the site could use it and spend your credit. Set `NORA_DEMO_ACCOUNT=false`, or set `NORA_ACCESS_CODE` to a long random code that everyone must also type. The log warns `anyone_can_sign_in` when a hosted copy has neither.
+- **Close the demo account.** Its password is public, so anyone who finds the site could use it and spend your credit. Set `NORA_DEMO_ACCOUNT=false`, or set `NORA_ACCESS_CODE` to a long random code, of at least 12 characters, that everyone must also type. A hosted copy with neither does not start.
+- **Say that it is hosted.** The Docker image does this itself. Without Docker, set `NORA_HOSTED=true`. A web address other than localhost in `NORA_ALLOWED_ORIGINS` counts too.
+- **Use long passwords.** They need at least 12 characters on a hosted copy. A shorter one, set on your own computer, stops working there, and the log says `password_too_short_for_hosting`.
 - **Know the sign-in limits.** Each visitor gets five tries a minute, and so does each name. Nobody is locked out for longer than that. Sign-ins last 12 hours, are held in memory, and end when Nora restarts.
 - **Run one worker.** Sign-ins and jobs waiting for a yes are held in memory, so a second worker wouldn't know about them.
 - **Know the rate limits.** They are per IP address and held in memory, so they reset on restart and don't span several workers. Behind a proxy, start uvicorn with `--proxy-headers` and `--forwarded-allow-ips` set to the proxy's address.
@@ -46,6 +50,7 @@ OpenAI prices on December 23, 2026:
 | Part | Price |
 | --- | --- |
 | Typed answer | Under 1 cent when the handbook is cached, about 6 cents when it isn't |
+| Question about an uploaded PDF | About a quarter of a cent for a few pages. At the largest size, 21 cents for the first and 1 cent for each one soon after |
 | Comparing its sentences with their quotes | Under a tenth of a cent |
 | Appeal or appointment job | About 2 cents, for several calls |
 | Checking official websites | About 3 cents, including OpenAI's 1 cent search fee |
@@ -54,6 +59,10 @@ OpenAI prices on December 23, 2026:
 Live sessions end after five minutes, enforced by the server. Change this with `NORA_LIVE_MAX_SECONDS`.
 
 Nora stops calling OpenAI once the day's estimated spending reaches **$5** for everyone together. Change it with `NORA_DAILY_BUDGET_USD`, or use 0 for no cap. Each voice call counts as a full five minutes with the camera on ($0.35), because its real length isn't known until it ends.
+
+## Updating packages
+
+`requirements.lock` holds the exact version of every Python package, so each install and Docker build gets the same ones. The command at the top of the file updates it. Run the tests after that. Once a month, Dependabot suggests newer versions of the page's packages, the GitHub Actions and the Docker base images as pull requests.
 
 ## When the handbook changes
 
@@ -76,7 +85,8 @@ Every reply carries an `X-Request-ID` header that matches a log line. Logs hold 
 | `crisis_help_without_model` | Someone may have been in danger while OpenAI couldn't answer. They were shown 911 and 988 |
 | `openai_error ... type=RateLimitError` | Out of credit or over a rate limit |
 | `users_file_unreadable` | `data/users.json` is damaged or can't be written, so nobody can sign in |
-| `anyone_can_sign_in` | A hosted copy has the public demo account open and no access code |
+| `refused_to_start reason=demo_account_is_public` | Others can reach this copy, and it has the public demo account open without an access code of at least 12 characters |
+| `password_too_short_for_hosting` | Someone's password is right but under 12 characters. Give them a new one with `python -m nora.users password NAME` |
 | `job_failed`, `job_crashed` | The agent stopped because of an error. The member was asked to try again |
 | `job_retry`, `job_answer_rejected` | The agent's reply failed the checks once, or twice and was withheld |
 | `web_search_dropped` | OpenAI searched other words than the member approved, so the result was thrown away |
@@ -84,15 +94,30 @@ Every reply carries an `X-Request-ID` header that matches a log line. Logs hold 
 | `answer_retry` | A draft failed the quote check once |
 | `answer_rejected` | It failed twice and was withheld |
 | `support_check wrong=1` | The small model found a sentence that its quote doesn't back up, so the draft was sent back |
+| `first_draft_kept` | A second try said something wrong, but the first draft only had a small doubt, so the first was shown |
 | `rewrite_dropped_a_fact` | A second try fixed a small doubt but lost a date, amount or time limit, so the first draft was shown |
 | `disputed_items_left_out` | One line of a list was still wrong after the second try. That line was left out and the rest was shown |
-| `support_check_skipped` | The small model failed or took over 6 seconds. The answer had passed code's checks and was shown |
+| `support_check_failed attempt=1` | The small model failed or took over 6 seconds. It gets one more try |
+| `answer_not_compared shown=quotes_only` | Both tries failed, and the answer was risky. The handbook's own words were shown instead |
+| `answer_not_compared shown=unchecked` | Both tries failed, but nothing in the answer was risky. It was shown with a notice |
+| `document_refused reason=...` | An uploaded PDF couldn't be used: `not_a_pdf`, `locked`, `damaged`, `scanned`, `garbled`, `too_slow`, `too_many_pages` or `too_long`. The person was told why |
+| `document_answer_retry`, `document_answer_rejected` | An answer about an uploaded PDF failed its checks once, or twice and was withheld |
+| "limit for uploaded PDFs" in a message | Uploads have used their half of the daily cap. The handbook still works |
+| `claims_not_named` | Nobody could say what kinds of fact that answer stated, so it counted as risky |
 | `Nora has reached` in a message | The daily cap is spent. It clears at midnight Chicago time |
 | An answer that takes over 30 seconds | It is stopped, and the member is asked to try again. Change with `NORA_OPENAI_TIMEOUT_S` |
 | `appeal_words_kept_as_written` | The rewrite of a member's reason added something, so their own words were used, or left out if they may be in danger |
 | `cached=0` on most answers | The prompt start is changing between requests, which raises cost |
 
 To see where time and money go, or which answers were withheld, use the [Phoenix dashboard](observability.md).
+
+## Uploaded PDFs
+
+Everything about them is in `backend/nora/documents`. Switch them off with `NORA_UPLOADS=false`. The limits are settings too, in `config.py`: `NORA_MAX_PDF_PAGES`, `NORA_MAX_PDF_CHARACTERS`, `NORA_MAX_PDF_BYTES`, `NORA_PDF_SECONDS`, `NORA_PDF_IDLE_S`, `NORA_UPLOADS_PER_HOUR` and `NORA_UPLOADS_BUDGET_SHARE`. If you change the first or third, change `frontend/src/lib/pdf.ts` as well, which tells people the limits.
+
+Characters are counted as English letters. Digits, Chinese and some other scripts count for more, because they cost more to read. Before raising that limit, run `.venv/bin/python evals/uploads.py --size`: a slow first answer is stopped after 30 seconds, and over 272,000 tokens OpenAI charges double. After changing the prompt or the reader, run `.venv/bin/python evals/uploads.py`.
+
+Watch for new versions of `pdfplumber` and `pdfminer.six`, which read files from strangers. The texts are held in memory, so they are gone after a restart. The page then sends the PDF again by itself, if its tab is still open.
 
 ## Changing what Nora does unasked
 
@@ -101,6 +126,14 @@ Heads-ups are rows in `headsups.py`, and appointment dates are rows in `appointm
 ## The check of each sentence
 
 `answers/support.py` asks a small model whether the cited pages back up each sentence. Change the model with `NORA_SUPPORT_MODEL`, or switch the check off with `NORA_SUPPORT_CHECK=false`. After changing its prompt or model, run `.venv/bin/python evals/run.py support`. It tries right sentences and their wrong twins from `evals/support.yaml`. When you see a mistake that got through, add it there with its right twin.
+
+The check gets two tries of 6 seconds each (`NORA_SUPPORT_TIMEOUT_S`). If both fail, the model that writes answers names the kinds of fact in this one. Code treats deadlines, costs, coverage, who qualifies and approvals as risky, and shows the handbook's own words instead. The list is `RISKY` in `support.py`. An answer whose kinds can't be named is risky too. What a job says is always risky, unless it is a question to the member.
+
+The check starts as soon as the answer is written, while the model still writes its follow-up questions (`answers/early.py`). An early result counts only if the final answer, quotes and facts are exactly the same. If not, the check runs again. To always wait for the whole reply, set `NORA_EARLY_CHECK=false`.
+
+## What answers leave out
+
+No check in code can tell that a fact is missing, so the prompt asks for it and `evals/completeness.py` measures it. After changing the answer prompt or model, run `.venv/bin/python evals/completeness.py tuning 3`. Its answers cost about 40 cents, and grading them a little more. Use `held_out` only for a final result, and never change the prompt because of a question there.
 
 ## Changing Nora's fixed sentences
 

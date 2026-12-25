@@ -2,11 +2,15 @@
 
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
+
+# Short ones are fine on your own computer. On a hosted copy strangers can try to guess.
+MIN_PASSWORD, MIN_HOSTED_PASSWORD = 4, 12
 
 
 class Settings(BaseSettings):
@@ -29,7 +33,10 @@ class Settings(BaseSettings):
     # Compares each sentence of an answer with its quotes. Small, because it runs on every answer.
     support_check: bool = True
     support_model: str = "gpt-6-luna"
-    support_timeout_s: float = 6.0  # after this the answer goes ahead without it
+    # Start that check as soon as the answer is written, while the rest of the reply still arrives.
+    early_check: bool = True
+    # For each of its two tries. After that, a risky answer gives way to its quotes.
+    support_timeout_s: float = 6.0
     vision_model: str = "gpt-6.2-sol"
     live_model: str = "gpt-live-1.2"
     live_backend_model: str = "gpt-6-luna"
@@ -48,11 +55,24 @@ class Settings(BaseSettings):
     max_image_bytes: int = 8 * 1024 * 1024
     max_json_bytes: int = 256 * 1024
 
+    # Questions about a PDF someone uploads. The size limits keep a first question near 25 cents.
+    uploads: bool = True
+    max_pdf_bytes: int = 20 * 1024 * 1024
+    max_pdf_pages: int = 100
+    max_pdf_characters: int = 430_000  # of English, about 100,000 tokens. Others count for more
+    pdf_seconds: float = 20.0  # reading takes longer than this only for a very odd or harmful file
+    pdf_idle_s: int = 60 * 60  # the text is forgotten after this long without a question
+    uploads_per_hour: int = 10
+    uploads_budget_share: float = Field(default=0.5, ge=0, le=1)  # of daily_budget_usd
+
     # A code visitors must type before they can use Nora. Set one on any copy others can reach.
     access_code: SecretStr = SecretStr("")
     sign_ins_per_minute: int = 5  # for each visitor, so a password can't be guessed quickly
     # The demo/demo account that setup creates. Everyone knows its password.
     demo_account: bool = True
+    # Can others reach this copy? The Docker image says yes. A web address in allowed_origins that
+    # isn't this computer's own means yes too. A hosted copy has stricter rules for signing in.
+    hosted: bool = False
 
     # Offer to check a few official websites when the handbook has no answer.
     web_search: bool = True
@@ -83,6 +103,17 @@ class Settings(BaseSettings):
     chart_transcripts: Path = ROOT / "data" / "chart_transcripts.json"
     users_file: Path = ROOT / "data" / "users.json"
     frontend_dist: Path = ROOT / "frontend" / "dist"
+
+    @property
+    def is_hosted(self) -> bool:
+        """Can others reach this copy, as far as the settings tell?"""
+        names = {urlsplit(origin).hostname for origin in self.allowed_origins}
+        return self.hosted or bool(names - {"localhost", "127.0.0.1", "::1"})
+
+    @property
+    def min_password(self) -> int:
+        """The shortest password that works on this copy."""
+        return MIN_HOSTED_PASSWORD if self.is_hosted else MIN_PASSWORD
 
     @property
     def has_key(self) -> bool:

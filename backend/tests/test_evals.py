@@ -1,6 +1,8 @@
 """The accuracy check's own rules. Nothing here calls OpenAI."""
 
+import json
 import sys
+from datetime import datetime
 
 import pytest
 import yaml
@@ -8,6 +10,7 @@ from nora.answers.schemas import Answer
 from nora.config import ROOT
 
 sys.path.insert(0, str(ROOT / "evals"))
+import report  # noqa: E402
 import run  # noqa: E402 (it lives outside the package)
 import to_phoenix  # noqa: E402
 
@@ -71,3 +74,38 @@ def test_phoenix_gets_the_failure_and_the_ruling():
     assert judge["result"]["label"] == "acceptable"
     passed = to_phoenix.verdicts(run.row("q", 1, run.grade({"must": ["may"]}, answer("May")), None))
     assert [v["result"]["label"] for v in passed] == ["pass"]
+
+
+def saved(**suites) -> dict:
+    """A saved run in which every suite has one passing case, with some suites replaced."""
+    good = {**run.row("Ride?", 2.0, [], answer("Call").model_dump(mode="json")), "cost": 0.004}
+    return {name: [good] for name in report.SUITES} | suites
+
+
+def test_the_report_counts_what_the_judge_accepts():
+    """The two scores stay apart, and every failure is listed."""
+    worded = judged({"must": ["any time"]}, "Whenever | you like", "acceptable") | {"cost": 0.05}
+    text = report.page(saved(held_out=[worded, *saved()["questions"]]), datetime(2026, 12, 24))
+    assert "| Questions never used for tuning (`held_out`) | 2 | 1 | 2 |" in text
+    assert "| `held_out` | q |" in text and "| acceptable |" in text
+    assert "One run on December 24, 2026." in text
+    assert "| Cost of an answer, in US cents | 0.40 | 5.00 | 5.00 | 1.93 |" in text
+
+
+def test_the_report_says_when_nothing_failed_or_was_left_unchecked():
+    """An answer without the sentence check must not hide in an average."""
+    assert "Nothing failed" in report.page(saved(), datetime(2026, 12, 24))
+    lost = saved()["questions"][0]
+    lost = lost | {"answer": {**lost["answer"], "support": "quotes_only"}}
+    text = report.page(saved(questions=[lost]), datetime(2026, 12, 24))
+    assert "could not be compared with their quotes: 1 of 2." in text
+
+
+def test_a_partial_run_makes_no_report(tmp_path, monkeypatch, capsys):
+    """It would look like a whole one."""
+    path = tmp_path / "20261224-200000.json"
+    path.write_text(json.dumps({"held_out": saved()["held_out"]}))
+    monkeypatch.setattr(report, "PAGE", tmp_path / "page.md")
+    monkeypatch.setattr(sys, "argv", ["report.py", str(path)])
+    assert report.main() == 1 and "Run every suite" in capsys.readouterr().out
+    assert not (tmp_path / "page.md").exists()

@@ -1,0 +1,47 @@
+"""What an uploaded PDF may be, and what is said when it can't be used."""
+
+from dataclasses import dataclass
+
+NOT_A_PDF = "That file isn't a PDF. Please choose a PDF."
+LOCKED = "This PDF is locked with a password. Please upload a copy that opens without one."
+DAMAGED = "I couldn't open this PDF. It may be damaged. Please try saving it again."
+SCANNED = "This PDF is a scan or pictures, so I can't read its words yet."
+GARBLED = "The words in this PDF are stored as codes I can't read, so I couldn't check any quote."
+TOO_SLOW = "This PDF takes too long to read. Please try a shorter or simpler one."
+TOO_BIG = "That file is too large. Please use a PDF of up to {n} MB."
+TOO_MANY_PAGES = "This PDF has {pages} pages. I can read up to {n}."
+TOO_LONG = (
+    "This PDF has more text than I can read at once. Please try a shorter one, or part of it."
+)
+BUSY = "I'm reading other PDFs right now. Please try again in a moment."
+GONE = "I no longer have this PDF. Please upload it again."
+NOT_ALLOWED = "Uploading isn't available on the demo account. Please sign in with your own."
+
+MESSAGES = {
+    "not_a_pdf": NOT_A_PDF,
+    "locked": LOCKED,
+    "damaged": DAMAGED,
+    "scanned": SCANNED,
+    "garbled": GARBLED,
+    "too_slow": TOO_SLOW,
+    "too_many_pages": TOO_MANY_PAGES,
+    "too_long": TOO_LONG,
+}
+
+
+@dataclass(frozen=True)
+class Limits:
+    """How much of a PDF is read."""
+
+    pages: int
+    characters: int
+    seconds: float
+
+
+class Refused(RuntimeError):
+    """A PDF that can't be used. The message is safe to show, and `reason` is safe to log."""
+
+    def __init__(self, reason: str, **values: int):
+        """Fill in the numbers of a message that has any."""
+        super().__init__(MESSAGES[reason].format(**values))
+        self.reason = reason

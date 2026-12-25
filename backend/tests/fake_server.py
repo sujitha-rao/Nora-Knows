@@ -13,13 +13,15 @@ from types import SimpleNamespace
 
 import uvicorn
 from nora.answers.schemas import ModelAnswer
-from nora.answers.support import SupportReport
+from nora.answers.support import ClaimReport, SupportReport
 from nora.appeals import ModelReason
 from nora.config import Settings
 from nora.deadlines import RULES, long_date, today_in
+from nora.documents.engine import DocumentDraft
 from nora.handbook.ingest import ingest
 from nora.letters.reader import ModelLetter
 from nora.main import create_app
+from nora.openai_client import AssistantError
 from nora.users import Users
 
 from tests import sample_handbook
@@ -75,6 +77,16 @@ def scripted_answer(question: str) -> ModelAnswer:
             "answer": "Your handbook doesn't mention acupuncture.",
             "web_query": "Illinois Medicaid acupuncture coverage",
         }
+    elif "outage" in text:  # the check of each sentence fails for these, see _parse
+        phone = "phone" in text
+        base |= {
+            "answer": "Call the number in your handbook, outage or not [1]."
+            if phone
+            else "Rides are free, outage or not [1].",
+            "citations": [
+                cite(1, "Call Member Services at 1-866-329-4701") if phone else cite(34, RIDE)
+            ],
+        }
     elif "summar" in text:
         base |= {
             "answer": "- Rides are free.\n- Call two business days ahead [1].",
@@ -114,6 +126,26 @@ def scripted_answer(question: str) -> ModelAnswer:
             "answer": "The handbook doesn't cover that.",
         }
     return ModelAnswer.model_validate(base)
+
+
+def scripted_document_answer(question: str) -> DocumentDraft:
+    """A fixed reply about the lease that the browser tests upload."""
+    text = question.lower()
+    base = {"status": "answered", "language": "en", "citations": [], "follow_ups": []}
+    if "rent" in text or "this" in text:
+        base |= {
+            "answer": "The rent is $950 a month. Questions? Call 312-555-0142 [1].",
+            "citations": [{"page": 1, "quote": "The rent is $950 a month. Call 312-555-0142."}],
+            "follow_ups": ["How do I end the lease?"],
+        }
+    elif "end" in text:
+        base |= {
+            "answer": "Give 60 days written notice [1].",
+            "citations": [{"page": 2, "quote": "Either side may end this lease with 60 days"}],
+        }
+    else:
+        base |= {"status": "not_in_document", "answer": "The PDF doesn't mention that."}
+    return DocumentDraft.model_validate(base)
 
 
 async def next_step(given: list):
@@ -190,11 +222,19 @@ class ScriptedOpenAI:
         """Choose a scripted reply that fits the request."""
         if tools:
             return web_reply()
-        if text_format is SupportReport:  # every scripted answer is backed up by its quote
+        if text_format is ClaimReport:
+            kind = "contact" if "Call the number" in input[-1]["content"] else "coverage"
+            found = ClaimReport(claims=[kind])
+            return SimpleNamespace(output_parsed=found, usage=None, status="completed")
+        if text_format is SupportReport and "outage" in input[-1]["content"]:
+            raise AssistantError("The small model is down.")
+        if text_format is SupportReport:  # every other scripted answer is backed up by its quote
             return SimpleNamespace(
                 output_parsed=SupportReport(checks=[]), usage=None, status="completed"
             )
-        if text_format is ModelLetter:
+        if text_format is DocumentDraft:
+            result = scripted_document_answer(input[-1]["content"])
+        elif text_format is ModelLetter:
             result = ModelLetter(
                 readable=True,
                 letter_type="adverse_benefit_determination",
@@ -232,7 +272,9 @@ def main() -> None:
         sign_ins_per_minute=1000,
         jobs_per_hour=1000,
         web_searches_per_hour=1000,
+        uploads_per_hour=1000,
         users_file=folder / "users.json",
+        early_check=False,  # the stand-in replies all at once
         access_code=os.environ.get("NORA_E2E_CODE", ""),
     )
     if not os.environ.get("NORA_E2E_REAL_HANDBOOK"):

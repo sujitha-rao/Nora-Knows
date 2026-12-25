@@ -49,6 +49,7 @@ FACTS = frozenset(
         "sources",
         "sources_refused",
         "status",
+        "support",
         "tool_calls",
         "used_member_words",
         "waiting_for_member",
@@ -63,10 +64,22 @@ CAMERA_PER_MINUTE = 0.02
 # Set for each request by web.py, and added to every step that belongs to it.
 request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 conversation_id: ContextVar[str | None] = ContextVar("conversation_id", default=None)
+# Set while Nora works on an uploaded PDF. Its words are never recorded, whatever the settings say.
+_private: ContextVar[bool] = ContextVar("private", default=False)
 
 _tracer = None  # None while tracing is off, which makes every step below do nothing
 _provider = None
 _keep_content = False
+
+
+@contextmanager
+def private() -> Iterator[None]:
+    """Record steps inside this block without any words, even if NORA_TRACE_CONTENT is on."""
+    token = _private.set(True)
+    try:
+        yield
+    finally:
+        _private.reset(token)
 
 
 class Step:
@@ -93,7 +106,7 @@ class Step:
 
     def content(self, given: str | None = None, gave: str | None = None) -> None:
         """Offer the words themselves. They are dropped unless NORA_TRACE_CONTENT is on."""
-        if self._span and _keep_content:
+        if self._span and _keep_content and not _private.get():
             if given is not None:
                 self._span.set_attribute("input.value", given)
             if gave is not None:

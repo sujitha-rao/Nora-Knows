@@ -3,7 +3,7 @@
 import asyncio
 import copy
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 import openai
@@ -80,12 +80,25 @@ def _without(request: dict, refused: set[str]) -> dict:
     return kept
 
 
-async def _call(client, request: dict):
+async def _once(client, request: dict, on_text: Callable[[str], None] | None):
+    """Make the call. With `on_text`, hand over the reply so far each time it grows."""
+    if on_text is None:
+        return await client.responses.parse(**request)
+    text = ""
+    async with client.responses.stream(**request) as events:
+        async for event in events:
+            if event.type == "response.output_text.delta":
+                text += event.delta
+                on_text(text)
+        return await events.get_final_response()
+
+
+async def _call(client, request: dict, on_text: Callable[[str], None] | None = None):
     """Call the model, leaving out any option it turns out not to support."""
     refused = _refused.setdefault(request["model"], set())
     while True:
         try:
-            return await client.responses.parse(**_without(request, refused))
+            return await _once(client, _without(request, refused), on_text)
         except openai.BadRequestError as error:
             option = (error.param or "").split(".")[0]
             if option not in OPTIONAL or option in refused:
@@ -94,14 +107,21 @@ async def _call(client, request: dict):
             refused.add(option)
 
 
-async def ask_model(client, settings: Settings, budget, action: str, **request):
+async def ask_model(
+    client,
+    settings: Settings,
+    budget,
+    action: str,
+    on_text: Callable[[str], None] | None = None,
+    **request,
+):
     """Make one structured call: within the budget, within the time limit, with plain errors."""
     if budget:
         budget.check()
     with friendly_errors(action):
         # The library's own limit starts again on every retry, so this one covers them all.
         async with asyncio.timeout(settings.openai_timeout_s):
-            response = await _call(client, request)
+            response = await _call(client, request, on_text)
     if budget:
         budget.add_tokens(request["model"], response.usage)
     return response

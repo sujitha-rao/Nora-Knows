@@ -25,12 +25,12 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from nora.config import Settings, get_settings
+from nora.config import MIN_PASSWORD, Settings, get_settings
 
 log = logging.getLogger(__name__)
 
 DEMO = "demo"  # both the name and the password, on purpose: anyone may use this account
-MAX_NAME, MAX_PASSWORD, MIN_PASSWORD = 40, 128, 4
+MAX_NAME, MAX_PASSWORD = 40, 128
 _NAME = re.compile(r"[^\W_][\w .'-]*")
 
 # How slow the hash is. Kept with each password, so raising these never locks anyone out.
@@ -64,13 +64,13 @@ def _scramble(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
     return hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, maxmem=256 * n * r, dklen=32)
 
 
-def new_user(name: str, password: str) -> User:
+def new_user(name: str, password: str, shortest: int = MIN_PASSWORD) -> User:
     """A user with a fresh salt, so the same password never looks the same twice."""
     name = unicodedata.normalize("NFKC", name).strip()
     if not _NAME.fullmatch(name) or len(name) > MAX_NAME:
         raise UsersError(f"Use a name of 1 to {MAX_NAME} letters or digits.")
-    if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
-        raise UsersError(f"Use a password of {MIN_PASSWORD} to {MAX_PASSWORD} characters.")
+    if not shortest <= len(password) <= MAX_PASSWORD:
+        raise UsersError(f"Use a password of {shortest} to {MAX_PASSWORD} characters.")
     salt = secrets.token_bytes(16)
     hashed = _scramble(password, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P)
     return User(
@@ -93,9 +93,13 @@ _NOBODY = User(
 class Users:
     """Reads and changes the file. Changes made by the command are seen without a restart."""
 
-    def __init__(self, path: Path, demo_account: bool = True):
-        """Nothing is read until someone signs in, so a missing file is no error."""
+    def __init__(self, path: Path, demo_account: bool = True, shortest: int = MIN_PASSWORD):
+        """Nothing is read until someone signs in, so a missing file is no error.
+
+        `shortest` is the least number of characters a password may have on this copy.
+        """
         self._path = path
+        self._shortest = shortest
         self._demo_account = demo_account
         self._read_at: tuple[int, int] | None = None  # the file's time and size when last read
         self._users: dict[str, User] = {}
@@ -139,7 +143,13 @@ class Users:
         salt = base64.b64decode(against.salt)
         given = _scramble(password, salt, against.n, against.r, against.p)
         right = hmac.compare_digest(given, base64.b64decode(against.hash) or bytes(32))
-        return user if user and right else None
+        if not user or not right:
+            return None
+        if len(password) < self._shortest and tidy(name) != DEMO:
+            # It was set on a private copy. The demo account has the access code to protect it.
+            log.warning("password_too_short_for_hosting fix='python -m nora.users password NAME'")
+            return None
+        return user
 
     def save(self, users: dict[str, User]) -> None:
         """Replace the file in one move, readable by its owner only."""
@@ -159,14 +169,14 @@ class Users:
         """Add someone new."""
         if tidy(name) in self.all():
             raise UsersError("That name is taken. Use the password command to change it.")
-        self.save({**self.all(), tidy(name): new_user(name, password)})
+        self.save({**self.all(), tidy(name): new_user(name, password, self._shortest)})
 
     def change_password(self, name: str, password: str) -> None:
         """Give someone a new password. Their id stays, so their saved dates do too."""
         old = self.all().get(tidy(name))
         if old is None:
             raise UsersError("There is no user with that name.")
-        new = new_user(old.name, password).model_copy(update={"id": old.id})
+        new = new_user(old.name, password, self._shortest).model_copy(update={"id": old.id})
         self.save({**self.all(), tidy(name): new})
 
     def remove(self, name: str) -> None:
@@ -178,7 +188,7 @@ class Users:
 
 def for_settings(settings: Settings) -> Users:
     """The users file that the settings name."""
-    return Users(settings.users_file, settings.demo_account)
+    return Users(settings.users_file, settings.demo_account, settings.min_password)
 
 
 def _ask_password() -> str:

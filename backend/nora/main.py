@@ -20,7 +20,7 @@ from nora import tracing, web
 from nora.agent.job import JobReply, JobRequest, JobResult, JobStep
 from nora.agent.runner import JobRunner
 from nora.answers.engine import AnswerEngine
-from nora.answers.schemas import Answer, AskRequest, Language, MemberLetter, Turn
+from nora.answers.schemas import Answer, AskRequest, Language, MemberLetter, Passage, Turn
 from nora.appeals import AppealLetter, AppealRequest, AppealWriter
 from nora.config import Settings, get_settings
 from nora.deadlines import (
@@ -31,13 +31,17 @@ from nora.deadlines import (
     calculate,
     today_in,
 )
+from nora.documents.engine import DocumentEngine
+from nora.documents.limits import GONE, NOT_ALLOWED, Limits, Refused
+from nora.documents.reader import Reader
+from nora.documents.store import Documents
 from nora.handbook.ingest import ingest
 from nora.handbook.models import FORMAT, Handbook, Picture, Section
 from nora.letters.reader import LetterReader, LetterReading
 from nora.live.broker import LiveBroker
 from nora.openai_client import AssistantError, check_models, make_client
-from nora.sessions import Sessions, SessionState, SignIn, warn_if_open
-from nora.spending import Budget
+from nora.sessions import Sessions, SessionState, SignIn, refuse_if_open
+from nora.spending import Budget, Share
 from nora.users import UsersError, for_settings
 from nora.websearch import WebRequest, WebResult, WebSearch
 
@@ -45,7 +49,7 @@ log = logging.getLogger(__name__)
 
 # Raise this with API_VERSION in frontend/src/lib/api.ts whenever a request or reply changes.
 # The page refuses to work with a server of another version, instead of giving wrong answers.
-API_VERSION = 8
+API_VERSION = 10
 
 NO_KEY = "Nora needs an OpenAI key. Add OPENAI_API_KEY to the .env file, then restart."
 
@@ -75,6 +79,25 @@ class LiveRequest(BaseModel):
     history: list[Turn] = Field(default_factory=list, max_length=12)
     language: Language | None = None
     letter: MemberLetter | None = None
+
+
+class DocumentInfo(BaseModel):
+    """An uploaded PDF, once its words have been read."""
+
+    id: str
+    pages: int
+    sections: list[Section]
+    pictures: list[int]  # pages with no words to read
+
+
+class DocumentQuestion(BaseModel):
+    """A question about an uploaded PDF, with what was said about it before."""
+
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=1, max_length=1000)
+    history: list[Turn] = Field(default_factory=list, max_length=12)
+    passage: Passage | None = None
+    language: Language | None = None
 
 
 class EndRequest(BaseModel):
@@ -174,11 +197,22 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
         for problem in await check_models(openai_client, settings):
             log.error(problem)
 
+    documents = Documents(settings.pdf_idle_s)
+    pdf_reader = Reader(
+        Limits(settings.max_pdf_pages, settings.max_pdf_characters, settings.pdf_seconds)
+    )
+
+    async def forget_unused() -> None:
+        """Every minute, forget the PDFs nobody has asked about for a while."""
+        while True:
+            await asyncio.sleep(60)
+            documents.forget_old()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         """Load everything once at the start, and close live sessions at the end."""
+        refuse_if_open(settings)
         tracing.start(settings)
-        warn_if_open(settings)
         try:
             users.set_up()
             users.all()
@@ -189,7 +223,7 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
         app.state.handbook = handbook
         app.state.engine = app.state.reader = None
         app.state.broker = app.state.writer = None
-        app.state.jobs = app.state.websites = None
+        app.state.jobs = app.state.websites = app.state.document_engine = None
         if openai_client:
             budget = Budget(settings)  # one limit shared by every service
             app.state.engine = AnswerEngine(openai_client, handbook, settings, budget)
@@ -206,13 +240,18 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
                 agent_model,
             )
             app.state.websites = WebSearch(openai_client, handbook, settings, budget)
+            app.state.document_engine = DocumentEngine(
+                openai_client, settings, Share(budget, settings.uploads_budget_share, settings)
+            )
         else:
             log.warning("no_openai_key")
         # In the background, so a slow connection doesn't delay the start.
         checking = (
             None if client or not openai_client else asyncio.create_task(report(openai_client))
         )
+        forgetting = asyncio.create_task(forget_unused())
         yield
+        forgetting.cancel()
         if checking:
             checking.cancel()
         if app.state.broker:
@@ -248,6 +287,7 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
     sign_in_limit = Depends(web.RateLimiter(settings.sign_ins_per_minute, 60))
     job_limit = Depends(web.RateLimiter(settings.jobs_per_hour, 3600))
     web_limit = Depends(web.RateLimiter(settings.web_searches_per_hour, 3600))
+    upload_limit = Depends(web.RateLimiter(settings.uploads_per_hour, 3600))
     ended_limit = Depends(web.RateLimiter(settings.live_starts_per_hour, 3600))
 
     @app.get("/api/health")
@@ -266,6 +306,17 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
             if (service := getattr(request.app.state, name)) and (owner := sessions.owner(request)):
                 service.forget(owner)
 
+    def forget_documents(request: Request) -> None:
+        """Drop the PDFs of a browser that signs out, or signs in as someone else."""
+        if owner := sessions.owner(request):
+            documents.drop(owner)
+
+    def uploader(request: Request) -> str:
+        """This browser's token, if its user may upload PDFs."""
+        if not sessions.may_upload(sessions.user(request)):
+            raise HTTPException(403, NOT_ALLOWED)
+        return sessions.owner(request)
+
     @app.get("/api/session")
     async def session(request: Request) -> SessionState:
         """Is this browser signed in, and does Nora need a code?"""
@@ -276,6 +327,7 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
         """Sign in with a username and password, and the owner's code if there is one."""
         user = await sessions.check(body)
         forget_waiting(request)
+        forget_documents(request)
         sessions.start(user, request, response)
         return sessions.state(user)
 
@@ -283,6 +335,7 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
     async def sign_out(request: Request, response: Response) -> SessionState:
         """Sign out. The page forgets the conversation, which was never kept here."""
         forget_waiting(request)
+        forget_documents(request)
         sessions.end(request, response)
         return sessions.state(None)
 
@@ -422,6 +475,41 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
                 return LetterResult(letter=reading, deadlines=card)
             except DeadlineError as error:
                 return LetterResult(letter=reading, problem=str(error))
+
+    @app.post("/api/document", dependencies=[upload_limit])
+    async def upload(request: Request, owner: Annotated[str, Depends(uploader)]) -> DocumentInfo:
+        """Read an uploaded PDF. Only its words are kept, in memory, and never its name."""
+        # The PDF is the whole request, not a form, because forms write large files to the disk.
+        try:
+            pages, pictures = await pdf_reader.read(await request.body())
+        except Refused as problem:
+            raise HTTPException(422, str(problem)) from problem
+        if sessions.owner(request) != owner:  # signed out while it was being read
+            raise HTTPException(401, "Please sign in first.")
+        kept = documents.add(owner, pages)
+        return DocumentInfo(
+            id=kept.id, pages=len(pages.pages), sections=pages.sections, pictures=pictures
+        )
+
+    @app.post("/api/document/{key}/ask", dependencies=[ask_limit])
+    async def ask_document(
+        key: str,
+        body: DocumentQuestion,
+        owner: Annotated[str, Depends(uploader)],
+        engine: Annotated[DocumentEngine, service("document_engine")],
+    ) -> Answer:
+        """Answer a question from one uploaded PDF, and from nothing else."""
+        document = documents.get(owner, key)
+        if document is None:
+            raise HTTPException(410, GONE)
+        return await engine.ask(
+            document, body.question.strip(), body.history, body.passage, body.language
+        )
+
+    @app.delete("/api/document/{key}", status_code=204)
+    async def forget_document(key: str, request: Request) -> None:
+        """Forget a PDF, because its chat was deleted. Nothing happens if it is already gone."""
+        documents.remove(sessions.owner(request), key)
 
     @app.post("/api/live", dependencies=[live_limit])
     async def live(body: LiveRequest, broker: Annotated[LiveBroker, service("broker")]) -> dict:

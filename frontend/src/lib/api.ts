@@ -1,7 +1,7 @@
 /** Types and calls for Nora's own API. The browser never talks to OpenAI over HTTP. */
 
 /** Raise this with API_VERSION in backend/nora/main.py whenever a request or reply changes. */
-export const API_VERSION = 8;
+export const API_VERSION = 10;
 
 /** How an answer turned out. */
 export type Status = "answered" | "from_letter" | "chat" | "not_in_handbook" | "needs_detail" | "emergency";
@@ -118,6 +118,8 @@ export interface Answer {
   language: string;
   citations: Citation[];
   verified: boolean;
+  /** Was each sentence compared with its quote? Missing in chats kept by an older version. */
+  support?: "checked" | "unchecked" | "quotes_only";
   deadlines: DeadlineCard | null;
   /** The due dates are for another person's letter. */
   about_someone_else?: boolean;
@@ -232,8 +234,22 @@ export interface Turn {
   text: string;
 }
 
+/** What the server read in a PDF someone uploaded. It keeps the words for a while, and not the file. */
+export interface DocumentInfo {
+  id: string;
+  pages: number;
+  sections: Section[];
+  /** Pages with no words to read, because they are pictures. */
+  pictures: number[];
+}
+
 /** A failure whose message is safe to show to the member. */
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** `status` is the HTTP status, or 0 when there was no reply. */
+  constructor(message: string, readonly status = 0) {
+    super(message);
+  }
+}
 
 /** What to do when the server no longer knows this browser. */
 let signedOut = () => {};
@@ -259,6 +275,7 @@ async function reach(path: string, init: RequestInit): Promise<Response> {
     const detail = (await response.json().catch(() => null))?.detail;
     throw new ApiError(
       typeof detail === "string" ? detail : "Something in that request wasn't right. Please try again.",
+      response.status,
     );
   }
   return response;
@@ -385,6 +402,8 @@ export interface SessionState {
   member_id: string;
   /** This is the demo account, which anyone may use. */
   shared_account: boolean;
+  /** This person may ask about a PDF of their own. */
+  uploads: boolean;
 }
 
 /** Asked for once, because the handbook and the word search both need it. */
@@ -423,6 +442,18 @@ export const api = {
     const headers = { "Content-Type": "application/octet-stream", ...conversation };
     return send<LetterResult>(path, { method: "POST", headers, body: photo, signal });
   },
+  /** Have a PDF read. Its name is not sent, because the server has no use for it. */
+  uploadPdf: async (file: Blob, signal?: AbortSignal) => {
+    await checkServer();
+    const headers = { "Content-Type": "application/pdf", ...conversation };
+    return send<DocumentInfo>("/api/document", { method: "POST", headers, body: file, signal });
+  },
+  /** Ask about an uploaded PDF. The answer comes from that PDF only. */
+  askPdf: (id: string, question: string, history: Turn[], { passage = null, language = null, signal }: AskOptions = {}) =>
+    post<Answer>(`/api/document/${encodeURIComponent(id)}/ask`, { question, history, passage, language }, signal),
+  /** Forget a PDF. Never fails, because the server forgets it soon anyway. Outlives the page closing. */
+  forgetPdf: (id: string) =>
+    fetch(`/api/document/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true }).then(() => {}, () => {}),
   live: (sdp: string, history: Turn[], language: string | null = null, letter: MemberLetter | null = null) =>
     post<{ id: string; sdp: string; max_seconds: number }>("/api/live", { sdp, history, language, letter }),
   /** Close a call that was given up on before it connected. The server's time limit is the backup. */

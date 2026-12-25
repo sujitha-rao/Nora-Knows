@@ -9,6 +9,8 @@ export interface Member {
   name: string;
   /** The demo account, which anyone may use. Nothing is saved for it. */
   shared: boolean;
+  /** May ask about a PDF of their own. */
+  uploads: boolean;
 }
 
-export const MemberContext = createContext<Member>({ id: "", name: "", shared: true });
+export const MemberContext = createContext<Member>({ id: "", name: "", shared: true, uploads: false });

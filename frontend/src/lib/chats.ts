@@ -5,6 +5,7 @@
  */
 
 import type { JobStep } from "./api";
+import type { OpenPdf } from "./pdf";
 import { recount, reserveIds, type Message } from "./conversation";
 import { todayInIllinois } from "./saved";
 
@@ -24,6 +25,8 @@ export interface Chat {
   unread: boolean;
   /** For a kept chat from an earlier day, that day. */
   from?: string;
+  /** The chat is about this uploaded PDF and nothing else. Without one, it is about the handbook. */
+  pdf?: OpenPdf;
 }
 
 /** Raise this when a saved message could no longer be shown. Older chats are then dropped. */
@@ -48,7 +51,8 @@ export const newChat = (): Chat => ({
 export const begun = ({ messages }: Pick<Chat, "messages">) => messages.some((m) => !m.problem);
 
 /** A name for the list: the first question, or what else it began with. */
-export function titleOf({ messages, draft }: Pick<Chat, "messages" | "draft">): string {
+export function titleOf({ messages, draft, pdf }: Pick<Chat, "messages" | "draft" | "pdf">): string {
+  if (pdf) return pdf.name;
   if (!begun({ messages })) return `Not sent: ${draft.trim().slice(0, 80)}`;
   const first = messages.find((m) => m.role === "user" && m.text.trim());
   if (first?.channel === "photo") {
@@ -130,9 +134,12 @@ export function keptChats(memberId: string, now = Date.now()): Chat[] {
   });
 }
 
+/** Can this chat be kept? One about an uploaded PDF can't, because the PDF would be missing. */
+export const canKeep = (chat: Chat) => begun(chat) && !chat.pdf;
+
 /** Begin keeping chats here, starting with the ones in this tab. */
 export const keepChats = (memberId: string, chats: Chat[]) =>
-  write(memberId, chats.filter(begun).map(toSave).sort((a, b) => b.updated - a.updated));
+  write(memberId, chats.filter(canKeep).map(toSave).sort((a, b) => b.updated - a.updated));
 
 /**
  * Save one chat after it changed. The rest are read again first, because another tab may have changed

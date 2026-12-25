@@ -1,6 +1,6 @@
 /** Nora's own fixed words in the member's language, and small helpers for text. */
 
-import type { DeadlineCard, DatedStep } from "./api";
+import type { Answer, DeadlineCard, DatedStep } from "./api";
 import { LANGUAGES } from "./languages";
 import { TRANSLATIONS } from "./translations";
 
@@ -14,6 +14,22 @@ const base = (code: string) => code.toLowerCase().split(/[-_]/)[0]!;
 export function say(code: string, english: string, values: Record<string, string | number> = {}): string {
   const text = TRANSLATIONS[base(code)]?.[english] ?? english;
   return text.replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
+}
+
+/** Messages from the server that come with a number already in them. */
+const WITH_NUMBERS = [
+  "That file is too large. Please use a PDF of up to {n} MB.",
+  "This PDF has {pages} pages. I can read up to {n}.",
+];
+/** An error message in the member's language, whether or not it holds numbers. */
+export function sayError(code: string, message: string): string {
+  for (const template of WITH_NUMBERS) {
+    const names = [...template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
+    const pattern = template.replace(/[.?]/g, "\\$&").replace(/\{\w+\}/g, "(\\d+)");
+    const found = message.match(new RegExp(`^${pattern}$`));
+    if (found) return say(code, template, Object.fromEntries(names.map((name, i) => [name, found[i + 1]!])));
+  }
+  return say(code, message);
 }
 
 /** The code for a language's name, such as "es" for "Spanish". */
@@ -52,6 +68,19 @@ export const remaining = (days: number, code: string) =>
   days > 1
     ? say(code, "{n} days left", { n: days })
     : say(code, days === 1 ? "1 day left" : days === 0 ? "Last day is today" : "Passed");
+
+/**
+ * What an answer says, in the member's language where the words are our own. When quotes stand in
+ * for an answer that couldn't be checked, only the first line is ours. The rest is the handbook's.
+ */
+export function answerText({ answer, language, support }: Pick<Answer, "answer" | "language" | "support">): string {
+  if (support !== "quotes_only") return say(language, answer);
+  const [first, ...quotes] = answer.split("\n");
+  return [say(language, first!), ...quotes].join("\n");
+}
+/** Shown with an answer whose sentences couldn't be compared with their quotes. */
+export const NOT_CHECKED =
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.";
 
 const MARKER = /\s*\[(\d+)\]/g;
 /** An answer without its [1] markers, for reading aloud and for the models. */

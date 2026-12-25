@@ -15,11 +15,11 @@ interface PageWords {
 const texts = new WeakMap<PageInfo[], Promise<PageWords[]>>();
 
 /** Read every page, or reuse what was read before. */
-const readAll = (pages: PageInfo[]) => {
+const readAll = (pages: PageInfo[], pdf: boolean) => {
   let all = texts.get(pages);
   if (!all) {
     // Words in pictures come from the server, and the search works without them.
-    const pictures = api.pictures().catch(() => []);
+    const pictures = pdf ? Promise.resolve([]) : api.pictures().catch(() => []);
     all = Promise.all(
       pages.map(async (p) => {
         const { items } = await p.proxy.getTextContent();
@@ -38,11 +38,13 @@ interface Props {
   pages: PageInfo[];
   /** The search starts from the page being read. */
   pageNow: number;
+  /** The pages are an uploaded PDF's, not the handbook's. */
+  pdf: boolean;
   onFound: (target: PageTarget) => void;
 }
 
 /** Finds a word in the handbook, and steps through the pages that have it. */
-export function FindBar({ pages, pageNow, onFound }: Props) {
+export function FindBar({ pages, pageNow, pdf, onFound }: Props) {
   const [word, setWord] = useState("");
   const [searched, setSearched] = useState(""); // the word that `hits` belongs to
   const [hits, setHits] = useState<number[]>([]); // pages that contain it
@@ -69,7 +71,7 @@ export function FindBar({ pages, pageNow, onFound }: Props) {
     if (term.length < 2) return;
     if (term === searched && hits.length) return show(hits, at + 1, term);
     wanted.current = term;
-    const all = await readAll(pages);
+    const all = await readAll(pages, pdf);
     if (wanted.current !== term) return;
     /** The pages whose printed or drawn words hold what was searched for. */
     const having = (kind: keyof PageWords) =>
@@ -90,7 +92,7 @@ export function FindBar({ pages, pageNow, onFound }: Props) {
     <form className="find" role="search" onSubmit={submit}>
       <input
         type="search"
-        aria-label="Find a word in the handbook"
+        aria-label={pdf ? "Find a word in the PDF" : "Find a word in the handbook"}
         placeholder="Find a word"
         value={word}
         disabled={!pages.length}

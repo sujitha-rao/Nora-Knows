@@ -1,0 +1,506 @@
+# What a member must not miss. Written from the handbook before Nora was asked any of it, and split
+# into halves by a fixed draw. `words` are the handbook's own. `clutter` would only get in the way.
+tuning:
+- q: I'm seeing a new doctor for the first time next week. How do I get ready?
+  section: appointments
+  facts:
+  - type: deadline
+    page: 15
+    words: go to your first appointment at least 30 minutes early
+    means: Arrive at least 30 minutes early
+  - type: condition
+    page: 15
+    words: Take your Aetna Better Health of Illinois ID card and Illinois Medicaid ID card with
+    means: Bring both the Aetna ID card and the Illinois Medicaid card
+  clutter:
+  - How to cancel an appointment
+- q: Can I see a doctor who isn't in the network?
+  section: network
+  facts:
+  - type: condition
+    page: 10
+    words: You must have our approval before you see an out-
+    means: The plan must approve it before the visit
+  - type: exception
+    page: 10
+    words: The only exceptions are for emergency medical care in the United
+    means: Emergency care doesn't need that approval
+  clutter:
+  - How to change your primary care provider
+- q: Can my 10 year old take the ride service to the dentist without me?
+  section: rides
+  facts:
+  - type: condition
+    page: 34
+    words: All members under the age of 12 must be accompanied by an adult at least
+    means: A child under 12 must ride with an adult aged 18 or older
+  clutter:
+  - The parental waiver for ages 12 to 15
+- q: What dental care do I get? I'm 35.
+  section: dental
+  facts:
+  - type: limit
+    page: 30
+    words: Teeth cleanings (1 per year)
+    means: One cleaning a year
+  - type: condition
+    page: 30
+    words: to an in-network dentist
+    means: The dentist must be in the network
+  - type: condition
+    page: 30
+    words: Prior authorization may be required for dental services
+    means: Prior authorization may be required
+  clutter:
+  - Dental care for children under 21
+  - Extra dental care during pregnancy
+- q: How often can my 5 year old get a fluoride treatment?
+  section: dental
+  facts:
+  - type: limit
+    page: 30
+    words: ages 3-20)
+    means: Once every 6 months
+  clutter:
+  - The limit for children under 3
+- q: Can I get new glasses through the plan?
+  section: vision
+  facts:
+  - type: limit
+    page: 31
+    words: Members can get new eyeglasses every 24 months
+    means: Every 24 months
+  - type: cost
+    page: 31
+    words: you choose are more than $100, you’ll need to pay the remaining balance
+    means: At a retail store the plan pays $100 and the member pays the rest
+  - type: condition
+    page: 31
+    words: You must use an in-network vision provider for vision services
+    means: The vision provider must be in the network
+  clutter:
+  - Chicago Public Schools
+- q: My medicine isn't on the plan's covered list. What now?
+  section: pharmacy
+  facts:
+  - type: action
+    page: 32
+    words: medication that does not appear on the PDL, your provider may ask for a review
+    means: The doctor or provider can ask for a review
+  clutter:
+  - 90-day supplies
+- q: My doctor says I need a specialty medicine for arthritis. How do I get it?
+  section: pharmacy
+  facts:
+  - type: condition
+    page: 32
+    words: prior approval from us
+    means: It needs prior approval, which the doctor gets
+  - type: condition
+    page: 32
+    words: any one of our other in-network specialty pharmacies
+    means: Fill it at CVS Specialty Pharmacy or another in-network specialty pharmacy
+  clutter:
+  - 90-day supplies
+- q: Who pays my newborn's hospital bills?
+  section: newborn
+  facts:
+  - type: cost
+    page: 25
+    words: baby’s medical bills until you’ve added
+    means: The state can't pay them until the baby is on the medical card
+  - type: deadline
+    page: 25
+    words: within 45 days of birth
+    means: Add the baby within 45 days of birth
+  clutter:
+  - Diaper vouchers
+- q: What is EPSDT and who can get it?
+  section: screening
+  facts:
+  - type: condition
+    page: 21
+    words: health program for all members under 21 years of age
+    means: For members under 21
+  - type: condition
+    page: 21
+    words: visit (some of these services may require prior authorization)
+    means: Some treatments may need prior authorization
+  clutter: []
+- q: When should I use urgent care instead of the ER?
+  section: emergency
+  facts:
+  - type: condition
+    page: 17
+    words: Urgent care is for a health issue that needs care right away but is not life threatening
+    means: Only for problems that aren't life-threatening
+  - type: action
+    page: 17
+    words: Call your PCP first if you need urgent care
+    means: Call your PCP first
+  clutter:
+  - Prior authorization for hospital care
+- q: I went to an emergency room that isn't in the network. Is that covered?
+  section: emergency
+  facts:
+  - type: deadline
+    page: 17
+    words: within 48 hours of your emergency care
+    means: Call the plan within 48 hours
+  clutter:
+  - Urgent care
+- q: Can I switch health plans right now?
+  section: enrollment
+  facts:
+  - type: limit
+    page: 9
+    words: You can change health plans once each year during a specific time called Open
+    means: Only once a year, during Open Enrollment
+  - type: condition
+    page: 9
+    words: changed plans or not, you’ll have to stay with that plan for 12 months
+    means: After that you must stay with the plan for 12 months
+  clutter:
+  - How to change your primary care provider
+- q: Can my sister file a complaint for me?
+  section: grievances
+  facts:
+  - type: condition
+    page: 44
+    words: representative in writing along with their contact information
+    means: Tell the plan in writing who she is, with her contact information
+  clutter:
+  - The 60 days to appeal
+- q: Can my son handle my appeal for me?
+  section: appeals
+  facts:
+  - type: condition
+    page: 45
+    words: want someone else to represent you and include in the letter his or her contact
+    means: Send a letter with his contact information, or fill out the Authorized Representative Appeals
+      form
+  clutter:
+  - How to withdraw an appeal
+- q: ¿Cómo cancelo mi apelación?
+  section: appeals
+  facts:
+  - type: condition
+    page: 46
+    words: process. However, you or your authorized representative must do so in writing
+    means: It must be in writing
+  - type: exception
+    page: 46
+    words: process and no decision will be made by us on your appeal request
+    means: The appeal ends and the plan makes no decision
+  clutter:
+  - The time limit to file an appeal
+- q: What do I have to send in before my State Fair Hearing?
+  section: hearings
+  facts:
+  - type: deadline
+    page: 48
+    words: least three (3) business days before the hearing. This includes a list of any witnesses who
+    means: At least 3 business days before the hearing
+  - type: condition
+    page: 48
+    words: present at the hearing to Aetna Better Health of Illinois and the Impartial Hearing Officer
+      at
+    means: Send it to both the plan and the hearing officer
+  - type: condition
+    page: 48
+    words: This includes a list of any witnesses who
+    means: Include a list of witnesses
+  clutter:
+  - The 120 days to ask for a hearing
+- q: I can't make it to my State Fair Hearing that day. What do I do?
+  section: hearings
+  facts:
+  - type: condition
+    page: 48
+    words: postponement in writing
+    means: Ask in writing to postpone it before the hearing
+  - type: exception
+    page: 48
+    words: Your appeal will be dismissed if you, or your authorized representative, do not appear at
+    means: If you miss it without asking, the appeal is dismissed
+  - type: condition
+    page: 48
+    words: which may be granted if good cause exists
+    means: It is granted only for a good reason
+  clutter:
+  - The Circuit Court
+- q: Can I get a fast outside review?
+  section: review
+  facts:
+  - type: condition
+    page: 50
+    words: If the normal time frame for an external review could jeopardize your life or your health,
+      you
+    means: Only if the normal time could put life or health at risk
+  - type: limit
+    page: 50
+    words: You can only ask one (1) time for an external review about a specific action
+    means: You can ask only once about each action
+  clutter:
+  - How to withdraw an appeal
+- q: How do I get help with grocery delivery?
+  section: extras
+  facts:
+  - type: condition
+    page: 35
+    words: Eligible members ages 18 and up can get a voucher to cover fees for participating grocery
+    means: For eligible members 18 and up
+  - type: cost
+    page: 35
+    words: Eligible members ages 18 and up can get a voucher to cover fees for participating grocery
+    means: The voucher covers the delivery fees, not the food
+  clutter:
+  - Gym membership
+- q: Do I need prior authorization to see a counselor for depression?
+  section: cost
+  facts:
+  - type: exception
+    page: 18
+    words: substance use services don’t need prior authorization
+    means: 'No'
+  clutter:
+  - Which other services need prior authorization
+held_out:
+- q: I can't make it to my doctor's appointment. What should I do?
+  section: appointments
+  facts:
+  - type: deadline
+    page: 15
+    words: Please call your PCP at least one day ahead of time if you can’t keep your appointment.
+    means: Call at least one day ahead
+  clutter:
+  - Arrive 30 minutes early
+- q: Does the plan cover birth control from any clinic?
+  section: network
+  facts:
+  - type: exception
+    page: 12
+    words: You can also get family planning
+    means: Out-of-network family planning is covered, without a referral
+  clutter:
+  - Plan approval is needed before out-of-network care
+- q: Can the ride service take me to pick up my prescription?
+  section: rides
+  facts:
+  - type: condition
+    page: 34
+    words: pharmacy directly following a doctor’s appointment
+    means: Only straight after a doctor's appointment
+  - type: deadline
+    page: 34
+    words: at least two (2) business days in advance
+    means: Call at least 2 business days ahead
+  clutter:
+  - Rules for children traveling alone
+- q: I'm pregnant. Do I get extra dental care?
+  section: dental
+  facts:
+  - type: deadline
+    page: 30
+    words: Eligible pregnant women can get these additional dental services BEFORE the birth of their
+    means: Only before the baby is born
+  - type: condition
+    page: 30
+    words: to an in-network dentist
+    means: The dentist must be in the network
+  clutter:
+  - Fluoride for children
+- q: I want both contacts and new glasses this year. Is that covered?
+  section: vision
+  facts:
+  - type: condition
+    page: 31
+    words: You can choose glasses OR contacts
+    means: Only one of the two is covered, glasses or contacts
+  clutter:
+  - One vision exam a year
+- q: Where can I fill a prescription?
+  section: pharmacy
+  facts:
+  - type: condition
+    page: 32
+    words: pharmacy in the network
+    means: The pharmacy must be in the network
+  - type: condition
+    page: 32
+    words: Make sure to bring your ID card with you to the pharmacy
+    means: Bring the ID card
+  clutter:
+  - Specialty medicines
+- q: Can my medicine be delivered to my home?
+  section: pharmacy
+  facts:
+  - type: condition
+    page: 32
+    words: You can get a 90-day supply (three-month supply) of the drugs you take every
+    means: It is for drugs taken every day
+  - type: action
+    page: 32
+    words: to learn more or to sign up for drug delivery
+    means: Call Member Services to sign up
+  clutter:
+  - Out-of-state pharmacies
+- q: What do I get for over-the-counter items each month?
+  section: otc
+  facts:
+  - type: limit
+    page: 33
+    words: Aetna Better Health of Illinois gives you a monthly allowance of $25 per household to spend
+    means: $25 for the whole household, not for each person
+  clutter:
+  - Housing and Urban Development (HUD) rules
+- q: I just had a baby. How do I get him covered?
+  section: newborn
+  facts:
+  - type: deadline
+    page: 25
+    words: within 45 days of birth
+    means: Within 45 days of birth
+  - type: cost
+    page: 25
+    words: 'Keep in mind: HFS can’t pay your'
+    means: The baby's medical bills can't be paid until he is added
+  clutter:
+  - Checkup schedule
+- q: My daughter is 12 and never gets sick. Does she still need a checkup?
+  section: screening
+  facts:
+  - type: limit
+    page: 22
+    words: between the ages of 3 to 20 need just one visit per year
+    means: Once a year
+  - type: cost
+    page: 21
+    words: at no cost to you
+    means: It is free
+  clutter:
+  - The schedule for babies
+- q: Do I need approval before a planned hospital stay?
+  section: emergency
+  facts:
+  - type: condition
+    page: 17
+    words: Other hospital services need prior authorization, but the hospital will take care of getting
+      it
+    means: Yes, prior authorization is needed, and the hospital gets it
+  clutter:
+  - Call within 48 hours of emergency care
+- q: What is open enrollment?
+  section: enrollment
+  facts:
+  - type: deadline
+    page: 9
+    words: You’ll have 60 days during your open enrollment to change plans by
+    means: It lasts 60 days
+  - type: condition
+    page: 9
+    words: changed plans or not, you’ll have to stay with that plan for 12 months
+    means: After it you must stay with the plan for 12 months
+  clutter: []
+- q: The nurse at my clinic was rude to me. How do I complain?
+  section: grievances
+  facts:
+  - type: condition
+    page: 44
+    words: Be sure to include your name and member ID number
+    means: A written complaint must include the name and member ID number
+  clutter:
+  - The 60 days to appeal
+- q: Can I get a faster decision on my appeal?
+  section: appeals
+  facts:
+  - type: condition
+    page: 46
+    words: make a decision on your appeal will seriously jeopardize your life or health
+    means: Only if waiting would seriously put life or health at risk
+  - type: deadline
+    page: 46
+    words: provided, we will call you within twenty-four (24) hours to inform you of our decision and
+    means: The decision comes within 24 hours once the plan has all the information
+  clutter:
+  - How to ask for a State Fair Hearing
+- q: Can the plan take extra time to decide my appeal?
+  section: appeals
+  facts:
+  - type: limit
+    page: 45
+    words: received your appeal request. We may request an extension up to fourteen (14) more
+    means: Up to 14 more calendar days
+  clutter:
+  - How to file an appeal
+- q: I lost my State Fair Hearing. Can I fight the decision?
+  section: hearings
+  facts:
+  - type: deadline
+    page: 49
+    words: may be as short as thirty-five (35) days from the date of this letter
+    means: The time may be as short as 35 days from the date of the letter
+  - type: condition
+    page: 49
+    words: appropriate Hearings Office. The Decision will also be available online through your ABE
+    means: Only through the Circuit Courts
+  clutter:
+  - Expedited appeals
+- q: My State Fair Hearing is by phone. What should I know?
+  section: hearings
+  facts:
+  - type: exception
+    page: 48
+    words: dismissed if you do not answer your telephone at the scheduled appeal time
+    means: If you don't answer the phone at that time, the appeal is dismissed
+  - type: deadline
+    page: 48
+    words: least three (3) business days before the hearing. This includes a list of any witnesses who
+    means: Send evidence at least 3 business days before
+  clutter:
+  - External review
+- q: I lost my appeal. How do I ask for an outside reviewer to look at it?
+  section: review
+  facts:
+  - type: deadline
+    page: 49
+    words: Within thirty (30) calendar days after the date on the Aetna Better Health of Illinois appeal
+    means: Within 30 calendar days of the date on the Decision Notice
+  - type: exception
+    page: 49
+    words: An external independent review is not available for appeals related to services received
+    means: It isn't available for waiver or Home Services Program services
+  clutter:
+  - What the outside reviewer's qualifications are
+- q: Do my kids get clothes from the plan?
+  section: extras
+  facts:
+  - type: condition
+    page: 35
+    words: Eligible members in grades K through 12 (ages 5 through 18) can get a gift card for clothing
+    means: For eligible children in grades K to 12, ages 5 to 18
+  - type: limit
+    page: 35
+    words: each year.
+    means: Once a year
+  clutter:
+  - Sports voucher
+- q: Can I use my rewards card to help with rent?
+  section: extras
+  facts:
+  - type: condition
+    page: 36
+    words: it to be reported as income if you seek assistance. Contact your local HUD office if you
+      have
+    means: HUD requires it to be reported as income
+  clutter:
+  - Over-the-counter allowance
+- q: Do I have to pay anything for my care?
+  section: cost
+  facts:
+  - type: exception
+    page: 33
+    words: sharing except for members who must spend down assets and excess income every month
+    means: Except members with a spend-down
+  clutter:
+  - Rides

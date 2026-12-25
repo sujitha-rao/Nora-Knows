@@ -13,6 +13,7 @@ from starlette.datastructures import Headers
 
 from nora import tracing
 from nora.config import Settings
+from nora.documents.limits import TOO_BIG
 from nora.sessions import Sessions
 
 log = logging.getLogger("nora.request")
@@ -50,11 +51,17 @@ class BodyLimit:
         """Refuse by the stated size at once, or by counting if the size was not stated."""
         if scope["type"] != "http":
             return await self._app(scope, receive, send)
-        photo = scope["path"] == "/api/letter"
-        limit = self._settings.max_image_bytes if photo else self._settings.max_json_bytes
+        settings = self._settings
+        limit, refusal = {
+            "/api/letter": (settings.max_image_bytes, TOO_LARGE),
+            "/api/document": (
+                settings.max_pdf_bytes,
+                TOO_BIG.format(n=settings.max_pdf_bytes // 1024**2),
+            ),
+        }.get(scope["path"], (settings.max_json_bytes, TOO_LARGE))
         stated = Headers(scope=scope).get("content-length", "")
         if stated.isdigit() and int(stated) > limit:
-            return await JSONResponse({"detail": TOO_LARGE}, 413)(scope, receive, send)
+            return await JSONResponse({"detail": refusal}, 413)(scope, receive, send)
         arrived = 0
 
         async def counted() -> dict:
@@ -63,7 +70,7 @@ class BodyLimit:
             message = await receive()
             arrived += len(message.get("body", b""))
             if arrived > limit:
-                raise HTTPException(413, TOO_LARGE)
+                raise HTTPException(413, refusal)
             return message
 
         await self._app(scope, counted, send)

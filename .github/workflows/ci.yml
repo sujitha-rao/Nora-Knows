@@ -11,10 +11,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12", cache: pip }
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements.lock }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
-      - run: pip install -e ".[dev]"
+      - run: pip install -c requirements.lock -e ".[dev]"
       - run: ruff check backend evals scripts && ruff format --check backend evals scripts
       - run: pytest --cov=nora
       - run: npm ci && npm run build
@@ -23,3 +23,21 @@ jobs:
       - run: npx playwright test
         working-directory: frontend
         env: { NORA_PYTHON: python }
+
+  # Builds the image, then checks that it starts and that unsafe settings stop it.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements.lock }
+      - run: pip install -c requirements.lock -e ".[dev]"
+      - run: scripts/check_image.sh
+
+  # Looks for keys and passwords in every commit, not only in the newest files.
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --verbose

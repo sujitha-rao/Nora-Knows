@@ -4,11 +4,14 @@ import pytest
 import yaml
 from nora.answers.engine import AnswerEngine
 from nora.answers.keeping import OFFER
-from nora.answers.schemas import Passage
+from nora.answers.schemas import Citation, Passage
 from nora.answers.support import (
+    ONLY_QUOTES,
+    RISKY,
     SentenceCheck,
     SupportReport,
     Verdict,
+    only_quotes,
     pages_about,
     sentences,
 )
@@ -92,13 +95,74 @@ async def test_a_worse_second_draft_does_not_replace_a_good_first_one(engine, fa
         assert (await engine.ask("Ride?", [])).verified is kept
 
 
-@pytest.mark.parametrize("error", [AssistantError("down"), TimeoutError()])
-async def test_a_failing_check_does_not_hold_back_the_answer(engine, fake_openai, caplog, error):
-    """The checks made by code still ran, and the log says that this one didn't."""
+DOWN = AssistantError("down")
+
+
+@pytest.mark.parametrize("error", [DOWN, TimeoutError()])
+async def test_a_failed_check_is_tried_again(engine, fake_openai, error):
+    """One slow reply must not cost the member an answer, or let a wrong one through."""
     fake_openai.queue = [draft()]
     fake_openai.support_queue = [error]
-    assert (await engine.ask("Ride?", [])).verified
-    assert "support_check_skipped" in caplog.text
+    answer = await engine.ask("Ride?", [])
+    assert (answer.support, len(fake_openai.support_requests)) == ("checked", 2)
+    assert fake_openai.claim_requests == []  # asked only when the check can't run
+    fake_openai.queue = [draft(answer="Call two hours ahead."), draft()]
+    fake_openai.support_queue = [error, report(Verdict.WRONG)]
+    assert "business days" in (await engine.ask("Ride?", [])).answer
+
+
+@pytest.mark.parametrize(
+    "claims", [[one] for one in sorted(RISKY)] + [["contact", "cost"], [], DOWN]
+)
+async def test_a_risky_answer_that_was_not_checked_gives_way_to_its_quotes(
+    engine, fake_openai, caplog, claims
+):
+    """It counts as risky too if nobody can say what kinds of fact it states."""
+    fake_openai.queue = [draft(answer="Zebra: call two hours ahead.")]
+    fake_openai.claims = claims
+    fake_openai.support_queue = [DOWN, DOWN]
+    answer = await engine.ask("Ride?", [])
+    assert (answer.support, answer.verified) == ("quotes_only", True)
+    assert answer.answer == (
+        f'{ONLY_QUOTES}\n- Page 1: "at least two business days before your visit" [1]'
+    )
+    assert answer.citations[0].page == 1
+    assert "answer_not_compared shown=quotes_only" in caplog.text and "Zebra" not in caplog.text
+
+
+async def test_another_answer_that_was_not_checked_says_so(engine, fake_openai):
+    """A phone number was already compared by code, so it can be shown with a notice."""
+    fake_openai.queue = [draft()]
+    fake_openai.claims = ["contact"]
+    fake_openai.support_queue = [DOWN, DOWN]
+    answer = await engine.ask("Ride?", [])
+    assert answer.support == "unchecked" and answer.answer.startswith("Call 1-800-555-0100")
+
+
+async def test_a_corrected_answer_that_was_not_checked_gives_way_to_its_quotes(engine, fake_openai):
+    """The first draft was wrong, so the second needs proof whatever it is about."""
+    fake_openai.queue = [draft(answer="Call two hours ahead."), draft()]
+    fake_openai.claims = ["contact"]
+    fake_openai.support_queue = [report(Verdict.WRONG), DOWN, DOWN]
+    assert (await engine.ask("Ride?", [])).support == "quotes_only"
+
+
+async def test_a_checked_first_draft_beats_an_unchecked_second_one(engine, fake_openai):
+    """A small doubt is better than no check at all."""
+    fake_openai.queue = [draft(answer="Call two business days ahead."), draft()]
+    fake_openai.support_queue = [report(Verdict.NOT_STATED), DOWN, DOWN]
+    answer = await engine.ask("Ride?", [])
+    assert (answer.support, answer.answer) == ("checked", "Call two business days ahead.[1]")
+
+
+def test_quotes_say_where_they_are_from():
+    """A cover has no number, and the words of a picture are our transcript."""
+    cited = Citation(page=None, pdf_page=1, section="Cover", quote="Sample\nPlan")
+    chart = Citation(page=23, pdf_page=25, section="Kids", quote="At 1 month.", from_chart=True)
+    assert only_quotes([cited, chart]).splitlines()[1:] == [
+        '- Cover: "Sample Plan" [1]',
+        '- Page 23, read from a picture: "At 1 month." [2]',
+    ]
 
 
 async def test_it_leaves_help_alone_and_can_be_switched_off(fake_openai, small_handbook, settings):
