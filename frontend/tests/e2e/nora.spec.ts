@@ -753,3 +753,74 @@ test("another answer that couldn't be checked comes with a notice", async ({ pag
   await expect(page.getByText("Call the number in your handbook")).toBeVisible();
   await expect(page.getByText("I couldn't double-check this answer just now.")).toBeVisible();
 });
+
+/** Where a page of the handbook sits on screen. */
+const sheetBox = async (page: Page, pdfPage: number) => (await page.locator(`[data-page="${pdfPage}"]`).boundingBox())!;
+
+test("the handbook can be maximized and restored without losing the place or the highlights", async ({ page }) => {
+  await page.getByLabel("Your question").fill("How do I get a ride?");
+  await page.getByRole("button", { name: "Send" }).click();
+  const mark = page.locator('[data-page="36"] .mark.active').first();
+  await expect(mark).toBeVisible();
+  const small = await sheetBox(page, 36);
+  await page.getByRole("button", { name: "Maximize" }).click();
+  await expect.poll(async () => (await sheetBox(page, 36)).width).toBeGreaterThan(small.width * 1.5);
+  await expect(page.getByRole("region", { name: "Member handbook" })).toBeInViewport({ ratio: 1 });
+  await expect(mark).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "Page 34 of 51" })).toBeVisible();
+  // What is underneath can't be reached by the keyboard or a screen reader.
+  await page.getByLabel("Your question").evaluate((box) => box.focus());
+  await expect(page.getByLabel("Your question")).not.toBeFocused();
+
+  // The same button brings the chat back, and keeps the keyboard's focus.
+  const restore = page.getByRole("button", { name: "Restore" });
+  await expect(restore).toBeFocused();
+  await restore.click();
+  await expect(page.getByRole("textbox", { name: "Your question" })).toBeInViewport();
+  await expect.poll(async () => (await sheetBox(page, 36)).width).toBeCloseTo(small.width, 0);
+  await expect(mark).toBeInViewport();
+});
+
+test("Escape closes an enlarged picture first, and then the maximized handbook", async ({ page }) => {
+  await openSection(page, 8);
+  await inView(page, 8);
+  await page.getByRole("button", { name: "Maximize" }).click();
+  await page.getByRole("button", { name: "Enlarge the picture: Sample card, front" }).click();
+  await expect(page.getByRole("dialog", { name: "Sample card, front" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Sample card, front" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Restore" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Maximize" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Your question" })).toBeInViewport();
+});
+
+test("asking about highlighted words in the maximized handbook brings the chat back", async ({ page }) => {
+  await openSection(page, 34);
+  await inView(page, 34);
+  await page.getByRole("button", { name: "Maximize" }).click();
+  const words = page.locator('[data-page="36"] .text-layer span').filter({ hasText: /\w{4}/ }).first();
+  await words.click();
+  await expect(page.locator(".mark.mine").first()).toBeVisible();
+  // Highlighted words survive the change of size, both ways.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".mark.mine").first()).toBeVisible();
+  await page.getByRole("button", { name: "Maximize" }).click();
+  await page.getByRole("button", { name: "Ask my own question" }).click();
+  await expect(page.getByLabel("Your question")).toBeFocused();
+  await page.getByRole("button", { name: "Maximize" }).click();
+  await page.getByRole("button", { name: "Explain this" }).click();
+  await expect(page.getByRole("button", { name: "Maximize" })).toBeVisible();
+  await expect(page.locator(".bubble.nora")).toBeInViewport();
+});
+
+test("a maximized handbook stays open when the window becomes as narrow as a phone", async ({ page }) => {
+  await page.getByRole("button", { name: "Maximize" }).click();
+  await page.setViewportSize({ width: 600, height: 700 }); // what zooming in does too
+  await expect(page.getByRole("region", { name: "Member handbook" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Restore" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to conversation" }).click();
+  await expect(page.getByRole("textbox", { name: "Your question" })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.getByRole("button", { name: "Maximize" })).toBeVisible();
+});

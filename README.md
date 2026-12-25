@@ -48,7 +48,7 @@ She can also answer from a PDF of your own, such as a lease, in a separate chat 
 - **She speaks up.** Mention an appointment, a new baby or a renewal letter, and Nora adds one useful thing from the handbook that you didn't ask about, with its page and date.
 - **Dates don't get lost.** Save any due date to your own calendar, or keep it on your device for the next time you sign in.
 - **She says when she doesn't know.** If the handbook has no answer, Nora says so. She can then check a few official websites, only if you ask, and shows you the exact words first.
-- **Point at the page.** Click a sentence or a picture, or drag across any words, and ask what they mean, by typing or by voice.
+- **Point at the page.** Click a sentence or a picture, or drag across any words, and ask what they mean, by typing or by voice. **Maximize** fills the window with the PDF when the print is small, and **Restore** or Esc brings the chat back.
 - **Several chats at once.** Start a new chat without losing the old one. An answer still on its way lands in the chat that asked for it. Chats go when the tab closes, unless you choose to keep them on your device.
 - **Fifteen languages.** Members can write in any language, or pick one for every answer, due date and warning. Quotes stay in the handbook's English, so they can be checked.
 - **Your own PDF too.** Choose **Upload your own PDF** and ask about a lease, a report or a manual, with the same quotes, highlights and checks. It is a chat of its own: the handbook is never used there, and your PDF is never used anywhere else.

@@ -99,11 +99,13 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
   const [passage, setPassage] = useState<Passage | null>(null);
   const [language, setLanguage] = useState(""); // empty means the language the member writes in
   const [pageOpen, setPageOpen] = useState(false); // small screens show one side at a time
+  const [large, setLarge] = useState(false); // the handbook was maximized
   const [ready, setReady] = useState(true);
   const [live, setLive] = useState<LiveState>("off");
   const [muted, setMuted] = useState(false);
   const [camera, setCamera] = useState<MediaStream | null>(null);
   const phone = useMedia(PHONE);
+  const filling = large && !phone; // it covers everything else. On a phone it always does when open.
   const narrow = useMedia(NARROW); // the list of chats then lies over the page
   const [listOpen, setListOpen] = useState(() => matchMedia("(min-width: 1400px)").matches);
 
@@ -191,6 +193,16 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
     box.scrollTo({ top: fixed ? box.scrollTop + above - 12 : box.scrollHeight, behavior: switched ? "instant" : "smooth" });
     // Not `newest` itself, which changes with every spoken word.
   }, [active.id, newest?.id, growing, busy]);
+  // Escape brings the conversation back.
+  useEffect(() => {
+    if (!filling) return;
+    /** An enlarged picture handles its own Escape key, and holding the key closes only that. */
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.repeat && !document.querySelector("dialog[open]")) closePage();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [filling]);
   useEffect(() => {
     if (video.current) video.current.srcObject = camera;
   }, [camera]);
@@ -213,6 +225,17 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
     };
   }, []);
 
+  /** Go back to the conversation, from the handbook on a small screen or a maximized one. */
+  const closePage = () => {
+    setPageOpen(false);
+    setLarge(false);
+  };
+  /** Maximize the handbook, or bring the conversation back beside it. */
+  const resizePage = () => {
+    if (large) return closePage();
+    setLarge(true);
+    setPageOpen(true); // so it stays on screen if the window shrinks, or is zoomed, to a phone's width
+  };
   /** Open the handbook at a page the member chose. */
   const showPage = (target: PageTarget) => {
     setPage(target);
@@ -234,7 +257,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
   };
   /** Move to the question box, keeping the highlight. */
   const askOwn = () => {
-    setPageOpen(false);
+    closePage();
     // On small screens the box appears only after this update.
     setTimeout(() => question.current?.focus(), 0);
   };
@@ -295,7 +318,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
     if (cameraRef.current) stopCamera();
     hush();
     setPassage(null);
-    setPageOpen(false);
+    closePage();
     setUploading(false);
     if (narrow) setListOpen(false);
   };
@@ -316,7 +339,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
   const startChat = () => {
     if (empty) {
       if (narrow) setListOpen(false);
-      setPageOpen(false);
+      closePage();
       setUploading(false);
       return focusBox();
     }
@@ -438,7 +461,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
     const history = toHistory(messages);
     change(id, { draft: "" });
     setPassage(null);
-    setPageOpen(false);
+    closePage();
     setPage(unmarked); // the marks belong to the answer before this question
     push(id, { role: "user", text, channel: "typed", passage: about ?? undefined });
     const pdf = active.pdf;
@@ -593,12 +616,13 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
   const pickPhoto = () => picker.current?.click();
   const covered = listOpen && narrow;
   return (
-    <div className={`app ${pageOpen ? "page-open" : ""}`}>
+    <div className={`app ${pageOpen ? "page-open" : ""} ${filling ? "page-large" : ""}`}>
       <Sidebar
         chats={chats}
         activeId={active.id}
         open={listOpen}
         over={narrow}
+        behind={filling}
         keeping={keeping}
         full={full}
         onToggle={() => setListOpen(!listOpen)}
@@ -609,7 +633,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
         onSignOut={onSignOut}
       />
       {covered && <div className="scrim" onClick={() => setListOpen(false)} />}
-      <main className={`conversation ${empty ? "empty" : ""}`} inert={covered}>
+      <main className={`conversation ${empty ? "empty" : ""}`} inert={covered || filling}>
         <header className="top">
           <button className="open-list" aria-label="Show chats" onClick={() => setListOpen(true)}>
             <Icon name="menu" />
@@ -767,7 +791,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
       </main>
 
       <aside inert={covered}>
-        <button className="close-page" onClick={() => setPageOpen(false)}>
+        <button className="close-page" onClick={() => closePage()}>
           Back to conversation
         </button>
         <Suspense fallback={null}>
@@ -777,6 +801,8 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
             target={page}
             passage={passage}
             busy={!!busy}
+            large={filling}
+            onResize={resizePage}
             onHighlight={highlight}
             onClear={() => setPage(unmarked)}
             onExplain={(about, words = "What does this mean for me?") => ask(words, about)}

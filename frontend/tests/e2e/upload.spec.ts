@@ -149,3 +149,17 @@ test("the upload choice fits on a phone", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Your PDF", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
+
+test("an uploaded PDF can be maximized, and Escape brings its chat back", async ({ page }) => {
+  await upload(page);
+  await ask(page, "How do I end the lease?");
+  await expect(page.getByText("1 quote checked against your PDF")).toBeVisible();
+  const sheet = page.locator('[data-page="2"]');
+  const before = (await sheet.boundingBox())!.width;
+  await page.getByRole("button", { name: "Maximize" }).click();
+  await expect.poll(async () => (await sheet.boundingBox())!.width).toBeGreaterThan(before * 1.5);
+  await expect(page.locator(".mark").first()).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Your question")).toBeInViewport();
+  await expect(page.locator(".mark").first()).toBeInViewport();
+});

@@ -1507,6 +1507,14 @@ aside {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.page-now {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.page-now button {
+  border-color: transparent;
+}
 .page-tools,
 .find {
   display: flex;
@@ -1768,14 +1776,34 @@ dialog.enlarged {
   box-shadow: 0 2px 6px rgb(74 37 96 / 0.18), 0 14px 34px rgb(74 37 96 / 0.22);
   animation: rise 0.22s var(--glide);
 }
-/* A narrow pane puts the page number above the list of sections. */
-@container (max-width: 480px) {
+/* A narrow pane puts the page number and its button above the list of sections. */
+@container (max-width: 600px) {
   .handbook header {
     flex-wrap: wrap;
   }
-  .handbook h2 {
+  .page-now {
     order: -1;
     flex-basis: 100%;
+    justify-content: space-between;
+  }
+}
+/* Maximized, the pane lies over everything else, which stays as it was underneath. */
+@media screen and (min-width: 861px) {
+  .page-large aside {
+    --page: 1100px;
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    margin: 0;
+    border-radius: 0;
+    animation: fade 0.2s;
+  }
+  .page-large .sheet {
+    max-width: var(--page);
+  }
+  /* The tools line up with the edges of the page. */
+  .page-large :is(.file-name, .handbook > header, .page-tools, .hint) {
+    padding-inline: max(1.25rem, calc((100% - var(--page)) / 2));
   }
 }
 
@@ -2029,6 +2057,10 @@ dialog.enlarged {
   .open-page {
     display: inline-flex;
     margin-left: auto;
+  }
+  /* The pane already fills a small screen. */
+  .page-now button {
+    display: none;
   }
   .close-page {
     display: inline-flex;
