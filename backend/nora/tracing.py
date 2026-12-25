@@ -49,6 +49,7 @@ FACTS = frozenset(
         "sources",
         "sources_refused",
         "status",
+        "support",
         "tool_calls",
         "used_member_words",
         "waiting_for_member",

@@ -2,7 +2,7 @@
 
 import type { DeadlineCard, JobReply, WebResult } from "../lib/api";
 import { cardOf, headsUpText, onlySpoken, placeOf, type Message } from "../lib/conversation";
-import { mentionsHelp, say, stepLine } from "../lib/text";
+import { mentionsHelp, NOT_CHECKED, say, stepLine } from "../lib/text";
 import { AnswerTools } from "./AnswerTools";
 import { Appointment } from "./Appointment";
 import { Confirm } from "./Confirm";
@@ -55,7 +55,9 @@ export function Bubble({ message, latest, busy, marked, active, onShowPage: show
   const proven = answer?.verified && !urgent ? citations.filter((c) => !c.from_chart).length : 0;
   const appointment = answer?.appointment;
   const headsUp = answer?.heads_up;
+  const unchecked = answer?.support === "unchecked" && !urgent && say(language, NOT_CHECKED);
   const more = [
+    ...(unchecked ? [unchecked] : []),
     ...(appointment?.steps.map((step) => stepLine(step, language)) ?? []),
     ...(headsUp ? [headsUpText(headsUp, language)] : []),
   ];
@@ -80,6 +82,11 @@ export function Bubble({ message, latest, busy, marked, active, onShowPage: show
       <div className="prose" lang={message.language} dir="auto">
         <Prose text={message.text} citations={citations} active={marked ? active : undefined} onOpen={open} fromLetter={!!letter || answer?.status === "from_letter"} />
       </div>
+      {unchecked && (
+        <p className="unchecked" lang={language} dir="auto">
+          {unchecked}
+        </p>
+      )}
       {(urgent || message.help) && <Help language={language} />}
       {answer?.status === "not_in_handbook" && answer.verified && (
         <div className="no-answer" lang={language} dir="auto">

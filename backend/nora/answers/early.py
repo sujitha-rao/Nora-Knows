@@ -73,8 +73,8 @@ class EarlyCheck:
 
     def _drop(self) -> None:
         """Forget the last early check, and stop it if it still runs."""
-        if self._task:
-            self._task.cancel()
+        if self._task and not self._task.cancel() and not self._task.cancelled():
+            self._task.exception()  # it had ended. Looking at a failure keeps it out of the log
         self._task = self._given = None
 
     def watch(self) -> Callable[[str], None] | None:

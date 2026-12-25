@@ -31,6 +31,7 @@ async def test_an_answer_comes_with_its_quote_and_page(server, fake_openai):
     async with Client(server) as client:
         result = await client.call_tool("ask_handbook", {"question": "Ride?"})
     found = result.structured_content
+    assert found["support"] == "checked"
     assert found["verified"] and found["answer"] == "Call two business days ahead."
     assert found["quotes"][0]["page"] == 1 and "business days" in found["quotes"][0]["text"]
 

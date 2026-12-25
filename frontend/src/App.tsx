@@ -45,7 +45,7 @@ import { explain, LiveSession, type LiveState } from "./lib/live";
 import { NARROW, PHONE, useMedia } from "./lib/media";
 import { MemberContext } from "./lib/member";
 import { hush } from "./lib/speech";
-import { codeOf, longDate, nameOf, say, withoutMarkers } from "./lib/text";
+import { answerText, codeOf, longDate, nameOf, say, withoutMarkers } from "./lib/text";
 import { jobForVoice, runTool } from "./lib/tools";
 import { useChats } from "./lib/useChats";
 
@@ -241,7 +241,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
   /** Show a checked answer, and what a job made with it. `stay` leaves the handbook where it is. */
   const showAnswer = (id: string, answer: Answer, channel: Channel, stay = false, job?: JobResult) => {
     // Our own fixed messages come from the server in English. Anything else is left as it is.
-    push(id, { role: "nora", text: say(answer.language, answer.answer), channel, answer, job, language: answer.language });
+    push(id, { role: "nora", text: answerText(answer), channel, answer, job, language: answer.language });
     // Someone asking about the page they are reading should not lose their place.
     follow(id, sourceOf(answer), stay);
   };

@@ -114,6 +114,8 @@ def main() -> int:
     ran_at = datetime.strptime(path.stem, "%Y%m%d-%H%M%S").astimezone()
     with httpx.Client(base_url=url.copy_with(path="/"), timeout=60) as phoenix:
         for suite, rows in json.loads(path.read_text()).items():
+            if suite.startswith("_"):  # facts about the run, not cases
+                continue
             print(
                 f"{suite}: {url.copy_with(path=f'/datasets/{send(phoenix, suite, rows, ran_at)}')}"
             )

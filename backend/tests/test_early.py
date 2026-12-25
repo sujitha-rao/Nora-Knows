@@ -7,6 +7,7 @@ import pytest
 from nora.answers import engine as engine_module
 from nora.answers.engine import AnswerEngine
 from nora.answers.support import SupportReport, Verdict
+from nora.openai_client import AssistantError
 
 from tests.conftest import draft
 from tests.test_support import report
@@ -130,3 +131,12 @@ async def test_an_untrue_first_draft_is_never_brought_back(fake_openai, small_ha
     fake_openai.queue = [draft(answer="Call five days ahead [1]."), draft(answer="Call six [1].")]
     fake_openai.support_queue = [report(Verdict.WRONG), report(Verdict.WRONG)]
     assert not (await engine.ask("Ride?", [])).verified
+
+
+async def test_an_early_check_that_fails_is_noticed(streamed, fake_openai):
+    """It must not count as a pass, and it already had its second try."""
+    engine, _ = streamed
+    fake_openai.queue = [draft()]
+    fake_openai.support_queue = [AssistantError("down")] * 2
+    assert (await engine.ask("Ride?", [])).support == "quotes_only"
+    assert len(fake_openai.support_requests) == 2

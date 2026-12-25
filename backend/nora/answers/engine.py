@@ -23,12 +23,15 @@ from nora.answers.schemas import (
     ModelAnswer,
     Passage,
     Status,
+    Support,
     Turn,
     WebOffer,
 )
 from nora.answers.support import (
     SupportChecker,
+    Unchecked,
     loses_facts,
+    only_quotes,
     pages_about,
     without_disputed_items,
 )
@@ -153,6 +156,7 @@ class AnswerEngine:
                 status=answer.status.value,
                 citations=len(answer.citations),
                 withheld=withheld,
+                support=answer.support.value,
                 heads_up=answer.heads_up.key if answer.heads_up else None,
                 job=answer.job.value if answer.job else None,
             )
@@ -224,8 +228,9 @@ class AnswerEngine:
             retried = True
             draft = await self._fix(conversation, draft, to_fix, trace, letter, early)
             text, citations, problems = self._check(draft, known)
+        support = Support.CHECKED
         if not problems and check_support:
-            draft, text, citations, problems = await self._compare(
+            draft, text, citations, problems, support = await self._compare(
                 conversation,
                 draft,
                 text,
@@ -246,12 +251,15 @@ class AnswerEngine:
                 citations=[],
                 verified=False,
             )
+        if support != Support.CHECKED:
+            log.warning("answer_not_compared shown=%s", support.value)
         answer = Answer(
             status=draft.status,
-            answer=text,
+            answer=only_quotes(citations) if support == Support.QUOTES_ONLY else text,
             language=draft.language,
             citations=citations,
             verified=not problems,
+            support=support,
             deadlines=card,
             about_someone_else=bool(card and draft.letter and draft.letter.someone_else),
             follow_ups=draft.follow_ups[:3],
@@ -304,15 +312,19 @@ class AnswerEngine:
         letter: MemberLetter | None,
         early: EarlyCheck,
         may_fix: bool,
-    ) -> tuple[ModelAnswer, str, list[Citation], list[str]]:
+    ) -> tuple[ModelAnswer, str, list[Citation], list[str], Support]:
         """Compare each sentence with its quotes, and fix the draft once if some go too far.
 
         Something the handbook contradicts is never shown. A remark that only goes a little beyond
-        it may be, because the small model can be wrong about those.
+        it may be, because the small model can be wrong about those. If the check can't run, a
+        risky answer gives way to its quotes.
         """
         if draft.status != Status.ANSWERED:
-            return draft, text, citations, []
-        doubts = await early.doubts(text, citations)
+            return draft, text, citations, [], Support.CHECKED
+        try:
+            doubts = await early.doubts(text, citations)
+        except Unchecked:
+            return draft, text, citations, [], await self._support.when_unchecked(text)
         if doubts and may_fix:
             fixed = await self._fix(
                 conversation, draft, [str(d) for d in doubts], trace, letter, early
@@ -333,7 +345,10 @@ class AnswerEngine:
                     early,
                     may_fix=False,
                 )
-                if serious or not second[3]:
+                if serious and second[4] != Support.CHECKED:
+                    # The first draft was wrong, and nothing shows that this one isn't.
+                    return *second[:4], Support.QUOTES_ONLY
+                if serious or (not second[3] and second[4] == Support.CHECKED):
                     return second
                 log.info("first_draft_kept")
             # The new draft is worse. The first one will do, unless it said something untrue.
@@ -345,7 +360,7 @@ class AnswerEngine:
                 rest[0], rest[1], rest[1], draft.language, self._handbook
             )
             problems = []
-        return draft, text, citations, problems
+        return draft, text, citations, problems, Support.CHECKED
 
     def _check(self, draft: ModelAnswer, known: Known) -> tuple[str, list[Citation], list[str]]:
         """Compare a draft with the handbook, and record how many problems there were."""

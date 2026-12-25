@@ -276,6 +276,25 @@ def test_a_last_message_that_fails_twice_is_withheld(api, agent):
     assert "check" not in [s["key"] for s in done["steps"]]
 
 
+def test_a_last_message_that_was_not_checked_gives_way_to_its_quotes(api, agent, fake_openai):
+    """A job is about an appeal or a visit, so its statements are always risky."""
+    fake_openai.support_queue = [AssistantError("down")] * 2
+    agent.queue = [dates(), last_words("Zebra [1].", (1, "at least two business days"))]
+    done = begin(api)["result"]
+    assert done["answer"]["support"] == "quotes_only" and "Zebra" not in done["answer"]["answer"]
+    assert done["answer"]["deadlines"]  # code worked these out
+    assert "check" not in [s["key"] for s in done["steps"]]
+
+
+def test_a_question_from_the_agent_is_still_asked(api, agent, fake_openai):
+    """The job can't go on without it."""
+    fake_openai.support_queue = [AssistantError("down")] * 2
+    quote = (1, "at least two business days")
+    agent.queue = [last_words("What day is it? [1]", quote, status="needs_detail")]
+    answer = begin(api, "Get me ready", "appointment", None)["result"]["answer"]
+    assert answer["support"] == "unchecked" and "What day" in answer["answer"]
+
+
 def test_danger_comes_before_the_job(api, agent):
     """At the start and at a pause, without any model."""
     done = begin(api, "Help me appeal or I will kill myself")["result"]

@@ -177,7 +177,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "¿Qué hay que cambiar?",
   "Send the change": "Enviar el cambio",
   "Welcome back, {name}. Here are your saved dates.": "Qué gusto verle de nuevo, {name}. Aquí están sus fechas guardadas.",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Si se le pasó una fecha, llame a Servicios para Miembros al 1-866-329-4701 (TTY: 711) y pregunte qué puede hacer todavía."
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Si se le pasó una fecha, llame a Servicios para Miembros al 1-866-329-4701 (TTY: 711) y pregunte qué puede hacer todavía.",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "No pude volver a revisar mi respuesta en este momento, así que aquí tiene las palabras del manual:",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "No pude volver a revisar esta respuesta en este momento. Por favor, compárela con las citas del manual antes de usarla."
  },
  "pl": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Nie udało mi się potwierdzić odpowiedzi w poradniku, więc nie będę zgadywać. Pomoc można uzyskać w Biurze Obsługi Członków pod numerem 1-866-329-4701 (TTY: 711).",
@@ -354,7 +356,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "Co mam zmienić?",
   "Send the change": "Wyślij poprawkę",
   "Welcome back, {name}. Here are your saved dates.": "Witam ponownie, {name}. Oto Pana/Pani zapisane daty.",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Jeśli któryś termin już minął, proszę zadzwonić do Biura Obsługi Członków pod numer 1-866-329-4701 (TTY: 711) i zapytać, co jeszcze można zrobić."
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Jeśli któryś termin już minął, proszę zadzwonić do Biura Obsługi Członków pod numer 1-866-329-4701 (TTY: 711) i zapytać, co jeszcze można zrobić.",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "Nie udało mi się teraz sprawdzić mojej odpowiedzi, więc zamiast niej podaję dokładny tekst z poradnika:",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "Nie udało mi się teraz sprawdzić tej odpowiedzi. Zanim się Pan lub Pani na niej oprze, proszę porównać ją z cytatami."
  },
  "zh": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "我没能在手册里找到确切的答案，所以不会猜。您可以拨打 1-866-329-4701 (TTY: 711)，请会员服务部帮忙。",
@@ -531,7 +535,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "哪里需要改？",
   "Send the change": "发送修改",
   "Welcome back, {name}. Here are your saved dates.": "{name}，欢迎回来。以下是您保存的日期。",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "如果您错过了某个日期，请拨打 1-866-329-4701 (TTY: 711)，问问会员服务部您现在还能做什么。"
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "如果您错过了某个日期，请拨打 1-866-329-4701 (TTY: 711)，问问会员服务部您现在还能做什么。",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "我刚才没能再核对我的回答，所以这里直接引用手册里的原文：",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "我刚才没能再核对这个回答。请您先把回答和引用的原文对照一下，再决定是否采信。"
  },
  "ko": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "안내 책자에서 답을 확인하지 못해서 짐작으로 말씀드리지는 않을게요. 1-866-329-4701 (TTY: 711)로 전화하시면 회원 서비스팀에서 도와드려요.",
@@ -708,7 +714,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "어떤 내용을 바꿔야 하나요?",
   "Send the change": "수정할 내용 보내기",
   "Welcome back, {name}. Here are your saved dates.": "{name}님, 다시 오셨네요. 저장하신 날짜를 보여드릴게요.",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "놓친 날짜가 있다면 회원 서비스에 전화해 지금도 할 수 있는 일이 무엇인지 물어보세요: 1-866-329-4701 (TTY: 711)."
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "놓친 날짜가 있다면 회원 서비스에 전화해 지금도 할 수 있는 일이 무엇인지 물어보세요: 1-866-329-4701 (TTY: 711).",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "지금은 제 답변이 맞는지 다시 확인하지 못해서, 대신 안내서에 적힌 내용을 그대로 보여 드릴게요:",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "지금은 이 답변이 맞는지 다시 확인하지 못했으니, 이 답변을 믿고 따르기 전에 안내서에서 가져온 문구와 비교해 주세요."
  },
  "tl": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Hindi ko natiyak ang sagot sa handbook, kaya hindi ako manghuhula. Makakatulong ang Member Services sa 1-866-329-4701 (TTY: 711).",
@@ -885,7 +893,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "Ano po ang dapat baguhin?",
   "Send the change": "Ipadala ang pagbabago",
   "Welcome back, {name}. Here are your saved dates.": "Kumusta po ulit, {name}. Narito ang mga na-save ninyong petsa.",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Kung may petsa po kayong hindi naabot, tumawag sa Member Services sa 1-866-329-4701 (TTY: 711) at itanong kung ano pa ang puwede ninyong gawin."
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Kung may petsa po kayong hindi naabot, tumawag sa Member Services sa 1-866-329-4701 (TTY: 711) at itanong kung ano pa ang puwede ninyong gawin.",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "Hindi ko po nasuri ulit ang sagot ko ngayon, kaya narito na lang ang mismong nakasulat sa gabay:",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "Hindi ko po nasuri ulit ang sagot na ito ngayon. Pakihambing po ito sa mga sipi mula sa gabay bago ninyo ito gamitin."
  },
  "ar": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "لم أجد في دليل الأعضاء جوابًا مؤكدًا عن سؤالك، لذلك لن أخمّن. يمكن لخدمات الأعضاء مساعدتك على الرقم 1-866-329-4701 (TTY: 711).",
@@ -1062,7 +1072,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "ما الذي يجب تغييره؟",
   "Send the change": "أرسل التغيير",
   "Welcome back, {name}. Here are your saved dates.": "أهلًا بعودتك، {name}. إليك التواريخ التي حفظتها.",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "إذا فاتك الموعد، يُرجى الاتصال بخدمات الأعضاء على الرقم 1-866-329-4701 (TTY: 711) والسؤال عمّا لا يزال بإمكانك فعله."
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "إذا فاتك الموعد، يُرجى الاتصال بخدمات الأعضاء على الرقم 1-866-329-4701 (TTY: 711) والسؤال عمّا لا يزال بإمكانك فعله.",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "لم أتمكن من مراجعة إجابتي الآن للتأكد منها، لذا إليكم ما ورد في الدليل بالنص:",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "لم أتمكن من مراجعة هذه الإجابة الآن للتأكد منها. يُرجى مقارنتها بالنصوص المقتبسة قبل الاعتماد عليها."
  },
  "ru": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Я не смогла найти ответ в справочнике, поэтому не буду гадать. Вам помогут в службе поддержки участников плана: 1-866-329-4701 (TTY: 711).",
@@ -1239,7 +1251,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "Что нужно изменить?",
   "Send the change": "Отправить исправление",
   "Welcome back, {name}. Here are your saved dates.": "С возвращением, {name}! Вот ваши сохранённые даты.",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Если вы пропустили срок, позвоните в службу поддержки участников плана по номеру 1-866-329-4701 (TTY: 711) и спросите, что ещё можно сделать."
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Если вы пропустили срок, позвоните в службу поддержки участников плана по номеру 1-866-329-4701 (TTY: 711) и спросите, что ещё можно сделать.",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "Мне не удалось сейчас перепроверить свой ответ, поэтому вместо него привожу точные слова из справочника:",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "Мне не удалось сейчас перепроверить этот ответ. Пожалуйста, сравните его с цитатами из справочника, прежде чем на него полагаться."
  },
  "gu": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "મને માર્ગદર્શિકામાં આનો પાકો જવાબ મળ્યો નથી, એટલે હું અંદાજ નહીં લગાવું. સભ્ય સેવા 1-866-329-4701 (TTY: 711) પર મદદ કરી શકે છે.",
@@ -1416,7 +1430,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "શું બદલવું જોઈએ?",
   "Send the change": "ફેરફાર મોકલો",
   "Welcome back, {name}. Here are your saved dates.": "ફરી સ્વાગત છે, {name}. આ રહી તમારી સાચવેલી તારીખો.",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "જો કોઈ તારીખ ચૂકી ગયા હો, તો સભ્ય સેવા વિભાગને 1-866-329-4701 (TTY: 711) પર ફોન કરીને પૂછો કે તમે હજી શું કરી શકો છો."
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "જો કોઈ તારીખ ચૂકી ગયા હો, તો સભ્ય સેવા વિભાગને 1-866-329-4701 (TTY: 711) પર ફોન કરીને પૂછો કે તમે હજી શું કરી શકો છો.",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "હમણાં હું મારો જવાબ ફરી ચકાસી શક્યો નહીં, એટલે તેના બદલે અહીં માર્ગદર્શિકામાં જે લખ્યું છે તે જ આપું છું:",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "હમણાં હું આ જવાબ ફરી ચકાસી શક્યો નહીં. કૃપા કરીને આ જવાબ પર ભરોસો કરતાં પહેલાં તેને માર્ગદર્શિકામાંથી લીધેલા લખાણ સાથે સરખાવી જુઓ."
  },
  "ur": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "رہنما کتاب میں مجھے اس سوال کا پکا جواب نہیں ملا، اس لیے میں اندازہ نہیں لگاؤں گا۔ مدد کے لیے ممبر سروسز کو 1-866-329-4701 (TTY: 711) پر فون کریں۔",
@@ -1593,7 +1609,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "کیا بدلنا چاہیے؟",
   "Send the change": "تبدیلی بھیجیں",
   "Welcome back, {name}. Here are your saved dates.": "پھر سے خوش آمدید، {name}۔ یہ آپ کی محفوظ کی ہوئی تاریخیں ہیں۔",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "اگر کوئی تاریخ گزر گئی ہے اور آپ وقت پر کام نہیں کر سکے تو ممبر سروسز کو 1-866-329-4701 (TTY: 711) پر فون کر کے پوچھیں کہ اب بھی آپ کیا کر سکتے ہیں۔"
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "اگر کوئی تاریخ گزر گئی ہے اور آپ وقت پر کام نہیں کر سکے تو ممبر سروسز کو 1-866-329-4701 (TTY: 711) پر فون کر کے پوچھیں کہ اب بھی آپ کیا کر سکتے ہیں۔",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "میں ابھی اپنا جواب دوبارہ چیک نہیں کر سکا، اس لیے یہاں رہنما کتاب کے اصل الفاظ دے رہا ہوں:",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "میں ابھی یہ جواب دوبارہ چیک نہیں کر سکا۔ اس جواب پر بھروسا کرنے سے پہلے، براہِ کرم اسے نیچے دیے گئے اصل الفاظ سے ملا کر دیکھ لیں۔"
  },
  "vi": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Tôi không tìm được câu trả lời chắc chắn trong sổ tay, nên tôi sẽ không đoán. Quý vị có thể gọi bộ phận Dịch vụ Hội viên theo số 1-866-329-4701 (TTY: 711) để được giúp.",
@@ -1770,7 +1788,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "Cần sửa chỗ nào?",
   "Send the change": "Gửi nội dung cần sửa",
   "Welcome back, {name}. Here are your saved dates.": "Chào mừng quý vị trở lại, {name}. Đây là những ngày quý vị đã lưu.",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Nếu đã lỡ một hạn chót, hãy gọi bộ phận Dịch vụ Hội viên theo số 1-866-329-4701 (TTY: 711) để hỏi xem quý vị vẫn có thể làm gì."
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Nếu đã lỡ một hạn chót, hãy gọi bộ phận Dịch vụ Hội viên theo số 1-866-329-4701 (TTY: 711) để hỏi xem quý vị vẫn có thể làm gì.",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "Tôi chưa kiểm tra lại được câu trả lời của mình, nên xin gửi quý vị nguyên văn lời trong sổ tay:",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "Tôi chưa kiểm tra lại được câu trả lời này. Quý vị vui lòng đối chiếu với các đoạn trích trước khi dựa vào câu trả lời này."
  },
  "it": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Non ho trovato una risposta sicura nel manuale, quindi non tirerò a indovinare. Il Servizio iscritti può aiutarla al 1-866-329-4701 (TTY: 711).",
@@ -1947,7 +1967,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "Cosa va cambiato?",
   "Send the change": "Invii la modifica",
   "Welcome back, {name}. Here are your saved dates.": "Che bello rivederla, {name}. Ecco le date che ha salvato.",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Se ha superato una scadenza, chiami il Servizio per gli iscritti al 1-866-329-4701 (TTY: 711) e chieda cosa può ancora fare."
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Se ha superato una scadenza, chiami il Servizio per gli iscritti al 1-866-329-4701 (TTY: 711) e chieda cosa può ancora fare.",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "Non ho potuto ricontrollare la mia risposta in questo momento, quindi Le riporto le parole esatte del manuale:",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "Non ho potuto ricontrollare questa risposta in questo momento. La confronti con i brani del manuale prima di farci affidamento."
  },
  "hi": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "मुझे गाइड में इस सवाल का पक्का जवाब नहीं मिला, इसलिए मैं अंदाज़ा नहीं लगाऊँगा। सदस्य सेवा से मदद के लिए 1-866-329-4701 (TTY: 711) पर फ़ोन करें।",
@@ -2124,7 +2146,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "क्या बदलना चाहिए?",
   "Send the change": "बदलाव भेजें",
   "Welcome back, {name}. Here are your saved dates.": "फिर से स्वागत है, {name}। ये आपकी सेव की गई तारीखें हैं।",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "अगर कोई ज़रूरी तारीख बीत गई है, तो सदस्य सेवा को 1-866-329-4701 (TTY: 711) पर फ़ोन करें और पूछें कि आप अब भी क्या कर सकते हैं।"
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "अगर कोई ज़रूरी तारीख बीत गई है, तो सदस्य सेवा को 1-866-329-4701 (TTY: 711) पर फ़ोन करें और पूछें कि आप अब भी क्या कर सकते हैं।",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "मैं अभी अपना जवाब दोबारा जाँच नहीं पाया, इसलिए उसकी जगह यहाँ सदस्य पुस्तिका में लिखी बात ज्यों की त्यों दे रहा हूँ:",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "मैं अभी यह जवाब दोबारा जाँच नहीं पाया। इस पर भरोसा करने से पहले कृपया इसे पुस्तिका से लिए गए अंशों से मिलाकर देखें।"
  },
  "fr": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Je n’ai pas trouvé de réponse sûre dans le guide, alors je préfère ne pas deviner. Le service aux membres peut vous aider au 1-866-329-4701 (TTY: 711).",
@@ -2301,7 +2325,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "Que faut-il changer ?",
   "Send the change": "Envoyer la correction",
   "Welcome back, {name}. Here are your saved dates.": "Bonjour à nouveau, {name}. Voici vos dates enregistrées.",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Si vous avez manqué une date, appelez le Service aux membres au 1-866-329-4701 (TTY: 711) et demandez ce que vous pouvez encore faire."
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Si vous avez manqué une date, appelez le Service aux membres au 1-866-329-4701 (TTY: 711) et demandez ce que vous pouvez encore faire.",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "Je n’ai pas pu vérifier ma réponse à l’instant. Voici plutôt ce que dit le guide, mot pour mot :",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "Je n’ai pas pu vérifier cette réponse à l’instant. Veuillez la comparer aux passages du guide avant de vous y fier."
  },
  "uk": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "У довіднику не вдалося знайти підтвердження відповіді, тож я не буду здогадуватися. Вам допоможуть у службі підтримки учасників плану за номером 1-866-329-4701 (TTY: 711).",
@@ -2478,6 +2504,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "What should change?": "Що потрібно змінити?",
   "Send the change": "Надіслати виправлення",
   "Welcome back, {name}. Here are your saved dates.": "З поверненням, {name}! Ось ваші збережені дати.",
-  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Якщо ви пропустили потрібну дату, зателефонуйте до служби підтримки учасників плану за номером 1-866-329-4701 (TTY: 711) і запитайте, що ще можна зробити."
+  "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.": "Якщо ви пропустили потрібну дату, зателефонуйте до служби підтримки учасників плану за номером 1-866-329-4701 (TTY: 711) і запитайте, що ще можна зробити.",
+  "I couldn't double-check my answer just now, so here are the handbook's own words instead:": "Мені не вдалося щойно ще раз перевірити свою відповідь, тож натомість наводжу точні слова з довідника:",
+  "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it.": "Мені не вдалося щойно ще раз перевірити цю відповідь. Будь ласка, порівняйте її з цитатами, перш ніж на неї покладатися."
  }
 };

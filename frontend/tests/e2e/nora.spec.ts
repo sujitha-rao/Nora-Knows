@@ -737,3 +737,19 @@ test("a quote is centred even when its page is already open", async ({ page }) =
     expect(Math.abs((await mark.boundingBox())!.y - (desk.y + desk.height / 2))).toBeLessThan(desk.height / 8);
   }
 });
+
+test("a risky answer that couldn't be checked gives way to the handbook's words", async ({ page }) => {
+  await page.getByLabel("Your question").fill("Are rides free in an outage?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("here are the handbook's own words instead")).toBeVisible();
+  await expect(page.locator(".bubble.nora li").first()).toContainText('Page 34: "at least two (2) business days');
+  await expect(page.getByText("Rides are free, outage or not")).toHaveCount(0);
+  await expect(page.locator(".mark").first()).toBeVisible();
+});
+
+test("another answer that couldn't be checked comes with a notice", async ({ page }) => {
+  await page.getByLabel("Your question").fill("Which phone line works in an outage?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Call the number in your handbook")).toBeVisible();
+  await expect(page.getByText("I couldn't double-check this answer just now.")).toBeVisible();
+});

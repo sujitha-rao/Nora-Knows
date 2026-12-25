@@ -733,6 +733,14 @@ button.proof:hover:not(:disabled) {
 .corrected {
   font-weight: 600;
 }
+/* The answer could not be compared with its quotes, so say so right beneath it. */
+.unchecked {
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--edge);
+  background: var(--wash);
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
 .aloud,
 .did {
   font-size: 0.9rem;

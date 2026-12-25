@@ -2,7 +2,7 @@
 
 import type { Answer, Api, DeadlineCard, JobKind, JobResult, LetterResult, LetterType, MemberLetter, Passage, Turn } from "./api";
 import { appointmentSummary, deadlineSummary, describeLetter, headsUpText, placeOf } from "./conversation";
-import { longDate, withoutMarkers } from "./text";
+import { longDate, NOT_CHECKED, withoutMarkers } from "./text";
 
 /** What the tools need from the app. Passed in, so tests can replace any part. */
 export interface ToolContext {
@@ -31,6 +31,7 @@ export interface ToolContext {
 const answerForVoice = (answer: Answer) => ({
   status: answer.status,
   answer: withoutMarkers(answer.answer),
+  must_say: answer.support === "unchecked" ? NOT_CHECKED : null,
   due_dates: answer.deadlines ? deadlineSummary(answer.deadlines) : null,
   appointment: answer.appointment ? appointmentSummary(answer.appointment) : null,
   also_mention: answer.heads_up ? headsUpText(answer.heads_up, "en") : null,

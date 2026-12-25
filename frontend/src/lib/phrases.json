@@ -173,5 +173,7 @@
  "What should change?",
  "Send the change",
  "Welcome back, {name}. Here are your saved dates.",
- "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do."
+ "If you missed a date, call Member Services at 1-866-329-4701 (TTY: 711) and ask what you can still do.",
+ "I couldn't double-check my answer just now, so here are the handbook's own words instead:",
+ "I couldn't double-check this answer just now. Please compare it with the quotes before you rely on it."
 ]

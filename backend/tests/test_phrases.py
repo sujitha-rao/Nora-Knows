@@ -5,9 +5,11 @@ import json
 import pytest
 from nora import appointments, headsups, websearch
 from nora.agent import model, runner
+from nora.answers.support import ONLY_QUOTES
 from nora.config import ROOT
 
 SENTENCES = [
+    ONLY_QUOTES,
     *(rule.text for rule in headsups.RULES),
     *(rule.title for rule in appointments.RULES),
     *(rule.note for rule in appointments.RULES if rule.note),

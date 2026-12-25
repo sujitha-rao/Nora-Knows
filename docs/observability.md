@@ -27,6 +27,7 @@ Open **Tracing**, then **nora-knows**.
 | Every step of one answer, with time, tokens and cost | Click any **Answer a question** |
 | One person's whole conversation, typed and spoken | **Sessions** |
 | Cost, speed and errors over time | **Metrics** |
+| Answers shown without the sentence check | Filter by `attributes['nora']['support'] != 'checked'` |
 | Withheld answers | Filter by `attributes['nora']['withheld'] == True` |
 | Answers that needed a second try | Filter by `attributes['nora']['attempts'] == 2` |
 | Anything that failed | Filter by `status_code == 'ERROR'` |
@@ -54,10 +55,11 @@ These pictures were taken on December 24, 2026, from the same version of Nora as
 
 | Step | What it shows |
 | --- | --- |
-| Answer a question | Outcome, number of tries, citations, whether it was withheld |
+| Answer a question | Outcome, number of tries, citations, whether its sentences were checked, whether it was withheld |
 | Draft an answer, Fix the draft | Model, tokens, cached tokens, cost |
 | Check quotes and details | How many problems the check found. Red if any |
-| Check each sentence against its quote | How many sentences it read and doubted, and whether it was skipped. Red if any were doubted |
+| Check each sentence against its quote | How many sentences it read and doubted, and whether it was skipped. Red if any were doubted or it couldn't run |
+| Look for risky facts | Only when that check couldn't run: whether the answer gave way to its quotes or got a notice |
 | Compare sentences and quotes | Model, tokens, cost |
 | Read a letter, Read the photo | Whether it was readable, the kind of letter, and whether the member won |
 | Work out due dates | Time only |

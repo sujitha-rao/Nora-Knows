@@ -1,0 +1,16 @@
+# Once a month, suggest newer versions. Each suggestion is a pull request that runs every check.
+# Python packages aren't here, because Dependabot can't be relied on to rebuild requirements.lock. The top of
+# that file has the command to update them.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: monthly }
+    groups: { page: { patterns: ["*"] } } # one pull request, not one for each package
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups: { checks: { patterns: ["*"] } }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: monthly }

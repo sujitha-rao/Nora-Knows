@@ -13,7 +13,7 @@ import { findPieces, findWords } from "../../src/lib/highlight";
 import { LANGUAGES } from "../../src/lib/languages";
 import { LiveSession } from "../../src/lib/live";
 import { pickVoice } from "../../src/lib/speech";
-import { deadlineLines, mentionsHelp, say, splitLine } from "../../src/lib/text";
+import { answerText, deadlineLines, mentionsHelp, NOT_CHECKED, say, splitLine } from "../../src/lib/text";
 import { TRANSLATIONS } from "../../src/lib/translations";
 import { sentenceAt, type Piece } from "../../src/lib/selection";
 import { runTool, type ToolContext } from "../../src/lib/tools";
@@ -455,4 +455,18 @@ test("a search treats hyphens and spaces alike", () => {
   expect(findWords(page, "over the counter")).toEqual([{ index: 0, start: 12, end: 28 }]);
   expect(findWords(page, "over-the-counter")).toHaveLength(1);
   expect(findWords(["over the counter"], "over-the-counter")).toHaveLength(1);
+});
+
+test("only our own line above the quotes is translated", () => {
+  const first = "I couldn't double-check my answer just now, so here are the handbook's own words instead:";
+  const quotes = '- Page 34: "Call us first." [1]';
+  const answer = { answer: `${first}\n${quotes}`, language: "es", support: "quotes_only" as const };
+  const [ours, ...rest] = answerText(answer).split("\n");
+  expect(ours).toBe(TRANSLATIONS.es![first]);
+  expect(rest).toEqual([quotes]);
+  expect(answerText({ ...answer, language: "en" })).toBe(answer.answer);
+});
+
+test("the notice about an unchecked answer is in every language", () => {
+  for (const { code } of LANGUAGES.filter((l) => l.code !== "en")) expect(say(code, NOT_CHECKED)).not.toBe(NOT_CHECKED);
 });

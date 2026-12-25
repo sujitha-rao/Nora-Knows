@@ -124,6 +124,17 @@ def test_the_command(command):
     assert command("list")[1] == "Demo\n"
 
 
+def test_a_hosted_copy_wants_longer_passwords(tmp_path):
+    """Strangers can try to guess there."""
+    hosted = Settings(_env_file=None, users_file=tmp_path / "users.json", hosted=True)
+    users = users_module.for_settings(hosted)
+    with pytest.raises(UsersError, match="12 to 128"):
+        users.add("Sam", "elevenchars")
+    users.add("Sam", "twelve-chars")
+    with pytest.raises(UsersError, match="12 to 128"):
+        users.change_password("Sam", "elevenchars")
+
+
 def test_a_password_is_never_an_argument(command):
     """Other programs on the computer can read arguments, and shells keep them."""
     with pytest.raises(SystemExit):

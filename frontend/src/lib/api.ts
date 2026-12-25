@@ -1,7 +1,7 @@
 /** Types and calls for Nora's own API. The browser never talks to OpenAI over HTTP. */
 
 /** Raise this with API_VERSION in backend/nora/main.py whenever a request or reply changes. */
-export const API_VERSION = 8;
+export const API_VERSION = 9;
 
 /** How an answer turned out. */
 export type Status = "answered" | "from_letter" | "chat" | "not_in_handbook" | "needs_detail" | "emergency";
@@ -118,6 +118,8 @@ export interface Answer {
   language: string;
   citations: Citation[];
   verified: boolean;
+  /** Was each sentence compared with its quote? Missing in chats kept by an older version. */
+  support?: "checked" | "unchecked" | "quotes_only";
   deadlines: DeadlineCard | null;
   /** The due dates are for another person's letter. */
   about_someone_else?: boolean;

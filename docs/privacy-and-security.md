@@ -39,6 +39,8 @@ OpenAI says it doesn't train on API data by default. It may keep abuse-monitorin
 - With `NORA_ACCESS_CODE` set, the server refuses every request except the version check and signing in or out. The code is compared in constant time and tries are limited. Signing out ends any call and clears the conversation.
 - The sign-in page has Nora's own look and says it is not Aetna's website, so nobody is led to type a real plan password.
 - An unknown name and a wrong password get the same reply in about the same time. Tries are limited for each visitor and each name. Passwords are never passed on a command line.
+- A copy that others can reach does not start while the public demo account is open without an access code, and it wants passwords of at least 12 characters.
+- GitHub searches every commit for keys and passwords on each pull request.
 - One person can't see another's saved dates in the app, or go on with their waiting job. Saving isn't offered on the shared demo account. Dates are dropped a week after they pass. Signing out offers to delete saved dates and chats, and turning off **Keep chats on this device** deletes the chats at once.
 - The agent's tools can only look up, calculate and draft. The date and service to appeal come from the server's own record, not from the browser, and one yes can draft only once.
 - Other AI apps get three tools that only read or calculate. The app starts Nora on the same computer, so no port is opened. They can't see conversations, letters, saved dates or accounts.
@@ -48,8 +50,9 @@ OpenAI says it doesn't train on API data by default. It may keep abuse-monitorin
 
 ## Known gaps
 
-- With the demo account on and no access code, anyone who can reach the site can sign in and spend the key's credit up to the daily cap. The cap is held in memory, so a restart resets it.
-- The quote check proves that a quote is real. Whether the sentence reads it correctly is judged by a small model, which can be wrong, and is skipped if it doesn't answer in time.
+- Anyone with the access code, or an account, can spend the key's credit up to the daily cap. The cap is held in memory, so a restart resets it.
+- Nora knows that she is hosted only from her settings or the Docker image. A copy put online in another way, without `NORA_HOSTED=true` or its web address, would still open the demo account to everyone.
+- The quote check proves that a quote is real. Whether the sentence reads it correctly is judged by a small model, which can be wrong. If it can't answer, even on a second try, a risky answer gives way to the handbook's own words, and any other answer comes with a notice.
 - An AI app that asks Nora writes its own reply from her answer, and could change it. Nora can't check that.
 - The check on a web search's words can miss an unusual name or illness, which is why the member sees them first. OpenAI's model runs the search itself. If it used other words, Nora throws the result away, but they have already been searched.
 - Dates and chats saved on a device aren't encrypted. Someone who can use that browser could find them without signing in.

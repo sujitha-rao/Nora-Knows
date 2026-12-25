@@ -13,13 +13,14 @@ from types import SimpleNamespace
 
 import uvicorn
 from nora.answers.schemas import ModelAnswer
-from nora.answers.support import SupportReport
+from nora.answers.support import ClaimReport, SupportReport
 from nora.appeals import ModelReason
 from nora.config import Settings
 from nora.deadlines import RULES, long_date, today_in
 from nora.handbook.ingest import ingest
 from nora.letters.reader import ModelLetter
 from nora.main import create_app
+from nora.openai_client import AssistantError
 from nora.users import Users
 
 from tests import sample_handbook
@@ -74,6 +75,16 @@ def scripted_answer(question: str) -> ModelAnswer:
             "status": "not_in_handbook",
             "answer": "Your handbook doesn't mention acupuncture.",
             "web_query": "Illinois Medicaid acupuncture coverage",
+        }
+    elif "outage" in text:  # the check of each sentence fails for these, see _parse
+        phone = "phone" in text
+        base |= {
+            "answer": "Call the number in your handbook, outage or not [1]."
+            if phone
+            else "Rides are free, outage or not [1].",
+            "citations": [
+                cite(1, "Call Member Services at 1-866-329-4701") if phone else cite(34, RIDE)
+            ],
         }
     elif "summar" in text:
         base |= {
@@ -190,7 +201,13 @@ class ScriptedOpenAI:
         """Choose a scripted reply that fits the request."""
         if tools:
             return web_reply()
-        if text_format is SupportReport:  # every scripted answer is backed up by its quote
+        if text_format is ClaimReport:
+            kind = "contact" if "Call the number" in input[-1]["content"] else "coverage"
+            found = ClaimReport(claims=[kind])
+            return SimpleNamespace(output_parsed=found, usage=None, status="completed")
+        if text_format is SupportReport and "outage" in input[-1]["content"]:
+            raise AssistantError("The small model is down.")
+        if text_format is SupportReport:  # every other scripted answer is backed up by its quote
             return SimpleNamespace(
                 output_parsed=SupportReport(checks=[]), usage=None, status="completed"
             )

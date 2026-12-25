@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from nora.answers.schemas import ModelAnswer
-from nora.answers.support import SupportReport
+from nora.answers.support import ClaimReport, SupportReport
 from nora.config import ROOT, Settings
 from nora.handbook.ingest import ingest
 from nora.handbook.models import Handbook
@@ -78,6 +78,9 @@ class FakeOpenAI:
         # The check of each sentence is kept apart. It finds nothing wrong unless a test says so.
         self.support_queue: list = []
         self.support_requests: list[dict] = []
+        # What kinds of fact an answer states. Asked for only when the check above can't run.
+        self.claims: list | Exception = ["deadline"]
+        self.claim_requests: list[dict] = []
         self.live_requests: list[dict] = []
         self.responses = SimpleNamespace(parse=self._parse)
         self.live = SimpleNamespace(create=self._live)
@@ -90,6 +93,12 @@ class FakeOpenAI:
             if isinstance(report, Exception):
                 raise report
             return SimpleNamespace(output_parsed=report, usage=None, status="completed")
+        if request.get("text_format") is ClaimReport:
+            self.claim_requests.append(request)
+            if isinstance(self.claims, Exception):
+                raise self.claims
+            found = ClaimReport(claims=self.claims)
+            return SimpleNamespace(output_parsed=found, usage=None, status="completed")
         self.requests.append({**request, "input": list(request["input"])})
         result = self.queue.pop(0)
         if isinstance(result, Exception):

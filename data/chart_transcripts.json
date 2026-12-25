@@ -1,4 +1,5 @@
 {
+  "_rights": "The words printed in these charts and pictures belong to Aetna. The MIT License of this project does not cover them. See data/README.md.",
   "_note": "Printed pages 23 and 24 are pictures of charts, so they hold no extractable text. A person or model must re-check these lines against the PDF whenever the handbook changes; ingest.py refuses to reuse them for a different PDF.",
   "handbook_sha256": "9be4bb7c333017882412f8fcd85406af65bab0ea66707ef6910e5043c3323592",
   "pages": {

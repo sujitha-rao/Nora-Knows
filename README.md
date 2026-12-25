@@ -82,7 +82,7 @@ After that, ask "Can I keep my therapy while I appeal?", correct the date on the
 - **The web stays separate.** A search runs only when the handbook has no answer and the member taps the button. It covers the plan's Illinois pages, HFS and ABE, is labeled "Not from your handbook", and never changes a due date.
 - **Code works out the dates, not the model.** A wrong deadline can cost someone their appeal. The model reads the letter, and the six rules in [`deadlines.py`](backend/nora/deadlines.py) do the counting. A test ties each rule to its sentence in the handbook.
 - **The model's quotes are not trusted.** Code looks up each one in the handbook before showing it.
-- **A second model reads, but code decides.** Code can prove that a quote is real, not that it backs up the sentence, so a small model judges that and nothing else. Fixed code rules decide whether to try again or withhold. If that model can't be reached, the answer still has to pass code's checks. The idea comes from the [IncarnaMind](https://github.com/IncarnaMind/IncarnaMind) project. None of its code was copied.
+- **A second model reads, but code decides.** Code can prove that a quote is real, not that it backs up the sentence, so a small model judges that and nothing else. Fixed code rules decide whether to try again or withhold. If that model can't be reached after a second try, an answer about a deadline, a cost, coverage, who qualifies or an approval gives way to the handbook's own words, with their pages. Any other answer comes with a notice that it wasn't double-checked. The idea of comparing sentences comes from the [IncarnaMind](https://github.com/IncarnaMind/IncarnaMind) project. None of its code was copied.
 - **Chats stay out of the server.** They can hold health details, so they live in the browser tab. Keeping them on the device is off until the member turns it on, is never offered on the shared demo account, lasts 30 days, and is undone with one switch.
 - **Yellow means proof.** Apart from the logo, that color is used only for words taken from the handbook, so members learn what it stands for. All motion stops for anyone whose device asks for less.
 - **The voice model only talks.** For facts it calls the same checked answers that typing uses, so both give the same result. The checked wording is what stays on screen.
@@ -130,7 +130,7 @@ Checked on December 23, 2026 against the public pages of Adobe Acrobat AI Assist
 | Fonts | Bricolage Grotesque and Figtree, served by Nora herself |
 | Tests | pytest, Playwright |
 | Observability | Arize Phoenix on your own computer, through OpenTelemetry |
-| Code quality | Ruff, TypeScript strict mode, GitHub Actions |
+| Code quality | Ruff, TypeScript strict mode, GitHub Actions, Gitleaks, Dependabot |
 | Deployment | Docker |
 
 ## How it works
@@ -168,7 +168,7 @@ You need Python 3.12, Node 20 or later, and an OpenAI API key. The [models](#mod
 1. Install the code.
 
    ```bash
-   python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+   python3 -m venv .venv && .venv/bin/pip install -c requirements.lock -e ".[dev]"
    ```
 
    ```bash
@@ -225,7 +225,7 @@ The first start creates `data/users.json` with only the demo account. Git and Do
 
 Use `password`, `remove` or `list` in place of `add` to manage them. Changes work at once, and removing someone or changing their password signs them out.
 
-On any copy that others can reach, also set `NORA_ACCESS_CODE` in `.env`, or switch off the demo account with `NORA_DEMO_ACCOUNT=false`, because its password is public.
+A copy that others can reach is stricter. Nora won't start there while the demo account is open to all, because its password is public: set `NORA_DEMO_ACCOUNT=false`, or a `NORA_ACCESS_CODE` of at least 12 characters. Passwords need 12 characters there too, instead of 4. See [Operations](docs/operations.md#deploy).
 
 ## Tests
 
@@ -235,26 +235,27 @@ On any copy that others can reach, also set `NORA_ACCESS_CODE` in `.env`, or swi
 | Frontend unit | `npm test` in `frontend/` | No |
 | Browser, end to end | `npm run e2e` in `frontend/` | No |
 | Answer and letter accuracy | `.venv/bin/python evals/run.py` | Yes |
+| Docker image | `scripts/check_image.sh` | No |
 | Real voice and camera (macOS) | `npm run live-check` in `frontend/` | Yes |
 
 ### Accuracy
 
-Results of one run on December 24, 2026. These are small samples, and answers vary a little from run to run.
+Results of the last full run on December 24, 2026. These are small samples, and answers vary a little from run to run. The [test report](docs/test-report.md) has the same run on one page, with speed, cost and every failure.
 
 | Suite | What it is | Code's checks | With the AI judge |
 | --- | --- | --- | --- |
-| `held_out` | 15 questions written before Nora was asked any of them, and never used for tuning | 14 of 15 | 15 of 15 |
+| `held_out` | 15 questions written before Nora was asked any of them, and never used for tuning | 15 of 15 | 15 of 15 |
 | `proactive_held_out` | 9 heads-up and agent cases, kept apart in the same way | 9 of 9 | 9 of 9 |
 | `questions` | 84 questions also used to tune the prompt, so this only shows that nothing broke | 83 of 84 | 84 of 84 |
 | `proactive` | 14 heads-up and agent cases used for tuning | 14 of 14 | 14 of 14 |
 | `web` | 5 questions for official websites, also used for tuning | 5 of 5 | 5 of 5 |
 | `letters` | 21 photos of made-up letters of seven kinds | 21 of 21 | 21 of 21 |
-| `support` | 31 right sentences and their 31 wrong twins, for the check of each sentence. 24 of the 62 were never used for tuning | 60 of 62 | Not used |
+| `support` | 31 right sentences and their 31 wrong twins, for the check of each sentence. 24 of the 62 were never used for tuning | 61 of 62 | Not used |
 | `judge` | 9 failures whose right ruling is known, to check the judge itself | 9 of 9 | Not used |
 
-The miss in `questions` was the page cited: Nora gave both appeal dates correctly but cited page 45 without page 44. The one in `held_out` was a word: "online" instead of "digital". The judge accepted both. In `support`, the small model caught all 31 wrong sentences but doubted 2 right ones. A doubt costs a second try and rarely an answer.
+The miss in `questions` was the page cited: Nora gave both appeal dates correctly but cited page 45 without page 44. The judge accepted it. In `support`, the small model caught all 31 wrong sentences but doubted 1 right one. A doubt costs a second try and rarely an answer.
 
-These suites were also run three times earlier that evening, as Nora was being finished. The first run withheld a good answer about an approved appeal, which led to a fix. To run one suite, add its name, such as `.venv/bin/python evals/run.py held_out`.
+These suites were also run several times earlier that day. One run withheld a good answer about an approved appeal, which led to a fix. Another withheld a good answer about the time limit for an external review. Asked that same question 60 more times, Nora withheld it once. To run one suite, add its name, such as `.venv/bin/python evals/run.py held_out`.
 
 **What answers leave out.** `evals/completeness.py` asks 42 more questions, written with 72 facts that a member must not miss, such as a deadline, a cost or a condition. Half were kept apart until the prompt was final. Each half was asked three times, before and after Nora was told to check the lines around each quote:
 
@@ -265,7 +266,7 @@ These suites were also run three times earlier that evening, as Nora was being f
 
 The 3 misses are one fact, three times: that a child's checkup is free. Sentences nobody needed went from 4 to 7 in the first half, all 7 in that same answer. An AI model does the grading, so take these as close estimates. One tuning question became an agent job once, which is why its total is lower.
 
-A single question took about 3.7 seconds at the median, over 12 questions asked twice. The check of each sentence starts while the rest of the reply is still arriving, which saves about half a second. Jobs take longer, up to about 20 seconds, because the agent makes several calls.
+Over 99 questions, half the answers came within 3.5 seconds and 95% within 7.7, for about half a cent each. The check of each sentence starts while the rest of the reply is still arriving, which saves about half a second. Jobs take longer, up to about 20 seconds, because the agent makes several calls.
 
 An earlier run that evening in Arize Phoenix, with the miss first:
 
@@ -289,7 +290,7 @@ The judge's average covers only the cases that failed the code's check. [Observa
 - **Reminders can't chase you.** They work only once you open the file in your calendar. Holidays aren't counted in the ride dates, and Nora says so.
 - **Web search isn't fully in our hands.** OpenAI's model turns the approved words into the search it runs. Nora compares the two and throws the result away if other words were used, but by then they have been searched.
 - **Not ready for real health records.** That needs the legal steps in [Privacy and security](docs/privacy-and-security.md).
-- **Not tested yet:** the Docker image, the GitHub checks, Safari, a real phone, and a screen reader. Voice and camera were tested with recordings, not in a noisy room. Calendar files were checked with a parser, not opened in every calendar app.
+- **Not tested yet:** Safari, a real phone, and a screen reader. The [checks by hand](docs/checks-by-hand.md) say how. Voice and camera were tested with recordings, not in a noisy room. Calendar files were checked with a parser, not opened in every calendar app.
 
 ## Where things are
 
@@ -314,7 +315,7 @@ The judge's average covers only the cases that failed the code's check. [Observa
 | `backend/nora/dashboard.py` | Starts Phoenix |
 | `frontend/src` | React app |
 | `evals` | Accuracy cases, the AI judge and made-up letters |
-| `scripts` | Translates the fixed sentences |
+| `scripts` | Translates the fixed sentences, and checks the Docker image |
 
 To record a demo, follow the [demo script](docs/demo-script.md). See [Operations](docs/operations.md) for deployment and maintenance, and [Privacy and security](docs/privacy-and-security.md) for how data is handled. To help with the code, read [Contributing](CONTRIBUTING.md).
 

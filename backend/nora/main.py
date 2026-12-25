@@ -36,7 +36,7 @@ from nora.handbook.models import FORMAT, Handbook, Picture, Section
 from nora.letters.reader import LetterReader, LetterReading
 from nora.live.broker import LiveBroker
 from nora.openai_client import AssistantError, check_models, make_client
-from nora.sessions import Sessions, SessionState, SignIn, warn_if_open
+from nora.sessions import Sessions, SessionState, SignIn, refuse_if_open
 from nora.spending import Budget
 from nora.users import UsersError, for_settings
 from nora.websearch import WebRequest, WebResult, WebSearch
@@ -45,7 +45,7 @@ log = logging.getLogger(__name__)
 
 # Raise this with API_VERSION in frontend/src/lib/api.ts whenever a request or reply changes.
 # The page refuses to work with a server of another version, instead of giving wrong answers.
-API_VERSION = 8
+API_VERSION = 9
 
 NO_KEY = "Nora needs an OpenAI key. Add OPENAI_API_KEY to the .env file, then restart."
 
@@ -177,8 +177,8 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         """Load everything once at the start, and close live sessions at the end."""
+        refuse_if_open(settings)
         tracing.start(settings)
-        warn_if_open(settings)
         try:
             users.set_up()
             users.all()

@@ -32,8 +32,8 @@ from nora.agent.model import TOO_MANY_STEPS, CarefulModel
 from nora.agent.tools import make_tools, proposal_for
 from nora.answers.engine import UNVERIFIED, AnswerEngine, get_help, known_card
 from nora.answers.prompts import fix_request
-from nora.answers.schemas import CODES, Answer, ModelAnswer, ModelCitation, Status
-from nora.answers.support import SupportChecker
+from nora.answers.schemas import CODES, Answer, ModelAnswer, ModelCitation, Status, Support
+from nora.answers.support import SupportChecker, Unchecked, only_quotes
 from nora.answers.verify import Known, check
 from nora.appeals import AppealWriter
 from nora.appointments import plan_in_words
@@ -220,14 +220,14 @@ class JobRunner:
         if job.appeal and job.appeal.crisis:
             return self._help(job, CODES[job.language] if job.language else "en")
         reply: AgentReply = result.final_output
-        text, citations, problems = await self._check(job, reply)
+        text, citations, problems, support = await self._check(job, reply)
         if problems and reply.status != "emergency" and job.model_calls < MAX_MODEL_CALLS:
             log.warning("job_retry problems=%d", len(problems))
             again = [*result.to_input_list(), {"role": "user", "content": fix_request(problems)}]
             result = await self._run(job, again)
             if not result.interruptions:  # a correction must not turn into a new draft
                 reply = result.final_output
-                text, citations, problems = await self._check(job, reply)
+                text, citations, problems, support = await self._check(job, reply)
         if reply.status == "emergency":
             return self._help(job, reply.language)
         if problems:
@@ -235,9 +235,14 @@ class JobRunner:
             answer = self._cards(job, Status.NOT_IN_HANDBOOK, UNVERIFIED, reply.language)
             answer.verified = False
         else:
-            job.did("check")
+            if support == Support.CHECKED:
+                job.did("check")
+            else:
+                log.warning("job_answer_not_compared shown=%s", support.value)
+            if support == Support.QUOTES_ONLY:
+                text = only_quotes(citations)
             answer = self._cards(job, Status(reply.status), text, reply.language)
-            answer.citations = citations
+            answer.citations, answer.support = citations, support
         return JobResult(
             state="done", proposal=job.agreed, answer=answer, appeal=job.appeal, steps=job.steps
         )
@@ -273,11 +278,18 @@ class JobRunner:
             trace.note(citations=len(citations), problems=len(problems))
             if problems:
                 trace.fail("the draft failed the check")
+        support = Support.CHECKED
         if not problems:
-            doubts = await self._support.doubts(text, citations, known.facts)
-            # Only a real contradiction is worth another turn of the agent, which is slow.
-            problems = [str(d) for d in doubts if d.serious]
-        return text, citations, problems
+            try:
+                doubts = await self._support.doubts(text, citations, known.facts)
+                # Only a real contradiction is worth another turn of the agent, which is slow.
+                problems = [str(d) for d in doubts if d.serious]
+            except Unchecked:
+                # Jobs are about appeals and visits, so a statement is always risky. A question to
+                # the member isn't one, and without it the job could not go on.
+                asking = reply.status == "needs_detail"
+                support = Support.UNCHECKED if asking else Support.QUOTES_ONLY
+        return text, citations, problems, support
 
     @staticmethod
     def _cards(job: Job, status: Status, text: str, language: str) -> Answer:

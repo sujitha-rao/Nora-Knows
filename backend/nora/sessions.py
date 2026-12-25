@@ -10,12 +10,11 @@ import secrets
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
-from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from nora.config import Settings
+from nora.config import MIN_HOSTED_PASSWORD, Settings
 from nora.users import DEMO, MAX_NAME, MAX_PASSWORD, User, Users, UsersError, tidy
 
 log = logging.getLogger(__name__)
@@ -162,12 +161,18 @@ class Sessions:
         )
 
 
-def warn_if_open(settings: Settings) -> None:
-    """Say so when a copy that others can reach lets everyone in."""
-    hosts = {urlsplit(origin).hostname for origin in settings.allowed_origins}
-    hosted = hosts - {"localhost", "127.0.0.1", "::1"}
-    if hosted and settings.demo_account and not settings.access_code.get_secret_value().strip():
-        log.warning(
-            "anyone_can_sign_in reason=demo_account_is_public "
-            "fix='set NORA_ACCESS_CODE, or NORA_DEMO_ACCOUNT=false'"
+class UnsafeSettings(RuntimeError):
+    """These settings would let anyone in, so Nora must not start."""
+
+
+def refuse_if_open(settings: Settings) -> None:
+    """Stop a copy that others can reach from starting while everyone knows a way in."""
+    code = settings.access_code.get_secret_value().strip()
+    if settings.is_hosted and settings.demo_account and len(code) < MIN_HOSTED_PASSWORD:
+        log.error("refused_to_start reason=demo_account_is_public")
+        raise UnsafeSettings(
+            "Nora did not start: others can reach this copy, and everyone knows the demo "
+            f"account's password. Set NORA_DEMO_ACCOUNT=false, or set NORA_ACCESS_CODE to at "
+            f"least {MIN_HOSTED_PASSWORD} characters. Only trying the Docker image on your own "
+            "computer? Set NORA_HOSTED=false."
         )
