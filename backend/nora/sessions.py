@@ -53,6 +53,8 @@ class SessionState(BaseModel):
     member_id: str = ""  # random, for keeping saved dates apart in one browser
     shared_account: bool = False  # the demo account, which anyone may use
     uploads: bool = False  # may this person ask about a PDF of their own?
+    uploads_offered: bool = False  # uploading is switched on here, for some accounts at least
+    demo_uploads: bool = False  # the demo account may upload too
 
 
 @dataclass(frozen=True)
@@ -153,8 +155,14 @@ class Sessions:
 
     def may_upload(self, user: User | None) -> bool:
         """May this person upload PDFs? Not on a hosted demo account, which strangers could use."""
-        shared = user is not None and tidy(user.name) == DEMO
-        return self._uploads and user is not None and not (shared and self._hosted)
+        if user is None or not self._uploads:
+            return False
+        return self._demo_may_upload if tidy(user.name) == DEMO else True
+
+    @property
+    def _demo_may_upload(self) -> bool:
+        """Only on a copy that nobody else can reach, because everyone knows its password."""
+        return self._uploads and not self._hosted
 
     def state(self, user: User | None) -> SessionState:
         """Describe this for the page."""
@@ -167,6 +175,8 @@ class Sessions:
             member_id=user.id if user else "",
             shared_account=shared,
             uploads=self.may_upload(user),
+            uploads_offered=self._uploads,
+            demo_uploads=self._demo_may_upload,
         )
 
 

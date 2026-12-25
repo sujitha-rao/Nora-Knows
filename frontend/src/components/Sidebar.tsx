@@ -15,6 +15,8 @@ interface Props {
   /** The panel lies over the page, so the page behind it is out of reach. */
   over: boolean;
   /** Chats are kept on this device. */
+  /** The maximized handbook covers it. */
+  behind: boolean;
   keeping: boolean;
   /** The browser has no room to save more. */
   full: boolean;
@@ -37,7 +39,7 @@ function dayOf(updated: number): string {
 
 /** Narrow, it is a strip of buttons. Open, it also lists the chats. */
 export function Sidebar(props: Props) {
-  const { chats, activeId, open, over, keeping, full, onToggle, onNew, onOpen, onDelete, onKeep, onSignOut } = props;
+  const { chats, activeId, open, over, behind, keeping, full, onToggle, onNew, onOpen, onDelete, onKeep, onSignOut } = props;
   const { name, shared } = useContext(MemberContext);
   const [leaving, setLeaving] = useState<Chat | null>(null); // the chat that may be deleted
   const [blocked, setBlocked] = useState(false);
@@ -86,6 +88,7 @@ export function Sidebar(props: Props) {
   return (
     <nav
       className={`sidebar ${open ? "open" : ""}`}
+      inert={behind}
       aria-label="Chats"
     >
       <div className="panel">

@@ -11,6 +11,7 @@ anyio==4.16.0
     #   fastapi
     #   httpx
     #   httpx2
+    #   langsmith
     #   mcp
     #   openai
     #   sse-starlette
@@ -24,7 +25,7 @@ certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
-    #   openai-agents
+    #   langchain-core
     #   requests
 cffi==2.1.1 ; platform_python_implementation != 'PyPy'
     # via cryptography
@@ -43,12 +44,12 @@ cryptography==51.0.1
     # via
     #   pdfminer-six
     #   pyjwt
+distro==1.9.0
+    # via langsmith
 fastapi==0.168.4
     # via nora-knows (pyproject.toml)
 googleapis-common-protos==1.76.0
     # via opentelemetry-exporter-otlp-proto-http
-griffelib==2.5.0
-    # via openai-agents
 h11==0.16.0
     # via
     #   httpcore
@@ -61,12 +62,15 @@ httpcore2==2.18.2 ; sys_platform != 'emscripten'
 httptools==0.9.0
     # via uvicorn
 httpx==0.29.0
-    # via nora-knows (pyproject.toml)
+    # via
+    #   nora-knows (pyproject.toml)
+    #   langchain-core
+    #   langgraph-sdk
 httpx2==2.18.2
     # via
+    #   langsmith
     #   mcp
     #   openai
-    #   openai-agents
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
     # via httpx2
 idna==3.22
@@ -79,21 +83,47 @@ iniconfig==2.3.1
     # via pytest
 jiter==0.21.0
     # via openai
+jsonpatch==1.49
+    # via langchain-core
+jsonpointer==3.13
+    # via
+    #   jsonpatch
+    #   langchain-core
 jsonschema==4.26.0
     # via mcp
 jsonschema-specifications==2025.9.1
     # via jsonschema
-mcp==2.4.1
+langchain-core==1.9.6
     # via
-    #   nora-knows (pyproject.toml)
-    #   openai-agents
+    #   langgraph
+    #   langgraph-checkpoint
+    #   langgraph-prebuilt
+    #   langgraph-sdk
+langchain-protocol==0.0.22
+    # via
+    #   langchain-core
+    #   langgraph-sdk
+langgraph==1.3.6
+    # via nora-knows (pyproject.toml)
+langgraph-checkpoint==4.4.2
+    # via
+    #   langgraph
+    #   langgraph-prebuilt
+langgraph-prebuilt==1.2.0
+    # via langgraph
+langgraph-sdk==0.4.17
+    # via langgraph
+langsmith==0.18.3
+    # via langchain-core
+mcp==2.4.1
+    # via nora-knows (pyproject.toml)
 mcp-types==2.4.1
     # via mcp
-openai==3.76.1
+meteorjson==3.13.0
     # via
-    #   nora-knows (pyproject.toml)
-    #   openai-agents
-openai-agents==0.30.0
+    #   langgraph-sdk
+    #   langsmith
+openai==3.76.1
     # via nora-knows (pyproject.toml)
 opentelemetry-api==1.46.2
     # via
@@ -122,8 +152,13 @@ opentelemetry-sdk==1.46.2
     #   opentelemetry-exporter-otlp-proto-http
 opentelemetry-semantic-conventions==0.67b2
     # via opentelemetry-sdk
+ormsgpack==1.13.1
+    # via langgraph-checkpoint
 packaging==26.4
-    # via pytest
+    # via
+    #   langchain-core
+    #   langsmith
+    #   pytest
 pdfminer-six==20260107
     # via pdfplumber
 pdfplumber==0.11.11
@@ -147,10 +182,12 @@ pydantic==2.14.4
     # via
     #   nora-knows (pyproject.toml)
     #   fastapi
+    #   langchain-core
+    #   langgraph
+    #   langsmith
     #   mcp
     #   mcp-types
     #   openai
-    #   openai-agents
     #   pydantic-settings
 pydantic-core==2.50.5
     # via pydantic
@@ -159,9 +196,7 @@ pydantic-settings==2.16.4
 pygments==2.21.1
     # via pytest
 pyjwt==2.15.1
-    # via
-    #   mcp
-    #   openai-agents
+    # via mcp
 pypdfium2==5.16.0
     # via pdfplumber
 pytest==9.2.0
@@ -178,14 +213,13 @@ python-dotenv==1.2.4
     #   pydantic-settings
     #   uvicorn
 python-multipart==0.0.37
-    # via
-    #   mcp
-    #   openai-agents
+    # via mcp
 pywin32==312 ; sys_platform == 'win32'
     # via mcp
 pyyaml==6.0.5
     # via
     #   nora-knows (pyproject.toml)
+    #   langchain-core
     #   uvicorn
 referencing==0.37.0
     # via
@@ -195,9 +229,12 @@ reportlab==5.2.0
     # via nora-knows (pyproject.toml)
 requests==2.34.2
     # via
-    #   openai-agents
+    #   langsmith
     #   opentelemetry-exporter-http-transport
     #   opentelemetry-exporter-otlp-proto-http
+    #   requests-toolbelt
+requests-toolbelt==1.0.0
+    # via langsmith
 rpds-py==2026.12.2
     # via
     #   jsonschema
@@ -205,15 +242,18 @@ rpds-py==2026.12.2
 ruff==0.17.8
     # via nora-knows (pyproject.toml)
 sniffio==1.3.1
-    # via openai
+    # via
+    #   langsmith
+    #   openai
 sse-starlette==4.0.1
     # via mcp
 starlette==1.11.2
     # via
     #   fastapi
     #   mcp
-    #   openai-agents
     #   sse-starlette
+tenacity==9.2.1
+    # via langchain-core
 truststore==0.10.5 ; sys_platform != 'emscripten'
     # via
     #   httpcore2
@@ -223,10 +263,12 @@ typing-extensions==4.16.0
     #   anyio
     #   fastapi
     #   httpx2
+    #   langchain-core
+    #   langchain-protocol
+    #   langsmith
     #   mcp
     #   mcp-types
     #   openai
-    #   openai-agents
     #   opentelemetry-api
     #   opentelemetry-exporter-otlp-proto-http
     #   opentelemetry-sdk
@@ -247,9 +289,11 @@ typing-inspection==0.4.5
 tzdata==2026.6
     # via nora-knows (pyproject.toml)
 urllib3==2.8.1
+    # via requests
+uuid-utils==1.3.0
     # via
-    #   openai-agents
-    #   requests
+    #   langchain-core
+    #   langsmith
 uvicorn==0.58.0
     # via
     #   nora-knows (pyproject.toml)
@@ -260,5 +304,12 @@ watchfiles==1.3.0
     # via uvicorn
 websockets==17.4
     # via
-    #   openai-agents
+    #   langgraph-sdk
+    #   langsmith
     #   uvicorn
+xxhash==4.1.0
+    # via
+    #   langgraph
+    #   langsmith
+zstandard==0.26.0
+    # via langsmith

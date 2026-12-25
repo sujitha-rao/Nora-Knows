@@ -80,6 +80,18 @@ export const place = (m: Box): CSSProperties => ({
 
 /** Pages are drawn at twice their size so text stays sharp on high-resolution screens. */
 const DRAW_SCALE = 2;
+/** The dots across a page in the maximized pane, where the same print is shown larger. */
+const LARGE_DOTS = 2200;
+/** The most dots for each point of the page, so a very narrow page doesn't use too much memory. */
+const LARGEST_SCALE = 4;
+/** How finely to draw a page. A page that is already wide needs no more than usual. */
+const drawScale = (width: number, large: boolean) =>
+  large ? Math.max(DRAW_SCALE, Math.min(LARGEST_SCALE, LARGE_DOTS / width)) : DRAW_SCALE;
+/** The highlighter moves down the page, line after line. A long list of marks doesn't take any longer. */
+const LINE_MS = 90;
+const LAST_LINE_MS = 540;
+/** When a mark starts to be drawn. */
+const drawnAfter = (line: number): CSSProperties => ({ animationDelay: `${100 + Math.min(line * LINE_MS, LAST_LINE_MS)}ms` });
 /** How long marks take to fade once they are cleared. The same as in the style sheet. */
 const FADE_MS = 250;
 
@@ -91,6 +103,8 @@ interface Props {
   target?: PageTarget;
   /** Width on screen divided by width in PDF points. */
   scale: number;
+  /** The pane fills the window, so draw the page with more detail. */
+  large: boolean;
   busy: boolean;
   /** Called with how far down the page the quote sits, from 0 to 1. */
   onFound: (pdfPage: number, at: number) => void;
@@ -131,7 +145,7 @@ export const PdfPage = memo(function PdfPage({ page, scale, children, ...rest }:
 
 /** Draws the page and its words. Unmounting frees the memory they use. */
 function PageContent(props: Omit<Props, "scale" | "children">) {
-  const { page, highlights, target, busy, pictures, onFound, onPick, onExplain } = props;
+  const { page, highlights, target, busy, large, pictures, onFound, onPick, onExplain } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const spans = useRef<HTMLElement[]>([]); // one element per piece of text, in the same order
@@ -139,11 +153,9 @@ function PageContent(props: Omit<Props, "scale" | "children">) {
   const [quoteMarks, setQuoteMarks] = useState<NumberedMark[]>([]);
   const cleared = !highlights?.length; // the marks still here are fading away
 
-  // Draw the picture, then lay invisible text over it so it can be selected and read aloud.
+  // Draw the picture, and again with more or less detail when the pane is maximized or restored.
   useEffect(() => {
-    let stale = false;
-    const base = page.proxy.getViewport({ scale: 1 });
-    const view = page.proxy.getViewport({ scale: DRAW_SCALE });
+    const view = page.proxy.getViewport({ scale: drawScale(page.width, large) });
     const element = canvas.current!;
     element.width = view.width;
     element.height = view.height;
@@ -152,7 +164,13 @@ function PageContent(props: Omit<Props, "scale" | "children">) {
     task.promise.catch((error) => {
       if (error?.name !== "RenderingCancelledException") console.warn("page_not_drawn", page.pdfPage);
     });
+    return () => task.cancel();
+  }, [page, large]);
 
+  // Lay invisible text over the picture so it can be selected and read aloud.
+  useEffect(() => {
+    let stale = false;
+    const base = page.proxy.getViewport({ scale: 1 });
     (async () => {
       const content = await page.proxy.getTextContent();
       if (stale) return;
@@ -180,10 +198,7 @@ function PageContent(props: Omit<Props, "scale" | "children">) {
     })().catch(() => {
       if (!stale) console.warn("page_text_not_loaded", page.pdfPage);
     });
-    return () => {
-      stale = true;
-      task.cancel();
-    };
+    return () => void (stale = true);
   }, [page]);
 
   // Mark what an answer quoted, and report where it is so the handbook can scroll there.
@@ -251,7 +266,7 @@ function PageContent(props: Omit<Props, "scale" | "children">) {
         <span
           key={i}
           className={["mark", m.active && "active", m.outline && "outline", cleared && "cleared"].filter(Boolean).join(" ")}
-          style={place(m)}
+          style={{ ...place(m), ...drawnAfter(i) }}
         />
       ))}
       {quoteMarks.map(
@@ -261,7 +276,7 @@ function PageContent(props: Omit<Props, "scale" | "children">) {
             <span
               key={i}
               className={m.active ? "mark-number active" : "mark-number"}
-              style={{ left: `${m.left}%`, top: `${m.top}%` }}
+              style={{ left: `${m.left}%`, top: `${m.top}%`, ...drawnAfter(i) }}
               aria-hidden="true"
             >
               {m.number}
