@@ -50,6 +50,7 @@ OpenAI prices on December 23, 2026:
 | Part | Price |
 | --- | --- |
 | Typed answer | Under 1 cent when the handbook is cached, about 6 cents when it isn't |
+| Question about an uploaded PDF | About a quarter of a cent for a few pages. At the largest size, 21 cents for the first and 1 cent for each one soon after |
 | Comparing its sentences with their quotes | Under a tenth of a cent |
 | Appeal or appointment job | About 2 cents, for several calls |
 | Checking official websites | About 3 cents, including OpenAI's 1 cent search fee |
@@ -99,6 +100,9 @@ Every reply carries an `X-Request-ID` header that matches a log line. Logs hold 
 | `support_check_failed attempt=1` | The small model failed or took over 6 seconds. It gets one more try |
 | `answer_not_compared shown=quotes_only` | Both tries failed, and the answer was risky. The handbook's own words were shown instead |
 | `answer_not_compared shown=unchecked` | Both tries failed, but nothing in the answer was risky. It was shown with a notice |
+| `document_refused reason=...` | An uploaded PDF couldn't be used: `not_a_pdf`, `locked`, `damaged`, `scanned`, `garbled`, `too_slow`, `too_many_pages` or `too_long`. The person was told why |
+| `document_answer_retry`, `document_answer_rejected` | An answer about an uploaded PDF failed its checks once, or twice and was withheld |
+| "limit for uploaded PDFs" in a message | Uploads have used their half of the daily cap. The handbook still works |
 | `claims_not_named` | Nobody could say what kinds of fact that answer stated, so it counted as risky |
 | `Nora has reached` in a message | The daily cap is spent. It clears at midnight Chicago time |
 | An answer that takes over 30 seconds | It is stopped, and the member is asked to try again. Change with `NORA_OPENAI_TIMEOUT_S` |
@@ -106,6 +110,14 @@ Every reply carries an `X-Request-ID` header that matches a log line. Logs hold 
 | `cached=0` on most answers | The prompt start is changing between requests, which raises cost |
 
 To see where time and money go, or which answers were withheld, use the [Phoenix dashboard](observability.md).
+
+## Uploaded PDFs
+
+Everything about them is in `backend/nora/documents`. Switch them off with `NORA_UPLOADS=false`. The limits are settings too, in `config.py`: `NORA_MAX_PDF_PAGES`, `NORA_MAX_PDF_CHARACTERS`, `NORA_MAX_PDF_BYTES`, `NORA_PDF_SECONDS`, `NORA_PDF_IDLE_S`, `NORA_UPLOADS_PER_HOUR` and `NORA_UPLOADS_BUDGET_SHARE`. If you change the first or third, change `frontend/src/lib/pdf.ts` as well, which tells people the limits.
+
+Characters are counted as English letters. Digits, Chinese and some other scripts count for more, because they cost more to read. Before raising that limit, run `.venv/bin/python evals/uploads.py --size`: a slow first answer is stopped after 30 seconds, and over 272,000 tokens OpenAI charges double. After changing the prompt or the reader, run `.venv/bin/python evals/uploads.py`.
+
+Watch for new versions of `pdfplumber` and `pdfminer.six`, which read files from strangers. The texts are held in memory, so they are gone after a restart. The page then sends the PDF again by itself, if its tab is still open.
 
 ## Changing what Nora does unasked
 

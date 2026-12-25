@@ -103,7 +103,9 @@ export function Sidebar(props: Props) {
             {listed.map((chat) => (
               <li key={chat.id} className={chat.id === activeId ? "here" : ""}>
                 <button className="chat" aria-current={chat.id === activeId ? "true" : undefined} onClick={() => onOpen(chat.id)}>
-                  <span className="title" dir="auto">{titleOf(chat)}</span>
+                  <span className="title" dir="auto">
+                    {chat.pdf && <b className="pdf-tag">PDF</b>} {titleOf(chat)}
+                  </span>
                   <span className="when">
                     {chat.doing ? `${chat.doing}…` : chat.unread ? <b>New answer</b> : dayOf(chat.updated)}
                   </span>
@@ -155,7 +157,7 @@ export function Sidebar(props: Props) {
         <h2 id="delete-title">Delete this chat?</h2>
         <p>
           {leaving && <strong dir="auto">{titleOf(leaving)}</strong>} Its messages, letter and due dates will be gone for
-          good. Print it first if you need it.
+          good. {leaving?.pdf && "Nora's server deletes the words of the PDF too. "}Print it first if you need it.
         </p>
         <div className="choices">
           <button className="primary" onClick={confirmDelete}>

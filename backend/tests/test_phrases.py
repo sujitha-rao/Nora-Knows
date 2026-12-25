@@ -7,6 +7,9 @@ from nora import appointments, headsups, websearch
 from nora.agent import model, runner
 from nora.answers.support import ONLY_QUOTES
 from nora.config import ROOT
+from nora.documents import engine as documents
+from nora.documents import limits
+from nora.spending import SHARE_REACHED
 
 SENTENCES = [
     ONLY_QUOTES,
@@ -30,6 +33,14 @@ SENTENCES = [
     websearch.HEALTH,
     websearch.APPEALS,
     websearch.LENGTH,
+    *limits.MESSAGES.values(),
+    limits.TOO_BIG,
+    limits.BUSY,
+    limits.GONE,
+    limits.NOT_ALLOWED,
+    SHARE_REACHED,
+    documents.UNVERIFIED,
+    documents.ONLY_QUOTES,
     "Nora could not do that job just now. Please try again.",
     "Nora could not check the websites just now. Please try again.",
 ]

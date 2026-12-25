@@ -27,6 +27,10 @@ export interface Message {
   passage?: Passage;
   /** An error message. It is shown, but never sent to the model. */
   problem?: boolean;
+  /** Only for the person, such as what was read in their PDF. It is never sent to the model. */
+  note?: boolean;
+  /** Questions to try, shown as buttons until something else is said. */
+  tries?: string[];
   /** Nora could not answer, so show 911 and 988 in case it was urgent. */
   help?: boolean;
   /** What Nora said aloud while giving this answer. Set, even if empty, when she is on a call. */
@@ -248,7 +252,7 @@ export const placeOf = ({ page }: { page: number | null }) => (page ? `page ${pa
 /** What the model needs to remember, including what was only shown on screen. */
 export function toHistory(messages: Message[]): Turn[] {
   return messages
-    .filter((m) => !m.problem && !m.web && m.text.trim())
+    .filter((m) => !m.problem && !m.note && !m.web && m.text.trim())
     .slice(-10)
     .map((m) => {
       const card = cardOf(m);

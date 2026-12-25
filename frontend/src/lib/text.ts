@@ -16,6 +16,22 @@ export function say(code: string, english: string, values: Record<string, string
   return text.replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
 }
 
+/** Messages from the server that come with a number already in them. */
+const WITH_NUMBERS = [
+  "That file is too large. Please use a PDF of up to {n} MB.",
+  "This PDF has {pages} pages. I can read up to {n}.",
+];
+/** An error message in the member's language, whether or not it holds numbers. */
+export function sayError(code: string, message: string): string {
+  for (const template of WITH_NUMBERS) {
+    const names = [...template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
+    const pattern = template.replace(/[.?]/g, "\\$&").replace(/\{\w+\}/g, "(\\d+)");
+    const found = message.match(new RegExp(`^${pattern}$`));
+    if (found) return say(code, template, Object.fromEntries(names.map((name, i) => [name, found[i + 1]!])));
+  }
+  return say(code, message);
+}
+
 /** The code for a language's name, such as "es" for "Spanish". */
 export const codeOf = (name: string) => LANGUAGES.find((l) => l.name === name)?.code;
 /** The name for a language's code, if it is one a member can choose. */

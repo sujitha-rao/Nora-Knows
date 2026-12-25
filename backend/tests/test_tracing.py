@@ -10,11 +10,13 @@ from fastapi.testclient import TestClient
 from nora import tracing
 from nora.appeals import ModelReason
 from nora.config import Settings
+from nora.documents.engine import DocumentDraft
 from nora.handbook.ingest import ingest
 from nora.letters.reader import ModelLetter
 from nora.main import create_app
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from tests import uploads
 from tests.conftest import draft, sign_in
 from tests.test_api import photo
 
@@ -106,6 +108,28 @@ def test_content_can_be_kept_for_made_up_data_but_photos_never(traced, fake_open
     everything = " ".join(s.to_json() for s in steps())
     assert SECRET in everything
     assert "base64" not in everything
+
+
+def test_an_uploaded_pdf_is_never_recorded(traced, fake_openai):
+    """Someone's own document stays out of the traces, even when content is kept."""
+    client, steps = traced(trace_content=True)
+    key = client.post("/api/document", content=uploads.lease()).json()["id"]
+    fake_openai.queue = [
+        DocumentDraft(
+            status="answered",
+            answer=f"The rent is $950 a month {SECRET} [1].",
+            citations=[{"page": 1, "quote": "The rent is $950 a month"}],
+            language="en",
+            follow_ups=[SECRET],
+        ),
+        ValueError(SECRET),
+    ]
+    for _ in range(2):  # the second fails with the secret in the error message
+        client.post(f"/api/document/{key}/ask", json={"question": f"What is the rent? {SECRET}"})
+    found = steps()
+    assert len(found) > 2  # the work itself is still recorded
+    everything = " ".join(s.to_json() for s in found)
+    assert SECRET not in everything and "$950" not in everything and "Sample" not in everything
 
 
 def test_words_never_go_to_another_computer(traced, fake_openai, caplog):

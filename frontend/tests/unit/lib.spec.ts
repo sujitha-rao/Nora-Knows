@@ -9,11 +9,13 @@ import {
   add, addSpeech, addSpokenAnswer, correct, deadlineSummary, describeLetter, endSpeech, glue, memberLetter, onlySpoken, toHistory,
   type Message,
 } from "../../src/lib/conversation";
+import { canKeep, newChat, titleOf } from "../../src/lib/chats";
 import { findPieces, findWords } from "../../src/lib/highlight";
 import { LANGUAGES } from "../../src/lib/languages";
 import { LiveSession } from "../../src/lib/live";
+import { MAX_MB, readNote, whyNot, type OpenPdf } from "../../src/lib/pdf";
 import { pickVoice } from "../../src/lib/speech";
-import { answerText, deadlineLines, mentionsHelp, NOT_CHECKED, say, splitLine } from "../../src/lib/text";
+import { answerText, deadlineLines, mentionsHelp, NOT_CHECKED, say, sayError, splitLine } from "../../src/lib/text";
 import { TRANSLATIONS } from "../../src/lib/translations";
 import { sentenceAt, type Piece } from "../../src/lib/selection";
 import { runTool, type ToolContext } from "../../src/lib/tools";
@@ -469,4 +471,42 @@ test("only our own line above the quotes is translated", () => {
 
 test("the notice about an unchecked answer is in every language", () => {
   for (const { code } of LANGUAGES.filter((l) => l.code !== "en")) expect(say(code, NOT_CHECKED)).not.toBe(NOT_CHECKED);
+});
+
+test("a file that can't be a PDF, or is too large, is never sent", () => {
+  const small = { name: "lease.pdf", type: "application/pdf", size: 1000 };
+  expect(whyNot(small)).toBeUndefined();
+  // Some systems give no type, so the name counts too.
+  expect(whyNot({ ...small, name: "LEASE.PDF", type: "" })).toBeUndefined();
+  expect(whyNot({ name: "lease.docx", type: "application/msword", size: 1000 })).toContain("isn't a PDF");
+  expect(whyNot({ ...small, size: MAX_MB * 1024 * 1024 + 1 })).toContain("too large");
+});
+
+test("messages with numbers in them are translated too", () => {
+  const spanish = sayError("es", "This PDF has 140 pages. I can read up to 100.");
+  expect(spanish).toContain("140");
+  expect(spanish).toContain("100");
+  expect(spanish).not.toContain("This PDF");
+  expect(sayError("en", "That file is too large. Please use a PDF of up to 20 MB.")).toContain("20 MB");
+  // Words we don't know are shown as they are.
+  expect(sayError("es", "Something else")).toBe("Something else");
+});
+
+test("Nora names the pages of a PDF that she could not read", () => {
+  expect(readNote("en", { pages: 3, pictures: [] })).not.toContain("couldn't read");
+  expect(readNote("en", { pages: 3, pictures: [2, 3] })).toContain("because they are pictures: 2, 3.");
+});
+
+test("a chat about a PDF is named after it, and is never kept on the device", () => {
+  const pdf = { name: "lease.pdf" } as OpenPdf;
+  const messages = add([], { role: "user", text: "What is the rent?", channel: "typed" });
+  expect(canKeep({ ...newChat(), messages })).toBe(true);
+  expect(canKeep({ ...newChat(), messages, pdf })).toBe(false);
+  expect(titleOf({ messages, draft: "", pdf })).toBe("lease.pdf");
+});
+
+test("what Nora says about reading a PDF is not sent back to the model", () => {
+  let all = add([], { role: "nora", text: "I've read your PDF.", channel: "typed", note: true });
+  all = add(all, { role: "user", text: "What is the rent?", channel: "typed" });
+  expect(toHistory(all)).toEqual([{ role: "user", text: "What is the rent?" }]);
 });

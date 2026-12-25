@@ -6,23 +6,20 @@ A missing PDF is downloaded first. If Aetna's site refuses, save it with a brows
 import hashlib
 import json
 import logging
-import re
 import sys
 from pathlib import Path
 
 import pdfplumber
-from pdfplumber.table import Table
 
 from nora.config import get_settings
 from nora.handbook import download
 from nora.handbook.models import ChartRow, Handbook, Page, Picture, Section
+from nora.handbook.reading import page_text, strip_printed_number
 
 log = logging.getLogger(__name__)
 
 SECTION_TITLE_MIN_SIZE = 18  # points; section titles are 22 pt, body text is 12 pt
 SUBSECTION_MIN_SIZE = 13  # points
-MAX_CELL_WORDS = 25  # a longer cell holds prose, not a table entry
-COLUMN_JUMP = 40  # points; more than two lines back up the page
 
 
 class IngestError(RuntimeError):
@@ -56,78 +53,6 @@ def _headings(page: pdfplumber.page.Page) -> list[tuple[str, int, float]]:
             found.append((text, level, line["top"] / float(page.height)))
         previous_bottom = line["bottom"]
     return found
-
-
-def _is_bold(page: pdfplumber.page.Page, cell: tuple | None) -> bool:
-    """Is everything in this table cell bold, as in a heading?"""
-    chars = page.crop(cell).chars if cell else []
-    return bool(chars) and all("Bold" in char["fontname"] for char in chars)
-
-
-def _table_text(page: pdfplumber.page.Page, table: Table) -> str | None:
-    """A ruled table in the order a person reads it, or None if plain reading does as well.
-
-    Most tables are read row by row. A table with another bold heading lower down is really
-    several lists side by side, so there each column is read to its end.
-    """
-    rows = [[(cell or "").strip() for cell in row] for row in table.extract()]
-    if len(rows) < 2 or max(map(len, rows)) < 2:
-        return None
-    if any(len(cell.split()) > MAX_CELL_WORDS for row in rows for cell in row):
-        return None  # columns of prose, which _read handles
-    if any(_is_bold(page, cell) for row in table.rows[1:] for cell in row.cells):
-        return "\n".join(cell for column in zip(*rows, strict=True) for cell in column if cell)
-    lines: list[str] = []
-    for row in rows:
-        cells = [cell.split("\n") for cell in row if cell]
-        if len({len(cell) for cell in cells}) == 1:
-            lines += [" ".join(parts) for parts in zip(*cells, strict=True)]
-        else:  # one label beside several lines
-            lines += " ".join("\n".join(cell) for cell in cells).split("\n")
-    return "\n".join(lines)
-
-
-def _page_text(page: pdfplumber.page.Page) -> str:
-    """The words of a page in reading order, with each ruled table read as a table."""
-    parts: list[str] = []
-    top = 0.0
-    for table in sorted(page.find_tables(), key=lambda t: t.bbox[1]):
-        text = _table_text(page, table)
-        if text is None or table.bbox[1] < top:
-            continue
-        parts += [_read(page.crop((0, top, page.width, table.bbox[1]))), text]
-        top = table.bbox[3]
-    if not parts:
-        return _read(page)
-    # The PDF stores the page number before the rest, so it may come first in the last part.
-    number, rest = _strip_printed_number(_read(page.crop((0, top, page.width, page.height))))
-    parts += [rest, str(number) if number is not None else ""]
-    return "\n".join(part for part in parts if part)
-
-
-def _read(page: pdfplumber.page.Page) -> str:
-    """Read across the page, unless it has columns, which must be read one at a time.
-
-    The PDF stores columns one after another, so reading in stored order jumps back up
-    the page where a new column starts.
-    """
-    words = page.extract_words(use_text_flow=True)
-    has_columns = any(
-        before["top"] - after["top"] > COLUMN_JUMP and after["x0"] > page.width * 0.4
-        for before, after in zip(words, words[1:], strict=False)
-    )
-    text = page.extract_text(use_text_flow=has_columns) or ""
-    # Some list dashes sit on a line of their own and would split sentences.
-    return "\n".join(line for line in text.splitlines() if line.strip() != "-")
-
-
-def _strip_printed_number(text: str) -> tuple[int | None, str]:
-    """The page number is a line of its own, first or last on the page."""
-    lines = text.strip().splitlines()
-    for index in (0, -1):
-        if lines and re.fullmatch(r"\d{1,3}", lines[index].strip()):
-            return int(lines.pop(index)), "\n".join(lines).strip()
-    return None, "\n".join(lines).strip()
 
 
 def _load_transcripts(
@@ -177,7 +102,7 @@ def ingest(pdf_path: Path, transcripts_path: Path | None = None) -> Handbook:
     with pdfplumber.open(pdf_path) as pdf:
         title = (pdf.metadata or {}).get("Title") or pdf_path.stem
         for number, raw in enumerate(pdf.pages, start=1):
-            printed, text = _strip_printed_number(_page_text(raw))
+            printed, text = strip_printed_number(page_text(raw))
             section = _section_title(raw.extract_text_lines()) or section
             transcript = transcripts.get(number)
             if transcript:

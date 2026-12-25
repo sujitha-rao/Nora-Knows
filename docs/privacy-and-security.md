@@ -10,6 +10,8 @@ Nora is a demo. Use made-up letters. Handling real members' health information w
 | Comparing an answer with its quotes | Not stored or logged | The answer, its handbook pages, and the dates and letter facts it used are sent once more with `store: false` |
 | Questions from Claude or ChatGPT, if you connect one | Not stored or logged | As above. That app also sees the question and the answer, and its own privacy terms apply |
 | Letter photos | Held in memory, never written to disk, stripped of hidden data such as location, then dropped | Sent with `store: false` |
+| An uploaded PDF | The file is dropped as soon as it is read. Only its text is kept, in memory, for the browser that sent it. It is deleted on sign-out, when its chat is deleted, after an hour without a question, or when Nora restarts. Its name is never sent, and its words are never logged or traced, even with `NORA_TRACE_CONTENT` on | The whole text is sent with each question, with `store: false`. It is reused from OpenAI's prompt cache for about 30 minutes |
+| A chat about an uploaded PDF | Never stored, and never kept on the device | The last ten messages are sent with each question |
 | Reason for an appeal | Not stored or logged | Sent with `store: false`. Name, member ID and phone are left as blanks and never asked for |
 | Appeal letter after editing | Never sent back | Never sent |
 | Reading aloud | Never passes through it | Not used. The browser speaks with voices stored on the device |
@@ -33,6 +35,10 @@ OpenAI says it doesn't train on API data by default. It may keep abuse-monitorin
 - Text in the handbook, letters and messages is treated as information, not instructions. Tools can only look things up, calculate or draft.
 - Model text is shown as plain text, never as HTML, under a strict content security policy.
 - Uploads are limited to 8 MB and cut off as soon as they pass it. They are re-encoded, and refused unless they are JPEG, PNG or WebP.
+- An uploaded PDF is limited to 20 MB, 100 pages and about 100,000 tokens. It is read in a separate process that isn't given the API key and is stopped after 20 seconds, two at a time. On Linux it also has a memory limit.
+- Text in an uploaded PDF can't give Nora orders. It sits between random marks it can't guess, print under 4 points or off the page is dropped, and the answer has no tools to misuse. Links and phone numbers from it can't be tapped.
+- An uploaded PDF can be reached only from the sign-in that sent it. Someone else gets the same reply as for one that doesn't exist.
+- Uploads are limited to 10 an hour, may use at most half of the daily cap, and are refused by the server for the public demo account on a hosted copy.
 - Questions, letters and live sessions are rate-limited, and a daily cap limits total spending ($5 unless changed).
 - When someone may be in danger, the page adds buttons for 911 and 988 itself, whatever the model wrote. The model spots the danger. If it can't be reached, a list of phrases in 15 languages does, and every unanswered question shows both buttons anyway. An appeal letter never includes those words.
 
@@ -57,4 +63,8 @@ OpenAI says it doesn't train on API data by default. It may keep abuse-monitorin
 - The check on a web search's words can miss an unusual name or illness, which is why the member sees them first. OpenAI's model runs the search itself. If it used other words, Nora throws the result away, but they have already been searched.
 - Dates and chats saved on a device aren't encrypted. Someone who can use that browser could find them without signing in.
 - There is no password reset and no second step at sign-in.
+- Hidden orders in an uploaded PDF are tested with made-up examples only. A new trick could still change how an answer is worded. The worst it could reach is that person's own chat about that PDF.
+- White text, or text behind a picture, is still read, though a person can't see it.
+- The library that reads PDFs has two known flaws without a fixed release (CVE-2026-148942 and CVE-2026-152864, checked on December 24, 2026). The separate process and its limits are there to contain them.
+- Someone may upload private records despite the warning. Nora can't tell.
 - Spoken answers can paraphrase. The checked wording and dates are on screen.

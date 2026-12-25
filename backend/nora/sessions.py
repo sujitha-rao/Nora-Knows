@@ -52,6 +52,7 @@ class SessionState(BaseModel):
     member: str = ""  # the signed-in name
     member_id: str = ""  # random, for keeping saved dates apart in one browser
     shared_account: bool = False  # the demo account, which anyone may use
+    uploads: bool = False  # may this person ask about a PDF of their own?
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,8 @@ class Sessions:
         self._code = settings.access_code.get_secret_value().strip()
         self._users = users
         self._demo_account = settings.demo_account
+        self._uploads = settings.uploads
+        self._hosted = settings.is_hosted
         self._sessions: dict[str, _Session] = {}
         self._wrong: dict[str, deque[float]] = defaultdict(deque)  # wrong tries for each name
         self._checking = asyncio.Semaphore(CHECKS_AT_ONCE)
@@ -148,6 +151,11 @@ class Sessions:
         self._sessions.pop(request.cookies.get(COOKIE, ""), None)
         response.delete_cookie(COOKIE, httponly=True, samesite="strict")
 
+    def may_upload(self, user: User | None) -> bool:
+        """May this person upload PDFs? Not on a hosted demo account, which strangers could use."""
+        shared = user is not None and tidy(user.name) == DEMO
+        return self._uploads and user is not None and not (shared and self._hosted)
+
     def state(self, user: User | None) -> SessionState:
         """Describe this for the page."""
         shared = user is not None and tidy(user.name) == DEMO
@@ -158,6 +166,7 @@ class Sessions:
             member=user.name if user else "",
             member_id=user.id if user else "",
             shared_account=shared,
+            uploads=self.may_upload(user),
         )
 
 

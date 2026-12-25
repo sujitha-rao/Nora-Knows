@@ -16,16 +16,18 @@ interface Props {
   /** Other lines shown with the answer, such as a heads-up. They are read and copied too. */
   more?: string[];
   language: string;
+  /** What the quotes are from. */
+  source?: "Handbook" | "PDF";
   children?: ReactNode;
 }
 
 /** The answer with its due dates and its numbered quotes, ready to paste elsewhere. */
-export const answerAsText = ({ text, citations, card, more = [], language }: Omit<Props, "children">) =>
+export const answerAsText = ({ text, citations, card, more = [], language, source = "Handbook" }: Omit<Props, "children">) =>
   [
     text,
     card && deadlineLines(card, language).join("\n"),
     more.join("\n"),
-    ...citations.map((c, i) => `[${i + 1}] Handbook ${placeOf(c)}${c.from_chart ? ", read from a picture" : ""}: "${c.quote}"`),
+    ...citations.map((c, i) => `[${i + 1}] ${source} ${placeOf(c)}${c.from_chart ? ", read from a picture" : ""}: "${c.quote}"`),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -35,7 +37,7 @@ export const answerAsSpeech = ({ text, card, more = [], language }: Pick<Props, 
   [withoutMarkers(text), ...(card ? deadlineLines(card, language) : []), ...more].join("\n");
 
 /** The buttons under an answer: read aloud, copy, and any others passed in. */
-export function AnswerTools({ text, citations, card, more, language, children }: Props) {
+export function AnswerTools({ text, citations, card, more, language, source, children }: Props) {
   const [reading, setReading] = useState(false);
   const [problem, setProblem] = useState("");
   const shown = useRef(true);
@@ -69,7 +71,7 @@ export function AnswerTools({ text, citations, card, more, language, children }:
         <Icon name="sound" />
         {reading ? "Stop reading" : "Read aloud"}
       </button>
-      <CopyButton label="Copy" text={() => answerAsText({ text, citations, card, more, language })} />
+      <CopyButton label="Copy" text={() => answerAsText({ text, citations, card, more, language, source })} />
       {children}
       {problem && <span role="alert">{problem}</span>}
     </div>

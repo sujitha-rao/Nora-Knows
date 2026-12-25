@@ -82,6 +82,7 @@ def test_the_right_password_works_until_sign_out(out):
         "member": "",
         "member_id": "",
         "shared_account": False,
+        "uploads": False,
     }
     # Spaces around a name and capital letters in it don't matter.
     state = sign_in(out, "  sam sample ", SAM["password"])

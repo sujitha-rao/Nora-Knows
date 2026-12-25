@@ -7,9 +7,11 @@ import { Icon } from "./components/Icon";
 import type { PageTarget } from "./components/PdfPage";
 import { Sidebar } from "./components/Sidebar";
 import { Thinking } from "./components/Thinking";
+import { ModePicker, UploadPanel } from "./components/Upload";
 import { Tries, Welcome } from "./components/Welcome";
 import {
   api,
+  ApiError,
   renewConversation,
   type Answer,
   type DeadlineCard,
@@ -44,8 +46,9 @@ import { LANGUAGES } from "./lib/languages";
 import { explain, LiveSession, type LiveState } from "./lib/live";
 import { NARROW, PHONE, useMedia } from "./lib/media";
 import { MemberContext } from "./lib/member";
+import { PDF_TRIES, readNote, type OpenPdf } from "./lib/pdf";
 import { hush } from "./lib/speech";
-import { answerText, codeOf, longDate, nameOf, say, withoutMarkers } from "./lib/text";
+import { answerText, codeOf, longDate, nameOf, say, sayError, withoutMarkers } from "./lib/text";
 import { jobForVoice, runTool } from "./lib/tools";
 import { useChats } from "./lib/useChats";
 
@@ -89,6 +92,8 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
   const { chats, active, activeNow, find, change, edit, show, start, remove, keeping, keep, full } = useChats(member);
   const { messages, doing: busy } = active;
   const empty = messages.length === 0;
+  const [uploading, setUploading] = useState(false); // the empty chat asks for a PDF instead of a question
+  const choosing = empty && uploading;
   const [page, setPage] = useState<PageTarget>(FIRST_PAGE);
   const marked = markedBy(messages, page); // the message whose quotes are marked in the handbook
   const [passage, setPassage] = useState<Passage | null>(null);
@@ -107,6 +112,8 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
   passageRef.current = passage;
   const languageRef = useRef(language);
   languageRef.current = language;
+  const chatsNow = useRef(chats);
+  chatsNow.current = chats;
   const question = useRef<HTMLTextAreaElement>(null);
   const session = useRef<LiveSession | null>(null);
   const callChat = useRef(""); // the chat that the call belongs to
@@ -135,7 +142,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
   /** Show an error as a message from Nora. `help` adds 911 and 988, when a question went unanswered. */
   const complain = useCallback(
     (id: string, text: string, help = false) =>
-      push(id, { role: "nora", text: say(code(id), text), language: code(id), channel: "typed", problem: true, help }),
+      push(id, { role: "nora", text: sayError(code(id), text), language: code(id), channel: "typed", problem: true, help }),
     [push],
   );
   /** Let the Nora on a call know what happened on screen, if it happened in the chat she is in. */
@@ -195,6 +202,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
     /** Stop everything that is running, listening or watching. */
     const leave = () => {
       stoppers.current.forEach((s) => s.abort());
+      chatsNow.current.forEach((c) => c.pdf && void api.forgetPdf(c.pdf.id));
       session.current?.stop();
       cameraRef.current?.getTracks().forEach((t) => t.stop());
     };
@@ -288,6 +296,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
     hush();
     setPassage(null);
     setPageOpen(false);
+    setUploading(false);
     if (narrow) setListOpen(false);
   };
   /** Be ready for typing. On a phone that would cover half the page with the keyboard. */
@@ -308,6 +317,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
     if (empty) {
       if (narrow) setListOpen(false);
       setPageOpen(false);
+      setUploading(false);
       return focusBox();
     }
     quiet();
@@ -319,6 +329,11 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
   const deleteChat = (id: string) => {
     stoppers.current.get(id)?.abort();
     stoppers.current.delete(id);
+    const pdf = find(id)?.pdf;
+    if (pdf) {
+      void api.forgetPdf(pdf.id);
+      void import("./components/Handbook").then((m) => m.closePdf(pdf.file));
+    }
     if (said(id).some((m) => m.job?.state === "waiting" && !m.settled)) void api.forgetJobs();
     if (id === activeNow.current) {
       if (held.current) clearTimeout(held.current.timer);
@@ -383,6 +398,33 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
     }
   }
 
+  /** Have a PDF read, and make the empty chat about it. A failure is shown beside the button. */
+  async function openPdf(file: File, signal: AbortSignal) {
+    const id = active.id;
+    const info = await api.uploadPdf(file, signal);
+    // Cancelled, or the chat was left, while the PDF was being read. Nobody will ask about it.
+    if (signal.aborted || activeNow.current !== id) return void api.forgetPdf(info.id);
+    quiet(); // a call and the camera only know the handbook
+    change(id, { pdf: { ...info, name: file.name, file }, draft: "" });
+    push(id, { role: "nora", text: readNote(code(id), info), language: code(id), channel: "typed", note: true, tries: PDF_TRIES });
+    setPage({ ...FIRST_PAGE });
+    focusBox();
+  }
+
+  /** Ask about the chat's PDF. If the server has forgotten it by now, it is read again first. */
+  async function askPdf(id: string, pdf: OpenPdf, text: string, history: Turn[], about: Passage | null, signal: AbortSignal) {
+    const options = { passage: about, language: language || null, signal };
+    try {
+      return await api.askPdf(pdf.id, text, history, options);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 410) throw error;
+      const again = await api.uploadPdf(pdf.file, signal);
+      if (!find(id)) return void api.forgetPdf(again.id); // the chat was deleted meanwhile
+      change(id, { pdf: { ...pdf, id: again.id } });
+      return api.askPdf(again.id, text, history, options);
+    }
+  }
+
   /** Send a typed question, along with any highlighted words. */
   async function ask(words: string, about: Passage | null = passageRef.current, stay = !!about) {
     const text = words.trim();
@@ -399,8 +441,14 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
     setPageOpen(false);
     setPage(unmarked); // the marks belong to the answer before this question
     push(id, { role: "user", text, channel: "typed", passage: about ?? undefined });
-    const signal = begin(id, "Checking the handbook");
+    const pdf = active.pdf;
+    const signal = begin(id, pdf ? "Checking your PDF" : "Checking the handbook");
     try {
+      if (pdf) {
+        const answer = await askPdf(id, pdf, text, history, about, signal);
+        if (answer && !signal.aborted) showAnswer(id, answer, "typed", stay);
+        return;
+      }
       const letter = memberLetter(messages);
       const answer = await api.ask(text, history, {
         passage: about, language: language || null, letter, headsUpsShown: headsUpsShown(messages), signal,
@@ -592,7 +640,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
           </div>
           <button className="open-page" onClick={() => setPageOpen(true)}>
             <Icon name="book" />
-            Handbook
+            {active.pdf ? "PDF" : "Handbook"}
           </button>
         </header>
 
@@ -614,7 +662,12 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
               hidden={!here}
               ref={here ? list : undefined}
             >
-              {chat.messages.length === 0 && here && <Welcome language={codeOf(language) ?? "en"} />}
+              {chat.messages.length === 0 && here && (
+                <>
+                  <ModePicker uploading={uploading} onPick={setUploading} />
+                  {!uploading && <Welcome language={codeOf(language) ?? "en"} />}
+                </>
+              )}
               {chat.from && (
                 <p className="day">From {longDate(chat.from, "en")}. Days left are counted again from today.</p>
               )}
@@ -626,6 +679,7 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
                   busy={!!chat.doing}
                   marked={here && m.id === marked}
                   active={page.active}
+                  pdf={!!chat.pdf}
                   onShowPage={showPage}
                   onAsk={(q) => ask(q)}
                   onCorrect={(message, card) => correctCard(chat.id, message, card)}
@@ -679,13 +733,15 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
           </div>
         )}
 
-        <Composer
+        {choosing && <UploadPanel key={active.id} language={codeOf(language) ?? "en"} onFile={openPdf} />}
+        {!choosing && <Composer
           draft={active.draft}
           passage={passage}
           busy={!!busy}
           talking={live !== "off"}
           cameraOn={!!camera}
           centred={empty}
+          pdf={!!active.pdf}
           box={question}
           onDraft={(draft) => change(active.id, { draft })}
           onSend={() => void ask(active.draft)}
@@ -693,8 +749,8 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
           onTalk={talk}
           onCamera={startCamera}
           onUpload={pickPhoto}
-        />
-        {empty && <Tries onAsk={(q) => ask(q)} onLetter={pickPhoto} />}
+        />}
+        {empty && !uploading && <Tries onAsk={(q) => ask(q)} onLetter={pickPhoto} />}
         <input
           ref={picker}
           type="file"
@@ -716,6 +772,8 @@ export default function App({ onSignOut }: { onSignOut: () => void }) {
         </button>
         <Suspense fallback={null}>
           <Handbook
+            key={active.pdf ? active.id : "handbook"}
+            pdf={active.pdf}
             target={page}
             passage={passage}
             busy={!!busy}

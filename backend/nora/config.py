@@ -55,6 +55,16 @@ class Settings(BaseSettings):
     max_image_bytes: int = 8 * 1024 * 1024
     max_json_bytes: int = 256 * 1024
 
+    # Questions about a PDF someone uploads. The size limits keep a first question near 25 cents.
+    uploads: bool = True
+    max_pdf_bytes: int = 20 * 1024 * 1024
+    max_pdf_pages: int = 100
+    max_pdf_characters: int = 430_000  # of English, about 100,000 tokens. Others count for more
+    pdf_seconds: float = 20.0  # reading takes longer than this only for a very odd or harmful file
+    pdf_idle_s: int = 60 * 60  # the text is forgotten after this long without a question
+    uploads_per_hour: int = 10
+    uploads_budget_share: float = Field(default=0.5, ge=0, le=1)  # of daily_budget_usd
+
     # A code visitors must type before they can use Nora. Set one on any copy others can reach.
     access_code: SecretStr = SecretStr("")
     sign_ins_per_minute: int = 5  # for each visitor, so a password can't be guessed quickly

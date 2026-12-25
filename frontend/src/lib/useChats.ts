@@ -1,7 +1,7 @@
 /** Holds the member's chats, which one is on screen, and whether they are kept on this device. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { begun, dropChat, forgetChats, keepChats, keepsChats, keptChats, newChat, saveChat, type Chat } from "./chats";
+import { begun, canKeep, dropChat, forgetChats, keepChats, keepsChats, keptChats, newChat, saveChat, type Chat } from "./chats";
 import type { Member } from "./member";
 import type { Message } from "./conversation";
 
@@ -84,7 +84,7 @@ export function useChats(member: Member) {
   // Save each chat that has changed, once it has been still for a moment.
   const save = useCallback(() => {
     for (const chat of store.current) {
-      if (saved.current.get(chat.id) === chat.messages || !begun(chat)) continue;
+      if (saved.current.get(chat.id) === chat.messages || !canKeep(chat)) continue;
       const result = saveChat(member.id, chat);
       if (result === "stopped") return setKeeping(false); // another tab turned it off
       setFull(result === "full");

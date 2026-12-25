@@ -37,4 +37,5 @@ About 105 seconds. Every detail is made up.
 - Wording changes a little each time. The dates and pages don't.
 - The picture view is a good extra: open page 8, click the sample ID card and press **Ask Nora about this picture**.
 - Voice is a good extra: press **Show a letter** and **Talk**, then say "Can you read this letter and help me write an appeal?" The Yes is still pressed on the screen.
+- Your own PDF is a good extra: press **New chat**, then **Upload your own PDF**, choose a made-up one such as a lease and ask about one line in it. Say: "She can read other documents too, in a chat of their own, with the same proof."
 - Save the video outside this folder, or anywhere but Git, and put its link at the top of the README.

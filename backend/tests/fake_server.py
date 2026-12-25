@@ -17,6 +17,7 @@ from nora.answers.support import ClaimReport, SupportReport
 from nora.appeals import ModelReason
 from nora.config import Settings
 from nora.deadlines import RULES, long_date, today_in
+from nora.documents.engine import DocumentDraft
 from nora.handbook.ingest import ingest
 from nora.letters.reader import ModelLetter
 from nora.main import create_app
@@ -127,6 +128,26 @@ def scripted_answer(question: str) -> ModelAnswer:
     return ModelAnswer.model_validate(base)
 
 
+def scripted_document_answer(question: str) -> DocumentDraft:
+    """A fixed reply about the lease that the browser tests upload."""
+    text = question.lower()
+    base = {"status": "answered", "language": "en", "citations": [], "follow_ups": []}
+    if "rent" in text or "this" in text:
+        base |= {
+            "answer": "The rent is $950 a month. Questions? Call 312-555-0142 [1].",
+            "citations": [{"page": 1, "quote": "The rent is $950 a month. Call 312-555-0142."}],
+            "follow_ups": ["How do I end the lease?"],
+        }
+    elif "end" in text:
+        base |= {
+            "answer": "Give 60 days written notice [1].",
+            "citations": [{"page": 2, "quote": "Either side may end this lease with 60 days"}],
+        }
+    else:
+        base |= {"status": "not_in_document", "answer": "The PDF doesn't mention that."}
+    return DocumentDraft.model_validate(base)
+
+
 async def next_step(given: list):
     """What the scripted agent does next, judging by what it has already done."""
     calls = [i for i in given if i.get("type") == "function_call"]
@@ -211,7 +232,9 @@ class ScriptedOpenAI:
             return SimpleNamespace(
                 output_parsed=SupportReport(checks=[]), usage=None, status="completed"
             )
-        if text_format is ModelLetter:
+        if text_format is DocumentDraft:
+            result = scripted_document_answer(input[-1]["content"])
+        elif text_format is ModelLetter:
             result = ModelLetter(
                 readable=True,
                 letter_type="adverse_benefit_determination",
@@ -249,6 +272,7 @@ def main() -> None:
         sign_ins_per_minute=1000,
         jobs_per_hour=1000,
         web_searches_per_hour=1000,
+        uploads_per_hour=1000,
         users_file=folder / "users.json",
         early_check=False,  # the stand-in replies all at once
         access_code=os.environ.get("NORA_E2E_CODE", ""),

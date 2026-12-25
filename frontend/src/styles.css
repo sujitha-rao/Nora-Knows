@@ -2155,3 +2155,83 @@ dialog.enlarged {
     print-color-adjust: exact;
   }
 }
+
+/* Choosing between the handbook and a PDF of one's own */
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 1.25rem;
+  padding: 0.25rem;
+  border-radius: 18px;
+  background: var(--soft);
+}
+.modes button {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.modes button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--deep);
+  box-shadow: var(--lift);
+  font-weight: 600;
+}
+/* On a phone the two choices sit under each other, each as wide as the box. */
+@media (max-width: 480px) {
+  .modes {
+    display: grid;
+    width: 100%;
+  }
+}
+.upload {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: auto;
+  padding-bottom: 1.5rem;
+  animation: rise 0.45s var(--glide) backwards;
+}
+.drop {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  padding: 2rem 1rem;
+  border: 2px dashed var(--edge);
+  border-radius: 18px;
+  background: var(--paper);
+  text-align: center;
+}
+.drop.over {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+.drop p,
+.upload .fine {
+  color: var(--ink-soft);
+}
+.upload .fine {
+  display: grid;
+  gap: 0.4rem;
+  padding-inline-start: 1.1rem;
+}
+.upload .fine strong {
+  color: var(--ink);
+}
+.pdf-tag {
+  padding: 0 0.35em;
+  border-radius: 5px;
+  background: var(--soft);
+  color: var(--deep);
+  font-size: 0.72em;
+  letter-spacing: 0.04em;
+}
+.handbook .file-name {
+  padding: 0.9rem 1.25rem 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

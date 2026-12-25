@@ -31,6 +31,10 @@ Mention an appointment, and she tells you what you didn't think to ask:
 
 Sign in with the demo account (username `demo`, password `demo`), or press **Try the demo**. Please don't type a real Aetna password: this is not Aetna's website.
 
+She can also answer from a PDF of your own, such as a lease, in a separate chat that never mixes with the handbook:
+
+![A question about the rent in an uploaded lease. The answer has a numbered marker, and the same line is highlighted in the lease beside it](docs/images/upload.png)
+
 <img src="docs/images/sign-in.png" alt="The Nora Knows sign-in page, which says who Nora is, with a username, a password, a Try the demo button and a line saying it is not Aetna's website" width="600">
 
 ## What makes it different
@@ -47,6 +51,7 @@ Sign in with the demo account (username `demo`, password `demo`), or press **Try
 - **Point at the page.** Click a sentence or a picture, or drag across any words, and ask what they mean, by typing or by voice.
 - **Several chats at once.** Start a new chat without losing the old one. An answer still on its way lands in the chat that asked for it. Chats go when the tab closes, unless you choose to keep them on your device.
 - **Fifteen languages.** Members can write in any language, or pick one for every answer, due date and warning. Quotes stay in the handbook's English, so they can be checked.
+- **Your own PDF too.** Choose **Upload your own PDF** and ask about a lease, a report or a manual, with the same quotes, highlights and checks. It is a chat of its own: the handbook is never used there, and your PDF is never used anywhere else.
 - **Help first.** An emergency or a mention of suicide puts 911 and 988 on screen as buttons, even when it comes up by voice or in an appeal, and even when OpenAI can't be reached.
 - **Other AI apps can ask her.** Claude or ChatGPT can put a question to Nora and get the same checked answer, with its quotes and pages. See [Ask Nora from Claude or ChatGPT](docs/ai-apps.md).
 
@@ -72,9 +77,14 @@ Then show her a letter. Save this [made-up denial letter](docs/images/sample-den
 
 After that, ask "Can I keep my therapy while I appeal?", correct the date on the card, or say "Help me fight this".
 
+To try a PDF of your own, press **New chat**, then **Upload your own PDF**. It can have up to 100 pages, about 100,000 tokens of text and 20 MB, and its words must be real text, not a scan. Don't use private records: the words go to OpenAI.
+
 ## Design decisions
 
 - **No vector database.** The handbook is about 24,000 tokens, so the model reads all of it for every question, and prompt caching keeps that cheap. A search step could miss the right page. This one can't. A much larger set of documents would need search.
+- **Uploaded PDFs work the same way, up to a size.** The whole PDF is read for every question, so one design serves both modes. At the largest size allowed, the first answer took 3 seconds and about 21 cents, and later ones 2 seconds and about 1 cent. If much longer PDFs were ever needed, a page search would go in one place, `choose_pages` in [`prompts.py`](backend/nora/documents/prompts.py).
+- **The two modes can't mix.** Uploads have their own routes, engine and prompt, which are never given the handbook. The handbook's engine is never given an upload. Tests check both by looking at what is sent to OpenAI.
+- **A stranger's PDF is not trusted.** Each is read in a process of its own that has no key and is stopped after 20 seconds, because a PDF of 364 bytes was enough to hang the PDF library. Its text is marked as material to read, print too small to see is dropped, and its links and phone numbers can't be tapped.
 - **One agent, only where the steps aren't known in advance.** A question always needs the same steps (draft, check, try once more), so plain code runs them in one call. Fighting a denial or planning for an appointment depends on what the member has and what they answer, so there an agent, built with the OpenAI Agents SDK, chooses the next step.
 - **The agent can't act alone.** Its tools only look up, calculate or draft. It stops before drafting until the member presses Yes, and it can't send, book or call. It has at most 8 turns, and its reply passes the same checks as any answer.
 - **No team of agents.** There is one handbook and two jobs. More agents would add waiting, cost and places to go wrong, with nothing for a second one to know that the first doesn't.
@@ -108,7 +118,8 @@ Checked on December 23, 2026 against the public pages of Adobe Acrobat AI Assist
 | Reminders | Calendar files for due dates and appointments |
 | Web search | Only official Illinois sites, only when the handbook has no answer, and only if you ask |
 | Talk by voice, or show a letter to the camera | Yes |
-| Upload or compare other PDFs | No. Nora covers one handbook, which is what lets her check every quote. |
+| Upload your own PDF | Yes, one per chat, up to 100 pages. No scans yet |
+| Compare two PDFs | No |
 | Edit or sign the PDF | No. It is Aetna's document. |
 | Share links, website widget | No. These need stored conversations or public hosting. |
 
@@ -157,6 +168,8 @@ flowchart LR
   API -->|only on a tap| W[Official websites]
   API --> R[Letter reader] --> S
   API --> D[Deadline rules]
+  PDF[Your own PDF] --> E[Reader in its own process] --> G[Upload engine] --> S
+  G --> K
 ```
 
 The live model only talks. When it needs something it asks for one of four tools (`ask_handbook`, `read_letter`, `calculate_deadlines`, `start_job`), and the browser runs that tool through the same API that typed questions use. For `read_letter`, the browser takes a sharp still from the camera, because live video can misread small print. Her answer appears once, as she starts to say it. A job started by voice stops for the same press of Yes on the screen.
@@ -235,27 +248,28 @@ A copy that others can reach is stricter. Nora won't start there while the demo 
 | Frontend unit | `npm test` in `frontend/` | No |
 | Browser, end to end | `npm run e2e` in `frontend/` | No |
 | Answer and letter accuracy | `.venv/bin/python evals/run.py` | Yes |
+| Accuracy on uploaded PDFs | `.venv/bin/python evals/uploads.py`, and again with `--size` for speed | Yes |
 | Docker image | `scripts/check_image.sh` | No |
 | Real voice and camera (macOS) | `npm run live-check` in `frontend/` | Yes |
 
 ### Accuracy
 
-Results of the last full run on December 24, 2026. These are small samples, and answers vary a little from run to run. The [test report](docs/test-report.md) has the same run on one page, with speed, cost and every failure.
+Results of the last full run on December 25, 2026. These are small samples, and answers vary a little from run to run. The [test report](docs/test-report.md) has the same run on one page, with speed, cost and every failure.
 
 | Suite | What it is | Code's checks | With the AI judge |
 | --- | --- | --- | --- |
-| `held_out` | 15 questions written before Nora was asked any of them, and never used for tuning | 15 of 15 | 15 of 15 |
-| `proactive_held_out` | 9 heads-up and agent cases, kept apart in the same way | 9 of 9 | 9 of 9 |
-| `questions` | 84 questions also used to tune the prompt, so this only shows that nothing broke | 83 of 84 | 84 of 84 |
+| `held_out` | 15 questions written before Nora was asked any of them, and never used for tuning | 14 of 15 | 15 of 15 |
+| `proactive_held_out` | 9 heads-up and agent cases, kept apart in the same way | 8 of 9 | 8 of 9 |
+| `questions` | 84 questions also used to tune the prompt, so this only shows that nothing broke | 83 of 84 | 83 of 84 |
 | `proactive` | 14 heads-up and agent cases used for tuning | 14 of 14 | 14 of 14 |
 | `web` | 5 questions for official websites, also used for tuning | 5 of 5 | 5 of 5 |
 | `letters` | 21 photos of made-up letters of seven kinds | 21 of 21 | 21 of 21 |
-| `support` | 31 right sentences and their 31 wrong twins, for the check of each sentence. 24 of the 62 were never used for tuning | 61 of 62 | Not used |
+| `support` | 31 right sentences and their 31 wrong twins, for the check of each sentence. 24 of the 62 were never used for tuning | 60 of 62 | Not used |
 | `judge` | 9 failures whose right ruling is known, to check the judge itself | 9 of 9 | Not used |
 
-The miss in `questions` was the page cited: Nora gave both appeal dates correctly but cited page 45 without page 44. The judge accepted it. In `support`, the small model caught all 31 wrong sentences but doubted 1 right one. A doubt costs a second try and rarely an answer.
+The miss in `questions` was the page cited: Nora gave both appeal dates correctly but cited page 45 without page 44. In `held_out`, she said that a family shares one allowance without the word "household". In `proactive_held_out`, she gave the advice after an emergency room visit in the answer itself, but not as a heads-up. In `support`, the small model caught all 31 wrong sentences, one of them with a milder label, and doubted 1 right one. A doubt costs a second try and rarely an answer.
 
-These suites were also run several times earlier that day. One run withheld a good answer about an approved appeal, which led to a fix. Another withheld a good answer about the time limit for an external review. Asked that same question 60 more times, Nora withheld it once. To run one suite, add its name, such as `.venv/bin/python evals/run.py held_out`.
+These suites were also run several times the day before. One run withheld a good answer about an approved appeal, which led to a fix. Another withheld a good answer about the time limit for an external review. Asked that same question 60 more times, Nora withheld it once. To run one suite, add its name, such as `.venv/bin/python evals/run.py held_out`.
 
 **What answers leave out.** `evals/completeness.py` asks 42 more questions, written with 72 facts that a member must not miss, such as a deadline, a cost or a condition. Half were kept apart until the prompt was final. Each half was asked three times, before and after Nora was told to check the lines around each quote:
 
@@ -266,13 +280,15 @@ These suites were also run several times earlier that day. One run withheld a go
 
 The 3 misses are one fact, three times: that a child's checkup is free. Sentences nobody needed went from 4 to 7 in the first half, all 7 in that same answer. An AI model does the grading, so take these as close estimates. One tuning question became an agent job once, which is why its total is lower.
 
-Over 99 questions, half the answers came within 3.5 seconds and 95% within 7.7, for about half a cent each. The check of each sentence starts while the rest of the reply is still arriving, which saves about half a second. Jobs take longer, up to about 20 seconds, because the agent makes several calls.
+Over 99 questions, half the answers came within 3.6 seconds and 95% within 8.8, for a little over half a cent each. The check of each sentence starts while the rest of the reply is still arriving, which saves about half a second. Jobs take longer, up to about 20 seconds, because the agent makes several calls.
 
-An earlier run that evening in Arize Phoenix, with the miss first:
+An earlier run on December 24 in Arize Phoenix, with the miss first:
 
 ![The main questions in Phoenix. The first case shows code check: fail, and AI judge: acceptable. The averages are 0.98 for the code check and 1.00 for the judge](docs/images/phoenix-evals.png)
 
 The judge's average covers only the cases that failed the code's check. [Observability](docs/observability.md) shows how an appeal, an answer and a web search look step by step.
+
+**Uploaded PDFs.** `evals/uploads.py` asks 28 questions about four made-up PDFs: a lease, a report in two columns, a guide with tables, and one with hidden orders to the AI. On December 25, 2026, 28 of 28 passed, for 7 cents in all. Half the answers came within 2.3 seconds, and the longest took 7. The questions were written together with the feature, so real documents will be harder.
 
 **The AI judge.** When a check fails, a second model compares the answer with the expected answer and the handbook, and rules it a real mistake, acceptable wording or a bad test, with a reason. It can never excuse a wrong date, amount, phone number or quote, because code has the last word on those. The two scores are printed separately.
 
@@ -280,7 +296,8 @@ The judge's average covers only the cases that failed the code's check. [Observa
 
 ## Limitations and next steps
 
-- **One handbook, one edition.** Nora covers the 2026 handbook only. [Operations](docs/operations.md) explains how to change editions.
+- **Uploads have limits.** Scans and photos of pages can't be read yet, and neither can locked PDFs. Voice, letters, due dates and heads-ups work only with the handbook. Complicated tables and columns can be read in the wrong order. An uploaded chat is gone on reload.
+- **One handbook, one edition.** In her main mode, Nora covers the 2026 handbook only. [Operations](docs/operations.md) explains how to change editions.
 - **A real quote can still be misread.** A small model compares each sentence with its quote and catches most mistakes, not all. A remark that only goes a little beyond the handbook gets one new try, and can still be shown. It also doubts a right sentence now and then, which costs a few seconds and, rarely, the answer.
 - **An answer can leave something out.** Nora is told to include every nearby limit, cost and condition that matters to the member. She still missed 3 of 99 such facts in questions kept apart for testing, down from 14, and nothing in code guarantees it.
 - **Speech can differ from the screen.** Nora may paraphrase aloud. What she said is kept under the answer so it can be compared.
@@ -299,6 +316,7 @@ The judge's average covers only the cases that failed the code's check. [Observa
 | `backend/nora/handbook` | PDF to structured pages |
 | `backend/nora/answers` | Prompt, model call, quote check, sentence check |
 | `backend/nora/letters` | Reading a photographed letter |
+| `backend/nora/documents` | Uploaded PDFs: safe reading, limits, memory, prompt and answers |
 | `backend/nora/live` | Voice and camera sessions |
 | `backend/nora/deadlines.py` | The six deadline rules |
 | `backend/nora/appeals.py` | The drafted appeal letter |

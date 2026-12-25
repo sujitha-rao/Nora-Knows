@@ -164,7 +164,7 @@ def _number_citations(
     return text, [citations[at] for at in order]
 
 
-def _whole_quotes(citations: list[Citation], handbook: Handbook) -> list[Citation]:
+def whole_quotes(citations: list[Citation], handbook: Handbook) -> list[Citation]:
     """The same citations, with every quote that was cut short carried on to its end."""
     pages = {page.pdf_page: page for page in handbook.pages}
     return [
@@ -181,11 +181,14 @@ def _whole_quotes(citations: list[Citation], handbook: Handbook) -> list[Citatio
     ]
 
 
-def check(
-    draft: ModelAnswer, handbook: Handbook, known: Known | None = None
+def compare(
+    draft: ModelAnswer, handbook: Handbook, known: Known, name: str = "handbook"
 ) -> tuple[str, list[Citation], list[str]]:
-    """Return the numbered answer, the citations that hold up, and a list of problems."""
-    known = known or Known()
+    """Look for every quote and detail of a draft in a document.
+
+    Returns the numbered answer, the citations as the model cut them, and a list of problems. This
+    part holds for any document. What only the handbook needs is in `check`.
+    """
     plain = without_markers(draft.answer)
     citations: list[Citation] = []
     problems: list[str] = []
@@ -194,7 +197,7 @@ def check(
     for number, cited in enumerate(draft.citations, start=1):
         page = handbook.find_quote(cited.quote, near=cited.page)
         if page is None:
-            problems.append(f'This quote is not in the handbook: "{cited.quote}"')
+            problems.append(f'This quote is not in the {name}: "{cited.quote}"')
             continue
         picture = page.picture_with(cited.quote)
         citation = Citation(
@@ -211,7 +214,7 @@ def check(
         position[number] = citations.index(citation)
     # Then look for invented phone numbers, amounts, emails and dates in the answer itself.
     problems += [
-        f"Nothing in the handbook or the conversation backs this up: {detail}"
+        f"Nothing in the {name} or the conversation backs this up: {detail}"
         for detail in unsupported_details(plain, handbook, known, [c.quote for c in citations])
     ]
     if draft.status == Status.ANSWERED and not citations:
@@ -224,9 +227,18 @@ def check(
         if len(plain.split()) > MAX_CHAT_WORDS:
             problems.append("chat is only for a short greeting or thanks. Use another status.")
     answer, quoted = _number_citations(draft.answer, citations, position)
+    return answer, quoted, problems
+
+
+def check(
+    draft: ModelAnswer, handbook: Handbook, known: Known | None = None
+) -> tuple[str, list[Citation], list[str]]:
+    """Return the numbered answer, the citations that hold up, and a list of problems."""
+    known = known or Known()
+    answer, quoted, problems = compare(draft, handbook, known)
     if draft.status == Status.ANSWERED and draft.may_keep_service and not known.too_late_to_keep:
         answer, quoted = with_offer(answer, quoted, draft.language, handbook)
-    shown = _whole_quotes(quoted, handbook)
+    shown = whole_quotes(quoted, handbook)
     if draft.status not in (Status.EMERGENCY, Status.CHAT) and not known.too_late_to_keep:
         answer, shown = with_warning(answer, quoted, shown, draft.language, handbook)
     return answer, shown, problems

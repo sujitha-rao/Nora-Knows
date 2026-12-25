@@ -11,7 +11,7 @@ type State = { at: "checking" } | { at: "door" | "in"; session: SessionState; no
 
 /** What the first page shows until the server has said more. */
 const UNKNOWN: SessionState = {
-  signed_in: false, needs_code: false, demo_account: true, member: "", member_id: "", shared_account: false,
+  signed_in: false, needs_code: false, demo_account: true, member: "", member_id: "", shared_account: false, uploads: false,
 };
 
 /** Leaving the app removes it from the page, which ends any call and forgets the conversation. */
@@ -56,7 +56,7 @@ export function Gate() {
   const { session, notice } = state;
   if (state.at === "in") {
     return (
-      <MemberContext value={{ id: session.member_id, name: session.member, shared: session.shared_account }}>
+      <MemberContext value={{ id: session.member_id, name: session.member, shared: session.shared_account, uploads: session.uploads }}>
         <App onSignOut={signOut} />
       </MemberContext>
     );

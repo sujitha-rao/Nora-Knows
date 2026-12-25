@@ -247,11 +247,13 @@ class SupportChecker:
         handbook: Handbook,
         settings: Settings,
         budget: Budget | None = None,
+        prompt: str = PROMPT,
     ):
         """Keep what every check needs."""
         self._client = client
         self._settings = settings
         self._budget = budget
+        self._prompt = prompt
         self._pages = {page.pdf_page: page for page in handbook.pages}
 
     async def doubts(
@@ -369,7 +371,7 @@ class SupportChecker:
                 "check an answer",
                 model=self._settings.support_model,
                 input=[
-                    {"role": "developer", "content": PROMPT},
+                    {"role": "developer", "content": self._prompt},
                     {"role": "user", "content": material},
                 ],
                 text_format=SupportReport,
