@@ -85,8 +85,8 @@ To try a PDF of your own, choose **Upload your own PDF** before you sign in, or 
 - **Uploaded PDFs work the same way, up to a size.** The whole PDF is read for every question, so one design serves both modes. At the largest size allowed, the first answer took 3 seconds and about 21 cents, and later ones 2 seconds and about 1 cent. If much longer PDFs were ever needed, a page search would go in one place, `choose_pages` in [`prompts.py`](backend/nora/documents/prompts.py).
 - **The two modes can't mix.** Uploads have their own routes, engine and prompt, which are never given the handbook. The handbook's engine is never given an upload. Tests check both by looking at what is sent to OpenAI.
 - **A stranger's PDF is not trusted.** Each is read in a process of its own that has no key and is stopped after 20 seconds, because a PDF of 364 bytes was enough to hang the PDF library. Its text is marked as material to read, print too small to see is dropped, and its links and phone numbers can't be tapped.
-- **One agent, only where the steps aren't known in advance.** A question always needs the same steps (draft, check, try once more), so plain code runs them in one call. Fighting a denial or planning for an appointment depends on what the member has and what they answer, so there an agent, built with the OpenAI Agents SDK, chooses the next step.
-- **The agent can't act alone.** Its tools only look up, calculate or draft. It stops before drafting until the member presses Yes, and it can't send, book or call. It has at most 8 turns, and its reply passes the same checks as any answer.
+- **One agent, only where the steps aren't known in advance.** A question always needs the same steps (draft, check, try once more), so plain code runs them in one call. Fighting a denial or planning for an appointment depends on what the member has and what they answer, so there an agent chooses the next step. It is a [LangGraph](docs/agent.md) graph: LangGraph suits work with steps, loops and a pause, and plain code suits the rest. Nora has no document search, so LangChain's tools for that aren't used.
+- **The agent can't act alone.** Its tools only look up, calculate or draft. The only path to a draft goes through a step that waits until the member presses Yes, and it can't send, book or call. It has at most 8 turns, and its reply passes the same checks as any answer.
 - **No team of agents.** There is one handbook and two jobs. More agents would add waiting, cost and places to go wrong, with nothing for a second one to know that the first doesn't.
 - **Code picks the heads-up, not the model.** The model only reports what happened, such as "appointment, January 12". A fixed table in [`headsups.py`](backend/nora/headsups.py) picks the message, and a test ties each one to its page. It adds no extra model call.
 - **The web stays separate.** A search runs only when the handbook has no answer and the member taps the button. It covers the plan's Illinois pages, HFS and ABE, is labeled "Not from your handbook", and never changes a due date.
@@ -130,7 +130,7 @@ Checked on December 23, 2026 against the public pages of Adobe Acrobat AI Assist
 | Answers and letter photos | OpenAI GPT-6.2 Sol, through the Responses API with structured outputs |
 | Comparing each sentence with its quote | OpenAI GPT-6 Luna |
 | Answering other AI apps | Model Context Protocol (MCP), with its official Python SDK |
-| Appeal and appointment jobs | OpenAI Agents SDK 0.30, one agent, with its own tracing switched off |
+| Appeal and appointment jobs | LangGraph 1.3, one agent, calling OpenAI directly, with LangSmith tracing switched off |
 | Checking official websites | OpenAI web search, limited to three sites |
 | Live voice and camera | OpenAI GPT-Live-1.2 over WebRTC, with GPT-6 Luna choosing the tools |
 | Backend | Python 3.12, FastAPI, Uvicorn, Pydantic |
@@ -320,7 +320,7 @@ The judge's average covers only the cases that failed the code's check. [Observa
 | `backend/nora/live` | Voice and camera sessions |
 | `backend/nora/deadlines.py` | The six deadline rules |
 | `backend/nora/appeals.py` | The drafted appeal letter |
-| `backend/nora/agent` | The agent for appeals and appointments: tools, prompt, pause and limits |
+| `backend/nora/agent` | The agent for appeals and appointments: graph, tools, prompt, pause and limits |
 | `backend/nora/headsups.py` | The heads-up rules |
 | `backend/nora/appointments.py` | The dates before an appointment |
 | `backend/nora/websearch.py` | The limited web search and its checks |

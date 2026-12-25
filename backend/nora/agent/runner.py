@@ -1,38 +1,25 @@
 """Runs a job from start to finish, with a pause for the member's yes before anything is drafted.
 
-One agent does both kinds of job. It uses the OpenAI Agents SDK, whose own tracing is switched off
-because it would send members' words to OpenAI's dashboard.
+One agent does both kinds of job. Its steps are a LangGraph graph, in graph.py. This file starts the
+graph, keeps it while it waits, and turns what comes out into an answer.
 """
 
 import asyncio
-import json
 import logging
 from collections.abc import Callable
-from typing import Literal
+from dataclasses import dataclass
 
-from agents import Agent, ModelSettings, RunConfig, Runner, set_tracing_disabled
-from agents.exceptions import AgentsException, MaxTurnsExceeded
-from agents.models.interface import Model
-from agents.models.openai_responses import OpenAIResponsesModel
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+from langsmith import tracing_context
 from openai import AsyncOpenAI
-from openai.types.shared import Reasoning
-from pydantic import BaseModel, ConfigDict
 
-from nora.agent import prompts
-from nora.agent.job import (
-    MAX_MODEL_CALLS,
-    Job,
-    JobReply,
-    JobRequest,
-    JobResult,
-    JobStep,
-    Proposal,
-)
-from nora.agent.model import TOO_MANY_STEPS, CarefulModel
-from nora.agent.tools import make_tools, proposal_for
+from nora.agent import graph, prompts
+from nora.agent.job import Job, JobReply, JobRequest, JobResult, JobStep
+from nora.agent.model import CarefulModel, OpenAIStepModel, StepModel
+from nora.agent.tools import make_tools
 from nora.answers.engine import UNVERIFIED, AnswerEngine, get_help, known_card
-from nora.answers.prompts import fix_request
-from nora.answers.schemas import CODES, Answer, ModelAnswer, ModelCitation, Status, Support
+from nora.answers.schemas import CODES, Answer, Citation, ModelAnswer, Status, Support
 from nora.answers.support import SupportChecker, Unchecked, only_quotes
 from nora.answers.verify import Known, check
 from nora.appeals import AppealWriter
@@ -48,9 +35,6 @@ from nora.tracing import step
 
 log = logging.getLogger(__name__)
 
-# The library sends every prompt and reply to OpenAI's trace viewer unless told not to.
-set_tracing_disabled(True)
-
 GONE = (
     "That question is no longer waiting, so nothing was drafted. It waits 15 minutes, and ends if "
     "Nora restarts. Please ask again."
@@ -59,14 +43,18 @@ STUCK = "Nora could not finish that job. Please try again."
 JOB_TIME_S = 120
 
 
-class AgentReply(BaseModel):
-    """The agent's last message, before it is checked."""
+# Far more steps than the limit on model calls allows, so only a mistake in the graph can reach it.
+MAX_STEPS = 50
 
-    model_config = ConfigDict(extra="forbid")
-    status: Literal["answered", "needs_detail", "emergency"]
-    answer: str
-    language: str
-    citations: list[ModelCitation]
+
+@dataclass
+class Checked:
+    """What the check made of the agent's last message."""
+
+    text: str
+    citations: list[Citation]
+    problems: list[str]
+    support: Support
 
 
 class JobRunner:
@@ -80,15 +68,14 @@ class JobRunner:
         engine: AnswerEngine,
         writer: AppealWriter,
         budget: Budget | None = None,
-        model: Model | None = None,
+        model: StepModel | None = None,
     ):
         """Keep what every job needs, and a place for the ones that wait."""
         self._handbook = handbook
         self._settings = settings
-        self._budget = budget
-        self._model = model or OpenAIResponsesModel(settings.answer_model, client)
         self._support = SupportChecker(client, handbook, settings, budget)
-        self._tools = make_tools(engine, writer)
+        careful = CarefulModel(model or OpenAIStepModel(client, settings), settings, budget)
+        self._graph = graph.build(careful, make_tools(engine, writer), self._check)
         self._waiting: Held[Job] = Held(settings.job_waits_s, per_owner=2, limit=200)
 
     async def start(
@@ -115,7 +102,14 @@ class JobRunner:
                 return self._help(job, danger)
             told = known_card(job.letter, job.today)
             message = prompts.first_message(job.kind, job.question, job.history, job.letter, told)
-            return await self._go(job, message, owner, trace)
+            # Each job saves its place in a memory of its own. Forgetting the job forgets that too.
+            job.run = self._graph.compile(checkpointer=InMemorySaver())
+            begin = {
+                "items": [{"role": "user", "content": message}],
+                "asked": None,
+                "fixing": False,
+            }
+            return await self._go(job, begin, owner, trace)
 
     async def reply(
         self, reply: JobReply, owner: str, emit: Callable[[JobStep], None]
@@ -131,72 +125,42 @@ class JobRunner:
             if danger := language_of_crisis(reply.words):
                 trace.note(crisis=True)
                 return self._help(job, danger)
-            state = job.state
-            for asked in state.get_interruptions():
-                if reply.reply == "yes":
-                    job.agreed = job.proposal
-                    state.approve(asked)
-                elif reply.reply == "change" and reply.words.strip():
-                    # A correction replaces earlier dates, so only it may back up a new one.
-                    job.words = f"{job.words} {reply.words}"
-                    state.reject(asked, rejection_message=prompts.change_note(reply.words))
-                else:
-                    state.reject(asked, rejection_message=prompts.SAID_NO)
-            return await self._go(job, state, owner, trace)
+            said = Command(resume=reply.model_dump(include={"reply", "words"}))
+            return await self._go(job, said, owner, trace)
 
     def forget(self, owner: str) -> None:
         """Drop what is waiting for someone who left or started again."""
         self._waiting.drop(owner)
 
-    def _agent(self, job: Job) -> Agent[Job]:
-        """The one agent, with its limits."""
-        return Agent(
-            name="Nora",
-            instructions=prompts.instructions(job.today, job.language),
-            tools=self._tools,
-            model=CarefulModel(self._model, self._settings, self._budget, job),
-            model_settings=ModelSettings(
-                store=False,  # OpenAI keeps no copy
-                parallel_tool_calls=False,
-                reasoning=Reasoning(effort=self._settings.reasoning_effort),
-                verbosity="low",
-                max_tokens=self._settings.max_output_tokens,
-            ),
-            output_type=AgentReply,
-        )
-
-    async def _run(self, job: Job, given):
-        """Run the agent until it pauses or finishes, and turn its failures into plain words."""
+    @staticmethod
+    async def _run(job: Job, given) -> bool:
+        """Run the graph until it waits or ends. True if it waits for the member."""
         try:
-            async with asyncio.timeout(JOB_TIME_S):
-                return await Runner.run(
-                    self._agent(job),
-                    given,
-                    context=job,
-                    max_turns=MAX_MODEL_CALLS,
-                    run_config=RunConfig(tracing_disabled=True, trace_include_sensitive_data=False),
-                )
+            # LangGraph would send every word to LangSmith if this computer were set up for that.
+            # This switch wins over any setting outside Nora.
+            with tracing_context(enabled=False):
+                async with asyncio.timeout(JOB_TIME_S):
+                    result = await job.run.ainvoke(
+                        given,
+                        {"configurable": {"thread_id": "job"}, "recursion_limit": MAX_STEPS},
+                        context=job,
+                        durability="exit",  # save once, at the pause, not after every step
+                        version="v2",
+                    )
         except AssistantError:
             raise
-        except MaxTurnsExceeded as error:
-            raise AssistantError(TOO_MANY_STEPS) from error
         except TimeoutError as error:
             raise AssistantError(STUCK, 504) from error
-        except AgentsException as error:
+        except Exception as error:
             # Its text can hold the member's words, so only the kind is logged.
-            cause = error.__cause__
-            log.error("job_failed type=%s", type(cause or error).__name__)
-            if isinstance(cause, AssistantError):
-                raise cause from error
+            log.error("job_failed type=%s", type(error).__name__)
             raise AssistantError(STUCK) from error
+        return bool(result.interrupts)
 
     async def _go(self, job: Job, given, owner: str, trace) -> JobResult:
-        """Run, then either wait for the member or check the last message."""
+        """Run, then either wait for the member or give the result."""
         try:
-            result = await self._run(job, given)
-            if result.interruptions:
-                job.state = result.to_state()
-                job.proposal = self._proposal(job, result.interruptions)
+            if await self._run(job, given):
                 trace.note(waiting_for_member=True)
                 return JobResult(
                     state="waiting",
@@ -205,50 +169,41 @@ class JobRunner:
                     answer=self._cards(job, Status.NEEDS_DETAIL, "", "en"),
                     steps=job.steps,
                 )
-            return await self._finish(job, result)
+            return self._finish(job)
         finally:
             trace.note(model_calls=job.model_calls)
 
-    @staticmethod
-    def _proposal(job: Job, interruptions) -> Proposal:
-        """What the agent wants to draft, for the member to agree to. One call at a time."""
-        wanted = json.loads(interruptions[0].arguments)
-        return proposal_for(job, wanted["service"], wanted["reason"], wanted["keep_services"])
-
-    async def _finish(self, job: Job, result) -> JobResult:
-        """Check the last message like any other answer, with one chance to fix it."""
+    def _finish(self, job: Job) -> JobResult:
+        """Show the last message if it passed the check, and only the dates and draft if not."""
         if job.appeal and job.appeal.crisis:
             return self._help(job, CODES[job.language] if job.language else "en")
-        reply: AgentReply = result.final_output
-        text, citations, problems, support = await self._check(job, reply)
-        if problems and reply.status != "emergency" and job.model_calls < MAX_MODEL_CALLS:
-            log.warning("job_retry problems=%d", len(problems))
-            again = [*result.to_input_list(), {"role": "user", "content": fix_request(problems)}]
-            result = await self._run(job, again)
-            if not result.interruptions:  # a correction must not turn into a new draft
-                reply = result.final_output
-                text, citations, problems, support = await self._check(job, reply)
+        reply, checked = job.reply, job.checked
         if reply.status == "emergency":
             return self._help(job, reply.language)
-        if problems:
-            log.error("job_answer_rejected problems=%d", len(problems))
+        if checked.problems:
+            log.error("job_answer_rejected problems=%d", len(checked.problems))
             answer = self._cards(job, Status.NOT_IN_HANDBOOK, UNVERIFIED, reply.language)
             answer.verified = False
         else:
-            if support == Support.CHECKED:
+            text = checked.text
+            if checked.support == Support.CHECKED:
                 job.did("check")
             else:
-                log.warning("job_answer_not_compared shown=%s", support.value)
-            if support == Support.QUOTES_ONLY:
-                text = only_quotes(citations)
+                log.warning("job_answer_not_compared shown=%s", checked.support.value)
+            if checked.support == Support.QUOTES_ONLY:
+                text = only_quotes(checked.citations)
             answer = self._cards(job, Status(reply.status), text, reply.language)
-            answer.citations, answer.support = citations, support
+            answer.citations, answer.support = checked.citations, checked.support
         return JobResult(
             state="done", proposal=job.agreed, answer=answer, appeal=job.appeal, steps=job.steps
         )
 
-    async def _check(self, job: Job, reply: AgentReply):
-        """The same checks that every answer goes through, by code and then sentence by sentence."""
+    async def _check(self, job: Job) -> list[str]:
+        """The same checks that every answer goes through, by code and then sentence by sentence.
+
+        Returns what is wrong, for the agent to fix. The rest is kept on the job.
+        """
+        reply = job.reply
         dates = [long_date(job.today)]
         if job.card:
             dates += [job.card.letter_date_text, in_words(job.card)]
@@ -289,7 +244,8 @@ class JobRunner:
                 # the member isn't one, and without it the job could not go on.
                 asking = reply.status == "needs_detail"
                 support = Support.UNCHECKED if asking else Support.QUOTES_ONLY
-        return text, citations, problems, support
+        job.checked = Checked(text, citations, problems, support)
+        return problems
 
     @staticmethod
     def _cards(job: Job, status: Status, text: str, language: str) -> Answer:

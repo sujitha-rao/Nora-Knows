@@ -84,7 +84,9 @@ class Job:
     appeal: AppealLetter | None = None
     model_calls: int = 0
     lookups: int = 0
-    state: object = None  # the library's paused run
+    reply: object = None  # the agent's last message, before it is checked
+    checked: object = None  # what the check made of it
+    run: object = None  # the graph with its saved place, which goes when the job goes
     place: object = None  # the job's step in the trace
 
     def did(self, key: str, page: int | None = None) -> None:
