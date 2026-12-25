@@ -60,12 +60,37 @@ function piecesOf(source: Letter[]): Match[] {
   return matches;
 }
 
+/** A part of a table quote this short could be anywhere, so it is not looked for. */
+const SHORTEST_PART = 5;
+
+/**
+ * Where each part of a quote from a table is. The PDF can store a table in another order than it is
+ * read, such as all labels first, so the longest part that is there is found, then the next one.
+ * Nothing is returned unless every part is found. A part that is there twice, such as "within two
+ * weeks", is left unmarked, because the wrong row could light up.
+ */
+function findParts(text: string, needle: string): [number, number][] {
+  const parts: [number, number][] = [];
+  for (let from = 0; from < needle.length; ) {
+    let to = from + SHORTEST_PART;
+    if (to > needle.length || !text.includes(needle.slice(from, to))) return [];
+    while (to < needle.length && text.includes(needle.slice(from, to + 1))) to++;
+    const at = text.indexOf(needle.slice(from, to));
+    const once = text.indexOf(needle.slice(from, to), at + 1) < 0;
+    if (once) parts.push([at, at + to - from]);
+    from = to;
+  }
+  return parts;
+}
+
 /** The pieces that hold the first place a quote appears. Spacing and line breaks are ignored. */
 export function findPieces(pieces: string[], quote: string): Match[] {
   const page = letters(pieces);
+  const text = page.map((l) => l.char).join("");
   const needle = clean(quote).replace(/^[."']+|[."'…]+$/g, "");
-  const from = needle ? page.map((l) => l.char).join("").indexOf(needle) : -1;
-  return from < 0 ? [] : piecesOf(page.slice(from, from + needle.length));
+  const from = needle ? text.indexOf(needle) : -1;
+  if (from >= 0) return piecesOf(page.slice(from, from + needle.length));
+  return findParts(text, needle).flatMap(([start, end]) => piecesOf(page.slice(start, end)));
 }
 
 /** Terms this short must be a whole word. "ER" would otherwise find "error". */

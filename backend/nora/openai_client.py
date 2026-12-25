@@ -25,6 +25,7 @@ class AssistantError(RuntimeError):
     """A failure with a message that is safe to show, and the HTTP status to use."""
 
     def __init__(self, message: str, status: int = 502):
+        """Keep the message for the member and the HTTP status."""
         super().__init__(message)
         self.status = status
 
@@ -45,6 +46,7 @@ async def check_models(client: openai.AsyncOpenAI, settings: Settings) -> list[s
     """Say which chosen models this key can't use, and what stops working. Costs nothing."""
     uses = [
         ("answer_model", settings.answer_model, "typed answers and appeal letters"),
+        ("support_model", settings.support_model, "comparing answers with their quotes"),
         ("vision_model", settings.vision_model, "reading photos of letters"),
         ("live_model", settings.live_model, "voice and camera"),
         ("live_backend_model", settings.live_backend_model, "looking things up during a call"),

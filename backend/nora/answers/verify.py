@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 
+from nora.answers.keeping import with_offer, with_warning
+from nora.answers.quotes import MAX_QUOTE_WORDS, complete
 from nora.answers.schemas import Citation, ModelAnswer, ModelCitation, Status
 from nora.handbook.models import ChartRow, Handbook, Page, normalize
 
@@ -35,7 +37,6 @@ COUNTS = {
     **dict.fromkeys(["eight", "ocho"], 8),
 }
 
-MAX_QUOTE_WORDS = 45
 MAX_CHAT_WORDS = 45
 
 
@@ -46,6 +47,7 @@ class Known:
     member: str = ""  # what the member wrote
     letter: str = ""  # what was read from their letter
     dates: str = ""  # dates worked out by our own code
+    too_late_to_keep: bool = False  # the 10 days to keep a service have passed
 
 
 def without_markers(text: str) -> str:
@@ -63,7 +65,7 @@ def _number(text: str) -> Decimal:
     return Decimal(text.replace(",", ""))
 
 
-def _dates(text: str) -> set[tuple[int, int]]:
+def dates_in(text: str) -> set[tuple[int, int]]:
     """Every month and day written in the text, in the usual American ways."""
     found = {(_MONTHS.index(m[:3].lower()) + 1, int(d)) for m, d in _MONTH_DAY.findall(text)}
     found |= {(_MONTHS.index(m[:3].lower()) + 1, int(d)) for d, m in _DAY_MONTH.findall(text)}
@@ -94,11 +96,11 @@ def unsupported_details(
     source = f"{handbook.normalized} {normalize(known.letter)}"
     phones = {_digits(p) for p in _PHONE.findall(source)}
     amounts = _known_amounts(handbook, known, quotes or [])
-    dates = _dates(" ".join((source, known.member, known.dates)))
+    dates = dates_in(" ".join((source, known.member, known.dates)))
     found = [p for p in _PHONE.findall(text) if _digits(p) not in phones]
     found += [f"${m}" for m in _MONEY.findall(text) if _number(m) not in amounts]
     found += [e for e in _EMAIL.findall(text) if e.lower() not in source]
-    found += [d for d in _FULL_DATE.findall(text) if not _dates(d) <= dates]
+    found += [d for d in _FULL_DATE.findall(text) if not dates_in(d) <= dates]
     return found
 
 
@@ -138,6 +140,7 @@ def _number_citations(
     order: list[int] = []
 
     def renumber(match: re.Match) -> str:
+        """The new number of one marker, or nothing if it has no quote."""
         at = position.get(int(match[1]))
         if at is None:
             return ""  # it points at nothing
@@ -156,6 +159,23 @@ def _number_citations(
     return text, [citations[at] for at in order]
 
 
+def _whole_quotes(citations: list[Citation], handbook: Handbook) -> list[Citation]:
+    """The same citations, with every quote that was cut short carried on to its end."""
+    pages = {page.pdf_page: page for page in handbook.pages}
+    return [
+        one.model_copy(
+            update={
+                "quote": complete(
+                    one.quote,
+                    pages[one.pdf_page],
+                    [c.quote for c in citations if c is not one and c.pdf_page == one.pdf_page],
+                )
+            }
+        )
+        for one in citations
+    ]
+
+
 def check(
     draft: ModelAnswer, handbook: Handbook, known: Known | None = None
 ) -> tuple[str, list[Citation], list[str]]:
@@ -171,13 +191,15 @@ def check(
         if page is None:
             problems.append(f'This quote is not in the handbook: "{cited.quote}"')
             continue
+        picture = page.picture_with(cited.quote)
         citation = Citation(
             page=page.printed_page,
             pdf_page=page.pdf_page,
             section=page.section,
             quote=shorten(cited.quote),
-            from_chart=page.from_image,
+            from_chart=page.from_image or picture is not None,
             rows=_rows(cited, page, f"{known.member} {plain}"),
+            picture=picture.as_box() if picture else None,
         )
         if citation not in citations:
             citations.append(citation)
@@ -196,5 +218,10 @@ def check(
         citations, position = [], {}
         if len(plain.split()) > MAX_CHAT_WORDS:
             problems.append("chat is only for a short greeting or thanks. Use another status.")
-    answer, citations = _number_citations(draft.answer, citations, position)
-    return answer, citations, problems
+    answer, quoted = _number_citations(draft.answer, citations, position)
+    if draft.status == Status.ANSWERED and draft.may_keep_service and not known.too_late_to_keep:
+        answer, quoted = with_offer(answer, quoted, draft.language, handbook)
+    shown = _whole_quotes(quoted, handbook)
+    if draft.status not in (Status.EMERGENCY, Status.CHAT) and not known.too_late_to_keep:
+        answer, shown = with_warning(answer, quoted, shown, draft.language, handbook)
+    return answer, shown, problems

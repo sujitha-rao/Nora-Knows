@@ -250,7 +250,9 @@ def test_markers_follow_reading_order_and_point_at_real_quotes(small_handbook):
     text = "You get $25 [2]. Call first [1, 3]. Nothing here [9]."
     answer, citations, _ = check(draft(answer=text, citations=cited), small_handbook)
     assert answer == "You get $25[1]. Call first[2]. Nothing here.[3]"
-    assert [c.quote for c in citations] == [allowance, ride, "Apply for a new medical"]
+    # Each quote also runs on to the end of its sentence.
+    starts = [allowance, ride, "Apply for a new medical card within 45 days"]
+    assert all(c.quote.startswith(s) for c, s in zip(citations, starts, strict=True))
     assert without_markers(answer) == "You get $25. Call first. Nothing here."
 
 
@@ -266,10 +268,33 @@ async def test_a_quote_that_is_far_too_long_is_shortened(engine, fake_openai, sm
     assert len(answer.citations[0].quote.split()) <= 45
 
 
+async def test_a_letter_known_only_by_its_date_needs_no_second_draft(engine, fake_openai):
+    """The page can know a letter's date without its words. The rewrite once lost the due date."""
+    letter = MemberLetter(letter_type=DENIAL, letter_date=date(2026, 12, 1))
+    fake_openai.queue = [draft(status="from_letter", answer="Call two business days ahead [1].")]
+    answer = await engine.ask("What can I do?", [], letter=letter)
+    assert answer.verified and answer.status == "answered" and len(fake_openai.requests) == 1
+
+
+async def test_the_date_of_an_approval_letter_is_known(engine, fake_openai):
+    """An approval starts no deadline, so its own date was once taken for an invented one."""
+    letter = MemberLetter(
+        letter_type="appeal_decision_notice",
+        letter_date=date(2026, 12, 10),
+        favorable=True,
+        reading="Your knee brace is now approved.",
+    )
+    words = "Your knee brace was approved. Check your letter of December 10, 2026."
+    fake_openai.queue = [draft(status="from_letter", answer=words, citations=[])]
+    answer = await engine.ask("What can I do now?", [], letter=letter)
+    assert answer.verified and "December 10" in answer.answer and len(fake_openai.requests) == 1
+
+
 def test_chart_rows_match_the_ages_in_the_answer(real_handbook):
     """Only a row the conversation is about may be marked, and never a guess."""
 
     def rows(ages, answer, member=""):
+        """The ages of the rows that get marked."""
         quote = "Vision screening: at ages 3, 4, 5, 6, 8, 10, 12 and 15."
         reply = draft(answer=answer, citations=[{"page": 24, "quote": quote, "ages": ages}])
         cited = check(reply, real_handbook, Known(member=member))[1][0]
@@ -287,6 +312,7 @@ async def test_a_reply_that_never_comes_is_given_up(small_handbook, settings, fa
     import asyncio
 
     async def stuck(**_):
+        """A call that never answers in time."""
         await asyncio.sleep(60)
 
     fake_openai.responses.parse = stuck

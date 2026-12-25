@@ -1,6 +1,6 @@
 /** Nora's own fixed words in the member's language, and small helpers for text. */
 
-import type { DeadlineCard } from "./api";
+import type { DeadlineCard, DatedStep } from "./api";
 import { LANGUAGES } from "./languages";
 import { TRANSLATIONS } from "./translations";
 
@@ -33,14 +33,25 @@ export function formatDate(iso: string, code: string, style: Intl.DateTimeFormat
 export const longDate = (iso: string, code: string) =>
   formatDate(iso, code, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 
-/** Each due date as a sentence, for copying and reading aloud. */
-export const deadlineLines = (card: DeadlineCard, code: string): string[] =>
-  card.deadlines.map((d) => {
-    const values = { step: say(code, d.title), date: longDate(d.due, code) };
-    if (d.status === "passed") return say(code, "{step}: this date has passed. It was {date}.", values);
-    if (d.status === "today") return say(code, "{step}: today is the last day, {date}.", values);
-    return say(code, "{step}: by {date}.", values);
-  });
+/** For a form that has just opened: bring all of it on screen, buttons included. */
+export const reveal = (form: HTMLElement | null) => form?.scrollIntoView({ block: "nearest" });
+
+/** One due date as a sentence, for copying and reading aloud. */
+export function stepLine(d: Pick<DatedStep, "key" | "title" | "due" | "status">, code: string): string {
+  const values = { step: say(code, d.title), date: longDate(d.due, code) };
+  if (d.key === "appointment") return `${values.step}: ${values.date}.`; // a day, not a last day
+  if (d.status === "passed") return say(code, "{step}: this date has passed. It was {date}.", values);
+  if (d.status === "today") return say(code, "{step}: today is the last day, {date}.", values);
+  return say(code, "{step}: by {date}.", values);
+}
+/** Every due date on a card, each as a sentence. */
+export const deadlineLines = (card: DeadlineCard, code: string): string[] => card.deadlines.map((d) => stepLine(d, code));
+
+/** How long is left, in words. */
+export const remaining = (days: number, code: string) =>
+  days > 1
+    ? say(code, "{n} days left", { n: days })
+    : say(code, days === 1 ? "1 day left" : days === 0 ? "Last day is today" : "Passed");
 
 const MARKER = /\s*\[(\d+)\]/g;
 /** An answer without its [1] markers, for reading aloud and for the models. */

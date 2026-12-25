@@ -26,10 +26,12 @@ class OlderModel:
     """Refuses the newer options one at a time, as gpt-4.1 does."""
 
     def __init__(self):
+        """Start with nothing recorded."""
         self.requests = []
         self.responses = SimpleNamespace(parse=self._parse)
 
     async def _parse(self, **request):
+        """Refuse the first newer option it finds."""
         self.requests.append(request)
         for name, param in {"reasoning": "reasoning.effort", "text": "text.verbosity"}.items():
             if name in request:
@@ -65,6 +67,7 @@ async def test_other_bad_requests_are_still_errors(settings):
     """Only options Nora can do without may be dropped."""
 
     async def parse(**_):
+        """Refuse an option Nora can't do without."""
         raise refusal(openai.BadRequestError, 400, "store")
 
     client = SimpleNamespace(responses=SimpleNamespace(parse=parse))
@@ -76,6 +79,7 @@ async def test_a_model_the_key_cannot_use_is_named_at_the_start(settings):
     """Say which feature stops and which setting changes it."""
 
     async def retrieve(model):
+        """One model is missing, and one can't be reached."""
         if model == settings.live_model:
             raise refusal(openai.NotFoundError, 404, code="model_not_found")
         if model == settings.live_backend_model:

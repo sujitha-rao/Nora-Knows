@@ -1,8 +1,9 @@
 /** One page of the handbook: its picture, the selectable words over it, and any highlights. */
 
 import * as pdfjs from "pdfjs-dist";
+import { Picture as PictureButton } from "./Picture";
 import { memo, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import type { ChartRow, Citation, Passage } from "../lib/api";
+import type { Box, Citation, Passage, Picture } from "../lib/api";
 import { findPieces, findWords } from "../lib/highlight";
 import { sentenceAt, type Piece } from "../lib/selection";
 
@@ -17,6 +18,10 @@ export interface PageTarget {
   active?: number;
   /** A word search marks every place its word appears on the page. */
   word?: string;
+  /** Change the marks but leave the page where it is, for someone who is reading it. */
+  stay?: boolean;
+  /** The message these marks belong to. */
+  from?: number;
 }
 
 /** Something to mark on one page. */
@@ -27,8 +32,10 @@ export interface Highlight {
   /** The number beside it, matching the marker in the answer. */
   number?: number;
   active?: boolean;
-  /** Rows of a chart. A picture has no words to find. */
-  rows?: ChartRow[];
+  /** Rows of a chart, or a whole picture. Neither has words to find. */
+  boxes?: Box[];
+  /** Draw a line around it instead of coloring it in, so a whole picture stays readable. */
+  outline?: boolean;
 }
 
 /** A page's size is known before it is drawn, so the scroll bar never jumps. */
@@ -41,17 +48,10 @@ export interface PageInfo {
   proxy: pdfjs.PDFPageProxy;
 }
 
-/** A box on the page, in percent of its size, so it stays put when the page is resized. */
-export interface Mark {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
 /** A mark that belongs to a highlight. */
-interface NumberedMark extends Mark {
+interface NumberedMark extends Box {
   active: boolean;
+  outline: boolean;
   /** Only on the first mark of its highlight. */
   number?: string;
 }
@@ -71,7 +71,7 @@ function mergeSame(marks: NumberedMark[]): NumberedMark[] {
 }
 
 /** Turn a mark into the CSS that positions it. */
-export const place = (m: Mark): CSSProperties => ({
+export const place = (m: Box): CSSProperties => ({
   left: `${m.left}%`,
   top: `${m.top}%`,
   width: `${m.width}%`,
@@ -80,6 +80,8 @@ export const place = (m: Mark): CSSProperties => ({
 
 /** Pages are drawn at twice their size so text stays sharp on high-resolution screens. */
 const DRAW_SCALE = 2;
+/** How long marks take to fade once they are cleared. The same as in the style sheet. */
+const FADE_MS = 250;
 
 interface Props {
   page: PageInfo;
@@ -94,7 +96,9 @@ interface Props {
   onFound: (pdfPage: number, at: number) => void;
   /** Called after a click has selected a whole sentence. */
   onPick: () => void;
-  onExplain: (passage: Passage) => void;
+  onExplain: (passage: Passage, question?: string) => void;
+  /** The pictures on this page. The same list must be passed until it changes. */
+  pictures?: Picture[];
   /** The member's own highlight and its menu. */
   children?: ReactNode;
 }
@@ -107,7 +111,8 @@ export const PdfPage = memo(function PdfPage({ page, scale, children, ...rest }:
   // Drawing all 63 pages at once would use hundreds of megabytes, so draw only those close by.
   useEffect(() => {
     const element = sheet.current!;
-    const watcher = new IntersectionObserver(([entry]) => setNear(entry!.isIntersecting), {
+    // A busy browser reports several changes together. Only the last one is still true.
+    const watcher = new IntersectionObserver((entries) => setNear(entries.at(-1)!.isIntersecting), {
       root: element.closest(".desk"),
       rootMargin: "100% 0px",
     });
@@ -125,12 +130,14 @@ export const PdfPage = memo(function PdfPage({ page, scale, children, ...rest }:
 });
 
 /** Draws the page and its words. Unmounting frees the memory they use. */
-function PageContent({ page, highlights, target, busy, onFound, onPick, onExplain }: Omit<Props, "scale" | "children">) {
+function PageContent(props: Omit<Props, "scale" | "children">) {
+  const { page, highlights, target, busy, pictures, onFound, onPick, onExplain } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const spans = useRef<HTMLElement[]>([]); // one element per piece of text, in the same order
   const [pieces, setPieces] = useState<Piece[] | null>(null); // null until the text is loaded
   const [quoteMarks, setQuoteMarks] = useState<NumberedMark[]>([]);
+  const cleared = !highlights?.length; // the marks still here are fading away
 
   // Draw the picture, then lay invisible text over it so it can be selected and read aloud.
   useEffect(() => {
@@ -181,12 +188,16 @@ function PageContent({ page, highlights, target, busy, onFound, onPick, onExplai
 
   // Mark what an answer quoted, and report where it is so the handbook can scroll there.
   useEffect(() => {
-    if (!pieces || !highlights?.length) return setQuoteMarks([]);
+    if (!pieces) return setQuoteMarks([]);
+    if (!highlights?.length) {
+      const timer = setTimeout(() => setQuoteMarks([]), FADE_MS);
+      return () => clearTimeout(timer);
+    }
     const box = layer.current!.getBoundingClientRect();
     const words = pieces.map((p) => p.str);
 
     /** The boxes around some words, measured by the browser because letters differ in width. */
-    const measure = ({ text, everywhere }: Highlight): Mark[] =>
+    const measure = ({ text, everywhere }: Highlight): Box[] =>
       (everywhere ? findWords : findPieces)(words, text).flatMap(({ index, start, end }) => {
         const node = spans.current[index]?.firstChild;
         if (!node) return [];
@@ -204,9 +215,10 @@ function PageContent({ page, highlights, target, busy, onFound, onPick, onExplai
       });
 
     const marks = highlights.flatMap((h) =>
-      (h.rows?.length ? h.rows : measure(h)).map(({ left, top, width, height }, i) => ({
+      (h.boxes?.length ? h.boxes : measure(h)).map(({ left, top, width, height }, i) => ({
         left, top, width, height,
         active: !!h.active,
+        outline: !!h.outline,
         number: i || !h.number ? undefined : String(h.number),
       })),
     );
@@ -236,11 +248,16 @@ function PageContent({ page, highlights, target, busy, onFound, onPick, onExplai
     <>
       <canvas ref={canvas} aria-hidden="true" />
       {quoteMarks.map((m, i) => (
-        <span key={i} className={m.active ? "mark active" : "mark"} style={place(m)} />
+        <span
+          key={i}
+          className={["mark", m.active && "active", m.outline && "outline", cleared && "cleared"].filter(Boolean).join(" ")}
+          style={place(m)}
+        />
       ))}
       {quoteMarks.map(
         (m, i) =>
-          m.number && (
+          m.number &&
+          !cleared && (
             <span
               key={i}
               className={m.active ? "mark-number active" : "mark-number"}
@@ -252,6 +269,17 @@ function PageContent({ page, highlights, target, busy, onFound, onPick, onExplai
           ),
       )}
       <div ref={layer} className="text-layer" onClick={pickSentence} />
+      {pictures?.map((picture) => (
+        <PictureButton
+          key={picture.title}
+          picture={picture}
+          page={page}
+          busy={busy}
+          onAsk={() =>
+            onExplain({ page: page.printed, text: `The picture "${picture.title}" on this page.` }, "What does this picture show?")
+          }
+        />
+      ))}
       {/* Two pages are pictures of charts, with no words to select. */}
       {isPicture && (
         <button

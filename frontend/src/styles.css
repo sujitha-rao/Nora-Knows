@@ -1,19 +1,33 @@
+/*
+ * How Nora looks. Yellow is kept for one meaning: words that were found in the handbook.
+ * Sizes that change the layout (860px and 1199px) match lib/media.ts.
+ */
 :root {
-  --ink: #17302b;
-  --ink-soft: #52665f;
+  --ink: #12332b;
+  --ink-soft: #4c635b;
+  --ground: #e6ede9;
   --paper: #ffffff;
-  --desk: #dfe6e1;
-  --wash: #f3f6f4;
-  --line: #c9d3cd;
+  --wash: #f3f7f5;
+  --desk: #dbe5df;
+  --line: #d3ded8;
+  --edge: #7f958c; /* the outline of a box to type in, dark enough to see */
+  --deep: #0e3b31;
+  --deep-lit: #1b5446;
+  --leaf: #17694f;
+  --mint: #dcefe6;
   --marker: #ffdf4f;
   --mine: #a9dcff;
   --alert: #b3341f;
   --alert-wash: #fdece8;
-  font-family: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+  --round: 14px;
+  --lift: 0 1px 2px rgb(14 59 49 / 0.06), 0 6px 20px rgb(14 59 49 / 0.07);
+  --glide: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --display: "Bricolage Grotesque Variable", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  font-family: "Figtree Variable", "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
   font-size: 17px;
   line-height: 1.5;
   color: var(--ink);
-  background: var(--wash);
+  background: var(--ground);
 }
 * {
   box-sizing: border-box;
@@ -28,42 +42,81 @@ ol {
   margin: 0;
   padding: 0;
 }
+[hidden] {
+  display: none !important;
+}
+
+/* Buttons and boxes */
 button,
 input,
-select {
-  font: inherit;
-  color: inherit;
-}
-button {
-  min-height: 40px;
-  padding: 0.4rem 0.9rem;
-  border: 1.5px solid var(--ink);
-  border-radius: 6px;
-  background: var(--paper);
-  font-weight: 600;
-  cursor: pointer;
-}
+select,
 textarea {
   font: inherit;
   color: inherit;
 }
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.4rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s, border-color 0.16s, color 0.16s, transform 0.16s var(--glide), box-shadow 0.16s;
+}
 button:hover:not(:disabled) {
-  background: var(--desk);
+  border-color: var(--leaf);
+  background: var(--mint);
+}
+button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 button:disabled {
   opacity: 0.45;
   cursor: default;
 }
 button.primary {
-  background: var(--ink);
+  border-color: var(--deep);
+  background: var(--deep);
   color: var(--paper);
 }
 button.primary:hover:not(:disabled) {
-  background: #28493f;
+  border-color: var(--leaf);
+  background: var(--leaf);
 }
 :focus-visible {
   outline: 3px solid #1c7ed6;
   outline-offset: 2px;
+}
+.icon {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nora-mark {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+}
+.mark-tile {
+  fill: var(--deep);
+  stroke: none;
+}
+.mark-line {
+  fill: var(--marker);
+  stroke: none;
 }
 .sr-only {
   position: absolute;
@@ -72,100 +125,360 @@ button.primary:hover:not(:disabled) {
   overflow: hidden;
   clip-path: inset(50%);
 }
-
-.app {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
-  grid-template-rows: minmax(0, 1fr);
-  height: 100dvh;
-  overflow: clip; /* only the two panes scroll */
-}
-.conversation {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.conversation > * {
-  width: 100%;
-  max-width: 46rem;
-  margin-inline: auto;
-  padding-inline: 1.5rem;
-}
-.top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-block: 1rem 0.5rem;
+h1,
+h2,
+.lead {
+  font-family: var(--display);
+  letter-spacing: -0.02em;
 }
 h1 {
   font-size: 1.35rem;
   font-weight: 800;
-  letter-spacing: -0.02em;
 }
 h1 span,
 mark {
-  background: linear-gradient(transparent 52%, var(--marker) 52% 92%, transparent 92%);
+  background: linear-gradient(transparent 52%, var(--marker) 52% 92%, transparent 92%) no-repeat;
   color: inherit;
 }
-.open-page,
-.close-page {
-  display: none;
+
+/* Movement. Each starts from somewhere else and ends where the element belongs, so nothing is lost without it. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes swipe {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
 }
 
-.top {
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+/* The page: chats, the conversation and the handbook */
+.app {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 0.92fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100dvh;
+  overflow: clip; /* only the panes scroll */
 }
-.top-tools {
+.conversation,
+aside {
+  margin-block: 0.6rem;
+  border-radius: 20px;
+}
+.conversation {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-inline: 0.6rem;
+  container-type: inline-size;
+  background: var(--wash);
+}
+.conversation > * {
+  flex: none;
+  width: 100%;
+  max-width: 47rem;
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+}
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  background: rgb(14 40 34 / 0.45);
+  animation: fade 0.2s;
+}
+
+/* The list of chats: a strip of buttons that opens into a panel */
+.sidebar {
+  position: relative;
+  z-index: 9;
+  width: 4.25rem;
+  color: #fff;
+  transition: width 0.32s var(--glide);
+}
+.panel {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 4.25rem;
+  padding: 0.9rem 0.75rem;
+  overflow: hidden;
+  background: var(--deep);
+  transition: width 0.32s var(--glide), transform 0.32s var(--glide), visibility 0.32s;
+}
+.sidebar.open .panel {
+  width: 17.5rem;
+}
+@media (min-width: 1200px) {
+  .sidebar.open {
+    width: 17.5rem;
+  }
+}
+.sidebar:not(.open) .wide {
+  display: none;
+}
+.sidebar.open .wide {
+  animation: fade 0.3s 0.08s backwards;
+}
+.panel button {
+  border-color: transparent;
+  background: none;
+  color: inherit;
+}
+.panel button:hover:not(:disabled) {
+  background: var(--deep-lit);
+}
+.panel :focus-visible {
+  outline-color: var(--marker);
+  outline-offset: -2px;
+}
+.panel .toggle,
+.panel .sign-out {
+  flex: none;
+  align-self: start;
+  min-width: 2.75rem;
+  padding: 0.4rem;
+}
+.panel .new-chat {
+  flex: none;
+  min-width: 2.75rem;
+  padding: 0.4rem 0.7rem;
+  background: var(--deep-lit);
+}
+.sidebar.open .new-chat {
+  justify-content: start;
+}
+.panel .new-chat:hover:not(:disabled) {
+  background: #266a59;
+}
+.new-chat .icon,
+.new-here .icon {
+  transition: transform 0.3s var(--glide);
+}
+.new-chat:hover .icon,
+.new-here:hover .icon {
+  transform: rotate(90deg);
+}
+.chat-list {
+  flex: 1;
+  min-height: 3rem;
+  margin-inline: -0.25rem;
+  padding: 0.25rem;
+  overflow-y: auto;
+  scrollbar-color: var(--deep-lit) transparent;
+}
+.chat-list p,
+.keep p {
+  font-size: 0.82rem;
+  color: #bcd3ca;
+}
+.chat-list ul {
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.15rem;
+}
+.chat-list li {
+  position: relative;
+  display: flex;
+  border-radius: 12px;
+  animation: rise 0.3s var(--glide) backwards;
+  transition: background-color 0.16s;
+}
+.chat-list li:hover {
+  background: rgb(255 255 255 / 0.06);
+}
+.chat-list li.here {
+  background: var(--deep-lit);
+}
+.chat-list button:hover:not(:disabled) {
+  background: none;
+}
+.chat-list .chat {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  justify-items: start;
+  min-width: 0;
+  padding: 0.45rem 0 0.45rem 0.7rem;
+  border-radius: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: start;
+}
+.chat .title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.93rem;
+}
+.chat .when {
+  font-size: 0.78rem;
+  color: #bcd3ca;
+}
+.chat .when b {
+  color: var(--marker);
+}
+.chat-list .delete {
+  flex: none;
+  padding: 0.4rem 0.6rem;
+  color: #bcd3ca;
+}
+.chat-list .delete:hover:not(:disabled) {
+  color: #fff;
+}
+/* With a mouse, the bin shows only for the chat being pointed at. It is always there for touch and the keyboard. */
+@media (hover: hover) {
+  .chat-list li:not(:hover, :focus-within, .here) .delete {
+    opacity: 0;
+  }
+}
+.keep {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.6rem 0.25rem;
+  border-top: 1px solid var(--deep-lit);
+}
+.keep button {
+  justify-content: space-between;
+  width: 100%;
+  padding: 0.2rem 0;
+  font-size: 0.93rem;
+  text-align: start;
+}
+.keep button:hover:not(:disabled) {
+  background: none;
+}
+/* The switch itself */
+.keep i {
+  position: relative;
+  flex: none;
+  width: 2.5rem;
+  height: 1.4rem;
+  border: 1.5px solid #bcd3ca;
+  border-radius: 999px;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+.keep i::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 0.15rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  margin-top: -0.475rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.25s var(--glide), background-color 0.2s;
+}
+.keep [aria-checked="true"] i {
+  border-color: #fff;
+  background: #fff;
+}
+.keep [aria-checked="true"] i::before {
+  background: var(--deep);
+  transform: translateX(1.05rem);
+}
+.member {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-left: auto;
-  font-size: 0.92rem;
+  margin-top: auto;
 }
-.top-tools label {
-  white-space: nowrap;
+.member i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--deep);
+  font-style: normal;
+  font-weight: 700;
 }
-.top-tools > select,
-.top-tools > button {
+.member .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  min-height: 40px;
-  padding: 0.3rem 0.6rem;
-  border: 1.5px solid var(--ink);
-  border-radius: 6px;
-  background: var(--paper);
+  font-weight: 600;
+}
+.panel .sign-out {
+  align-self: center;
+  font-size: 0.88rem;
+  white-space: nowrap;
 }
 
+/* Questions that need a yes */
 dialog {
-  max-width: 26rem;
+  max-width: 27rem;
   margin: auto;
-  padding: 1.5rem;
+  padding: 1.6rem;
   border: 0;
-  border-radius: 8px;
+  border-radius: 20px;
   background: var(--paper);
   color: var(--ink);
+  box-shadow: 0 20px 60px rgb(14 40 34 / 0.3);
+}
+dialog[open] {
+  animation: rise 0.28s var(--glide);
 }
 dialog::backdrop {
-  background: rgb(0 0 0 / 45%);
+  background: rgb(14 40 34 / 0.45);
+  animation: fade 0.2s;
 }
 dialog h2 {
   margin-bottom: 0.5rem;
-  font-size: 1.2rem;
+  font-size: 1.3rem;
 }
-dialog div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1rem;
+dialog .choices {
+  margin-top: 1.1rem;
+}
+.panel dialog button:not(.primary) {
+  border-color: var(--line);
+  background: var(--paper);
+}
+.panel dialog button:not(.primary):hover {
+  background: var(--mint);
+}
+.panel dialog button.primary {
+  background: var(--deep);
+  color: #fff;
+}
+.panel dialog :focus-visible {
+  outline-color: #1c7ed6;
+  outline-offset: 2px;
 }
 
 /*
- * The header must hold in any font, because devices without ours use a wider or narrower one.
+ * The header must hold in any font, because letters outside ours use a wider or narrower one.
  * The language list is always as wide as its longest name. If a line is too full, the tools wrap.
  */
 .top {
-  flex-wrap: nowrap;
+  display: flex;
+  align-items: center;
   column-gap: 0.75rem;
+  row-gap: 0.4rem;
+  padding-block: 0.9rem 0.5rem;
 }
 .top h1,
 .top button {
@@ -174,19 +487,39 @@ dialog div {
 }
 .top-tools {
   flex: 1;
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: 0.5rem;
   min-width: 0;
+  font-size: 0.92rem;
+}
+.top-tools label {
+  color: var(--ink-soft);
+  white-space: nowrap;
 }
 .top-tools select {
   flex: none;
   max-width: 100%;
+  min-height: 40px;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  white-space: nowrap;
 }
-.conversation {
-  container-type: inline-size;
+.top-tools button {
+  padding-inline: 0.6rem;
+}
+.open-list,
+.new-here,
+.open-page,
+.close-page {
+  display: none;
 }
 /* With little room, the label is left to screen readers. */
-@container (max-width: 680px) {
+@container (max-width: 560px) {
   .top-tools label {
     position: absolute;
     width: 1px;
@@ -195,67 +528,15 @@ dialog div {
     clip-path: inset(50%);
   }
 }
-/* Phones, and a narrow window beside the handbook: the tools get a line of their own. */
-@container (max-width: 600px) {
-  .top {
-    flex-wrap: wrap;
-  }
-  .top-tools {
-    order: 1;
-    flex-basis: 100%;
-  }
-  .top-tools select {
-    flex: 1 0 auto;
-  }
-}
-/* Phones: smaller buttons, so the list and the others fit on one line in most fonts. */
 @container (max-width: 480px) {
-  .top-tools {
-    gap: 0.35rem;
-  }
   .top button,
   .top-tools > select {
-    padding-inline: 0.35rem;
-    font-size: 0.8rem;
+    padding-inline: 0.5rem;
+    font-size: 0.85rem;
   }
 }
 
-.sign-in {
-  display: grid;
-  min-height: 100dvh;
-  padding: 1.5rem;
-  place-items: center;
-}
-.sign-in form {
-  display: grid;
-  gap: 1.1rem;
-  width: 100%;
-  max-width: 25rem;
-}
-.sign-in .code {
-  display: grid;
-  gap: 0.3rem;
-}
-.sign-in label {
-  font-weight: 600;
-}
-.sign-in input {
-  width: 100%;
-  min-height: 48px;
-  padding: 0.5rem 0.75rem;
-  border: 1.5px solid var(--ink);
-  border-radius: 6px;
-  background: var(--paper);
-}
-.sign-in button {
-  min-height: 48px;
-}
-.sign-in .fine,
-#code-help {
-  font-size: 0.88rem;
-  color: var(--ink-soft);
-}
-
+/* The messages */
 .messages {
   flex: 1;
   min-height: 0;
@@ -263,59 +544,81 @@ dialog div {
   padding-block: 1rem;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1.4rem;
 }
-.welcome {
-  margin-block: auto;
-  display: grid;
-  gap: 1rem;
+.day {
+  align-self: center;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  text-align: center;
 }
-.lead {
-  font-size: clamp(1.8rem, 3.4vw, 2.7rem);
-  line-height: 1.15;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  text-wrap: balance;
+.bubble {
+  animation: rise 0.38s var(--glide) backwards;
 }
-.follow-ups {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-.follow-ups button {
-  border: 1px solid var(--line);
-  font-weight: 500;
-  text-align: left;
-}
-
 .bubble > * + * {
-  margin-top: 0.6rem;
+  margin-top: 0.65rem;
 }
 .bubble.user {
   align-self: flex-end;
   max-width: 85%;
-  padding: 0.6rem 0.9rem;
-  border-radius: 10px;
-  background: var(--desk);
+  padding: 0.65rem 1rem;
+  border-radius: 20px 20px 5px 20px;
+  background: var(--deep);
+  color: #fff;
+  overflow-wrap: anywhere;
 }
 .bubble.user .who {
   display: none;
 }
+.bubble.nora {
+  position: relative;
+  padding-left: 2.9rem;
+}
 .who {
-  display: block;
-  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2rem;
+  font-size: 0.88rem;
   font-weight: 700;
   color: var(--ink-soft);
+}
+.bubble.user > .who + * {
+  margin-top: 0;
+}
+.bubble.nora > .who + * {
+  margin-top: 0.1rem;
+}
+.who .nora-mark {
+  position: absolute;
+  left: 0;
+  animation: pop 0.4s var(--glide) backwards;
+}
+/* With little room, her mark sits beside her name and the words use the full width. */
+@container (max-width: 560px) {
+  .bubble.nora {
+    padding-left: 0;
+  }
+  .who .nora-mark {
+    position: static;
+    width: 1.6rem;
+    height: 1.6rem;
+  }
 }
 .bubble ul {
   padding-left: 1.2rem;
 }
 .bubble.problem,
 .bubble.emergency {
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
+  padding: 0.85rem 1.1rem;
+  border-radius: var(--round);
   background: var(--alert-wash);
+}
+.problem .who .nora-mark,
+.emergency .who .nora-mark {
+  position: static;
+  width: 1.6rem;
+  height: 1.6rem;
 }
 .bubble.emergency .prose p {
   font-size: 1.2rem;
@@ -328,8 +631,8 @@ dialog div {
   gap: 0.5rem;
 }
 .help a {
-  padding: 0.6rem 1rem;
-  border-radius: 6px;
+  padding: 0.65rem 1.2rem;
+  border-radius: 999px;
   background: var(--alert);
   color: var(--paper);
   font-weight: 700;
@@ -340,12 +643,28 @@ dialog div {
   gap: 0.75rem;
   width: 100%;
   padding: 1rem;
-  border-radius: 8px;
+  border-radius: var(--round);
   background: var(--alert-wash);
+}
+.prose > * + * {
+  margin-top: 0.6rem;
 }
 .bubble .prose a {
   color: inherit;
   white-space: nowrap;
+}
+.bubble blockquote {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: var(--mine);
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+.bubble cite {
+  font-size: 0.85rem;
+  font-style: normal;
+  font-weight: 600;
 }
 /* The small number after a claim. Its padding makes it easier to hit than it looks. */
 button.marker {
@@ -354,15 +673,56 @@ button.marker {
   margin: -0.2rem 0 -0.2rem 0.2rem;
   padding: 0.1rem 0.35rem;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--marker);
   color: var(--ink);
   font-size: 0.8rem;
   line-height: 1.3;
   vertical-align: 0.1em;
+  animation: pop 0.35s 0.25s var(--glide) backwards;
 }
-button.marker:hover:not(:disabled) {
+button.cite {
+  min-height: 32px;
+  padding: 0.15rem 0.7rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--marker);
+  color: var(--ink);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+/* The one that stands out on the page, in the same dark tile as its number there. */
+button.marker[aria-current] {
+  background: var(--ink);
+  color: var(--paper);
+}
+/* The answer whose quotes are marked in the handbook beside it. */
+@media (min-width: 861px) {
+  .bubble.marked > .prose {
+    margin-left: -0.9rem;
+    padding-left: 0.9rem;
+    background: linear-gradient(var(--marker) 0 0) left / 3px 100% no-repeat;
+  }
+  .bubble.marked > .prose[dir="auto"]:dir(rtl) {
+    background-position: right;
+  }
+}
+button.marker:not([aria-current]):hover:not(:disabled),
+button.cite:hover:not(:disabled) {
   background: #ffcf0f;
+}
+/* Quiet, but always there when quotes were checked. */
+button.proof {
+  min-height: 32px;
+  padding: 0.15rem 0.8rem 0.15rem 0.55rem;
+  border-color: transparent;
+  background: var(--mint);
+  color: var(--deep);
+  font-size: 0.88rem;
+  text-align: start;
+}
+button.proof:hover:not(:disabled) {
+  border-color: var(--leaf);
 }
 /* Words Nora only spoke, such as a question. */
 .said {
@@ -372,34 +732,33 @@ button.marker:hover:not(:disabled) {
 .corrected {
   font-weight: 600;
 }
-.aloud {
+.aloud,
+.did {
   font-size: 0.9rem;
   color: var(--ink-soft);
 }
-.aloud summary {
+summary {
   cursor: pointer;
-}
-.prose > * + * {
-  margin-top: 0.6rem;
 }
 /* Quieter than the follow-up questions, since they come with every answer. */
 .answer-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 1rem;
-  font-size: 0.9rem;
+  gap: 0.15rem;
+  margin-left: -0.6rem;
+  font-size: 0.88rem;
 }
 .answer-tools button {
-  padding: 0;
-  border: 0;
+  min-height: 34px;
+  padding: 0.2rem 0.6rem;
+  border-color: transparent;
   background: none;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  color: var(--ink-soft);
 }
 .answer-tools button:hover:not(:disabled) {
-  background: none;
-  text-decoration-thickness: 2px;
+  background: var(--mint);
+  color: var(--ink);
 }
 .bubble .citations {
   list-style: none;
@@ -427,46 +786,270 @@ button.marker:hover:not(:disabled) {
   font-size: 0.92rem;
   color: var(--ink-soft);
 }
-button.cite {
-  min-height: 0;
-  padding: 0.1rem 0.5rem;
-  border: 0;
-  border-radius: 3px;
-  background: var(--marker);
-  color: var(--ink);
-  font-size: 0.9rem;
-  white-space: nowrap;
+.follow-ups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
-button.cite:hover:not(:disabled) {
-  background: #ffcf0f;
+.bubble .follow-ups {
+  margin-top: 0.9rem;
+}
+.follow-ups button {
+  font-weight: 500;
+  text-align: left;
+  border-radius: 18px;
+  animation: rise 0.35s var(--glide) backwards;
+}
+.follow-ups button:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.follow-ups button:nth-child(3) {
+  animation-delay: 0.12s;
+}
+
+/* While she works: a small page, marked line by line */
+.working {
+  display: grid;
+  gap: 0.6rem;
+  animation: rise 0.3s var(--glide) backwards;
 }
 .busy {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 0.8rem;
   color: var(--ink-soft);
 }
 .busy span::after {
   content: "…";
 }
-.notice {
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
-  background: var(--alert-wash);
+.busy button {
+  min-height: 34px;
+  padding: 0.15rem 0.8rem;
+  font-size: 0.9rem;
+}
+.reading {
+  position: relative;
+  display: grid;
+  flex: none;
+  gap: 4px;
+  align-content: center;
+  width: 2rem;
+  height: 2.5rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: var(--lift);
+}
+.reading b {
+  position: relative;
+  height: 5px;
+  background: var(--line);
+}
+.reading b:last-child {
+  width: 65%;
+}
+.reading b::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--marker);
+  transform-origin: left;
+  animation: scan 1.8s infinite both;
+}
+.reading b:nth-child(2)::after {
+  animation-delay: 0.3s;
+}
+.reading b:nth-child(3)::after {
+  animation-delay: 0.6s;
+}
+@keyframes scan {
+  0% {
+    transform: scaleX(0);
+  }
+  25%,
+  70% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+/* What Nora has finished, each with a tick that screen readers skip. */
+.steps {
+  list-style: none;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.95rem;
+}
+.steps li {
+  animation: rise 0.3s var(--glide) backwards;
+}
+.steps li::before {
+  content: "✓" / "";
+  margin-inline-end: 0.5rem;
+  font-weight: 700;
+  color: var(--leaf);
 }
 
-.deadlines {
-  border: 1.5px solid var(--ink);
-  border-radius: 8px;
+/* Cards in the conversation */
+.heads-up,
+.confirm,
+.web-answer,
+.web-check,
+.welcome-back {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
   background: var(--paper);
+  box-shadow: var(--lift);
+  overflow-wrap: anywhere;
+}
+.heads-up {
+  background: linear-gradient(var(--marker) 0 0) 0 0 / 6px 100% no-repeat var(--paper);
+  padding-left: 1.4rem;
+  animation: rise 0.4s 0.15s var(--glide) backwards;
+}
+.heads-up h3,
+.web-answer h3,
+.welcome-back h3 {
+  font-size: 1.05rem;
+}
+.heads-up a,
+.no-answer a,
+.web-answer a {
+  color: inherit;
+}
+.date-tools,
+.choices,
+.reminder > div,
+.save-dates > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.date-tools {
+  margin-top: 0.4rem;
+}
+button.remind {
+  min-height: 32px;
+  padding: 0.15rem 0.8rem;
+  border-color: var(--edge);
+  font-size: 0.9rem;
+}
+.reminder {
+  display: grid;
+  gap: 0.5rem;
+  flex-basis: 100%;
+  font-size: 0.92rem;
+  animation: rise 0.25s var(--glide);
+}
+.reminder label,
+.web-check label,
+.confirm label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+.reminder input,
+.web-check input,
+.confirm input,
+.letter-facts input,
+.letter-facts select,
+.appeal label > input:not([type="checkbox"]),
+.appeal textarea,
+.find input,
+.handbook select,
+.sign-in input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--paper);
+  font-weight: 400;
+}
+.reminder p:empty,
+.save-dates p:empty {
+  display: none;
+}
+.save-dates {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  padding: 0.75rem 1.15rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.92rem;
+}
+.confirm {
+  border-color: var(--leaf);
+}
+.confirm dl {
+  display: grid;
+  margin: 0;
+}
+.confirm dt {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.confirm dd {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+.confirm form {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.confirm form label {
+  width: 100%;
+}
+/* What websites say looks different from the handbook: no yellow, and a dashed edge. */
+.web-answer {
+  border: 1.5px dashed var(--edge);
+  box-shadow: none;
+}
+.web-answer ol {
+  padding-left: 1.4rem;
+  font-size: 0.92rem;
+}
+.web-answer .checked,
+.web-check p,
+.fine {
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+.notice {
+  padding: 0.75rem 1rem;
+  border-radius: var(--round);
+  background: var(--alert-wash);
+}
+.conversation > .notice {
+  width: calc(100% - 3rem);
+}
+
+/* Due dates, as pages of a calendar */
+.deadlines {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: var(--lift);
   overflow: hidden;
 }
 .letter-facts {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem 1rem;
-  padding: 0.75rem 1rem;
-  background: var(--wash);
+  padding: 0.9rem 1.15rem;
+  border-bottom: 1px solid var(--line);
 }
 .letter-facts label {
   flex: 1 1 11rem;
@@ -477,12 +1060,6 @@ button.cite:hover:not(:disabled) {
 }
 .letter-facts input,
 .letter-facts select {
-  width: 100%;
-  min-height: 40px;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid var(--ink-soft);
-  border-radius: 5px;
-  background: var(--paper);
   font-size: 1rem;
 }
 .deadlines ol {
@@ -490,22 +1067,47 @@ button.cite:hover:not(:disabled) {
 }
 .deadlines li {
   display: grid;
-  grid-template-columns: 6.2rem 1fr;
-  gap: 1rem;
-  padding: 0.9rem 1rem;
+  grid-template-columns: 5.4rem minmax(0, 1fr);
+  gap: 1.1rem;
+  padding: 1rem 1.15rem;
+}
+.deadlines li + li {
   border-top: 1px solid var(--line);
 }
 .deadlines time {
   display: grid;
-  line-height: 1.15;
-  font-size: 0.85rem;
-  text-align: center;
   align-content: start;
+  align-self: start;
+  padding-bottom: 0.45rem;
+  border-radius: 12px;
+  background: var(--mint);
+  overflow: hidden;
+  font-size: 0.85rem;
+  line-height: 1.15;
+  text-align: center;
+  animation: pop 0.4s 0.1s var(--glide) backwards;
+}
+.deadlines li:nth-child(2) time {
+  animation-delay: 0.2s;
+}
+.deadlines li:nth-child(3) time {
+  animation-delay: 0.3s;
+}
+.deadlines li:nth-child(4) time {
+  animation-delay: 0.4s;
+}
+.deadlines time span:first-child {
+  padding-block: 0.3rem;
+  background: var(--deep);
+  color: #fff;
+  font-weight: 600;
 }
 .deadlines time strong {
-  font-size: 2.3rem;
+  padding-top: 0.35rem;
+  font-family: var(--display);
+  font-size: 2.2rem;
   letter-spacing: -0.03em;
-  line-height: 1;
+  line-height: 1.1;
 }
 .deadlines h3 {
   font-size: 1.05rem;
@@ -513,11 +1115,12 @@ button.cite:hover:not(:disabled) {
 .deadlines li p {
   font-size: 0.95rem;
 }
-.deadlines .remaining {
+.remaining {
   font-weight: 700;
+  color: var(--leaf);
 }
-.deadlines .today .remaining,
-.deadlines .passed .remaining {
+.today .remaining,
+.passed .remaining {
   color: var(--alert);
 }
 .deadlines .passed time {
@@ -527,21 +1130,21 @@ button.cite:hover:not(:disabled) {
 .deadlines .cite {
   white-space: normal;
   text-align: left;
-  margin-top: 0.35rem;
 }
 /* The appeal letter, inside the card of due dates. */
 .write-appeal {
-  margin: 0 1rem 1rem;
+  margin: 0 1.15rem 1.15rem;
 }
 .appeal {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   justify-items: start;
-  padding: 1rem;
+  padding: 1rem 1.15rem;
   border-top: 1px solid var(--line);
   font-size: 0.95rem;
   overflow-wrap: anywhere; /* a long email address */
+  animation: rise 0.3s var(--glide);
 }
 .appeal label:not(.check) {
   display: grid;
@@ -549,15 +1152,7 @@ button.cite:hover:not(:disabled) {
   width: 100%;
   font-weight: 600;
 }
-.appeal label > input:not([type="checkbox"]),
 .appeal textarea {
-  width: 100%;
-  min-height: 40px;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--ink-soft);
-  border-radius: 5px;
-  background: var(--paper);
-  font-weight: 400;
   resize: vertical;
 }
 .appeal .check {
@@ -570,24 +1165,159 @@ button.cite:hover:not(:disabled) {
   width: 1.2rem;
   height: 1.2rem;
   margin-top: 0.15rem;
+  accent-color: var(--deep);
 }
-
+.appeal .answer-tools {
+  margin-left: 0;
+  gap: 0.5rem;
+}
+.appeal .answer-tools button {
+  border-color: var(--line);
+  background: var(--paper);
+  color: inherit;
+}
 .caution {
-  padding: 0.75rem 1rem;
+  padding: 0.75rem 1.15rem;
   border-top: 1px solid var(--line);
   font-size: 0.85rem;
   color: var(--ink-soft);
 }
 
+/* Before a chat begins: a greeting, the question box, and things to try. All of it scrolls together. */
+.conversation.empty {
+  overflow-y: auto;
+}
+.empty .messages {
+  flex: none;
+  margin-top: auto;
+  overflow: visible;
+  padding-block: 1.5rem 0.75rem;
+}
+.empty .tries {
+  margin-bottom: auto;
+}
+.welcome {
+  display: grid;
+  gap: 0.75rem;
+  animation: rise 0.45s var(--glide) backwards;
+}
+.lead {
+  font-size: clamp(1.7rem, 2.6vw, 2.2rem);
+  line-height: 1.12;
+  font-weight: 700;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.welcome > p {
+  font-size: 1.05rem;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.welcome strong {
+  color: var(--ink);
+}
+.tries {
+  display: grid;
+  gap: 1rem;
+  padding-block: 0.5rem 1.5rem;
+}
+.cards {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.7rem;
+}
+.cards li {
+  display: grid;
+  animation: rise 0.45s var(--glide) backwards;
+}
+.cards li:nth-child(1) {
+  animation-delay: 0.08s;
+}
+.cards li:nth-child(2) {
+  animation-delay: 0.14s;
+}
+.cards li:nth-child(3) {
+  animation-delay: 0.2s;
+}
+.cards li:nth-child(4) {
+  animation-delay: 0.26s;
+}
+.cards button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  justify-content: stretch;
+  gap: 0 0.8rem;
+  padding: 0.75rem 0.9rem;
+  border-color: transparent;
+  border-radius: 18px;
+  box-shadow: var(--lift);
+  font-weight: 400;
+  text-align: start;
+}
+.cards button:hover:not(:disabled) {
+  background: var(--paper);
+  transform: translateY(-3px);
+  box-shadow: 0 2px 4px rgb(14 59 49 / 0.06), 0 14px 30px rgb(14 59 49 / 0.13);
+}
+.cards button:active:not(:disabled) {
+  transform: none;
+}
+.cards .icon {
+  grid-row: span 2;
+  width: 2.7rem;
+  height: 2.7rem;
+  padding: 0.6rem;
+  border-radius: 12px;
+  background: var(--mint);
+  color: var(--deep);
+  transition: background-color 0.2s, color 0.2s;
+}
+.cards button:hover .icon {
+  background: var(--deep);
+  color: #fff;
+}
+.cards strong {
+  line-height: 1.3;
+}
+.cards span {
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+.tries .follow-ups button {
+  font-size: 0.92rem;
+}
+.welcome-back {
+  margin-bottom: 1rem;
+}
+.welcome-back ul {
+  list-style: none;
+  display: grid;
+  gap: 0.6rem;
+}
+.welcome-back li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.welcome-back > button {
+  justify-self: start;
+}
+
+/* The camera and a call */
 .camera {
   display: flex;
   gap: 1rem;
   align-items: center;
   padding-block: 0.75rem;
+  animation: rise 0.3s var(--glide);
 }
 .camera video {
   width: min(48%, 20rem);
-  border-radius: 8px;
+  border-radius: var(--round);
   background: #000;
 }
 .camera div {
@@ -598,53 +1328,157 @@ button.cite:hover:not(:disabled) {
 .live {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding-block: 0.5rem;
-  background: var(--marker);
+  gap: 0.6rem;
+  width: calc(100% - 3rem);
+  max-width: 44rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.6rem 0.5rem 1.1rem;
+  border-radius: 999px;
+  background: var(--deep);
+  color: #fff;
+  animation: rise 0.3s var(--glide);
 }
 .live span {
   flex: 1;
   font-weight: 700;
 }
-.live.connecting {
-  background: var(--desk);
+.live button {
+  color: var(--ink);
+}
+.waves {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 1.5rem;
+}
+.waves b {
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: #9fe0c6;
+  animation: wave 1s ease-in-out infinite alternate;
+}
+.waves b:nth-child(2) {
+  animation-delay: -0.35s;
+}
+.waves b:nth-child(3) {
+  animation-delay: -0.75s;
+}
+.waves b:nth-child(4) {
+  animation-delay: -0.15s;
+}
+.connecting .waves b {
+  animation-duration: 2s;
+}
+.muted .waves b {
+  height: 4px;
+  animation: none;
+}
+@keyframes wave {
+  from {
+    transform: scaleY(0.25);
+  }
 }
 
-.composer {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.5rem;
-  padding-block: 0.75rem 1rem;
-}
-.composer > input:not([hidden]) {
-  min-width: 0;
-  min-height: 48px;
-  padding: 0.5rem 0.9rem;
-  border: 1.5px solid var(--ink);
-  border-radius: 6px;
+/* The question box */
+.conversation > .composer {
+  position: relative;
+  width: calc(100% - 3rem);
+  max-width: 44rem;
+  margin-block: 0.6rem 1rem;
+  padding: 0.55rem 0.6rem 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: 24px;
   background: var(--paper);
+  box-shadow: var(--lift);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.composer:focus-within {
+  border-color: var(--leaf);
+  box-shadow: 0 0 0 4px rgb(23 105 79 / 0.14), var(--lift);
+}
+.composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 2.6rem;
+  max-height: 9rem;
+  padding: 0.5rem 0.7rem;
+  border: 0;
+  outline: 0; /* the whole box lights up instead */
+  background: none;
+  field-sizing: content;
+  resize: none;
+}
+.composer textarea::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
 }
 .ways {
-  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.35rem;
+}
+.ways button:not(.send) {
+  min-height: 38px;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.9rem;
+}
+.ways .send {
+  width: 42px;
+  height: 42px;
+  margin-left: auto;
+  padding: 0;
+}
+.send:not(:disabled) .icon {
+  animation: rise 0.25s var(--glide);
+}
+/* On a phone the words alone fit on one line. */
+@container (max-width: 480px) {
+  .ways button:not(.send) {
+    padding-inline: 0.5rem;
+    font-size: 0.85rem;
+  }
+  .ways button:not(.send) .icon {
+    display: none;
+  }
+}
+/* The highlighted words, shown above the question box. */
+.about {
+  display: flex;
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.3rem 0.5rem 0.5rem;
+  font-size: 0.92rem;
+  animation: rise 0.25s var(--glide);
+}
+.about p {
+  flex: 1;
+  max-height: 4.5em;
+  overflow-y: auto;
+}
+.about mark {
+  background: var(--mine);
 }
 
+/* The handbook */
 aside {
   min-height: 0;
+  margin-right: 0.6rem;
   background: var(--desk);
+  overflow: hidden;
 }
 .handbook {
   display: flex;
   flex-direction: column;
   height: 100%;
+  container-type: inline-size;
 }
 .handbook header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 1rem 1.5rem 0.5rem;
+  gap: 0.6rem;
+  padding: 0.9rem 1.25rem 0.5rem;
 }
 .handbook header label {
   font-weight: 600;
@@ -652,19 +1486,63 @@ aside {
 .handbook select {
   flex: 1;
   min-width: 0;
-  min-height: 40px;
-  padding: 0.4rem 0.6rem;
-  border: 1.5px solid var(--ink);
-  border-radius: 6px;
-  background: var(--paper);
+  border-color: transparent;
   font-weight: 600;
   text-overflow: ellipsis;
   cursor: pointer;
 }
 .handbook h2 {
-  font-size: 1rem;
+  font-family: inherit;
+  font-size: 0.95rem;
+  letter-spacing: 0;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+.page-tools,
+.find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.page-tools {
+  padding: 0 1.25rem 0.5rem;
+}
+.page-tools button {
+  border-color: transparent;
+}
+.find {
+  flex: 1 1 15rem;
+}
+.find input {
+  flex: 1;
+  width: auto;
+  min-width: 7rem;
+  border-color: transparent;
+}
+.find span {
+  font-size: 0.9rem;
+}
+.find span:empty {
+  display: none;
+}
+.hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.4rem; /* so the page doesn't jump when the button comes and goes */
+  padding: 0 1.25rem 0.4rem;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+.hint button {
+  flex: none;
+  min-height: 32px;
+  padding: 0.15rem 0.8rem;
+  border-color: transparent;
+  font-size: 0.85rem;
+  animation: fade 0.25s;
 }
 /* The scrolling stack of pages. Positioned, so each page can report where it sits in it. */
 .desk {
@@ -672,7 +1550,7 @@ aside {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0.5rem 1.5rem 1.5rem;
+  padding: 0.5rem 1.25rem 1.25rem;
 }
 .sheet {
   position: relative;
@@ -680,7 +1558,7 @@ aside {
   max-width: 850px;
   margin: 0 auto 1rem;
   background: var(--paper);
-  box-shadow: 0 1px 3px rgb(23 48 43 / 0.3);
+  box-shadow: 0 1px 3px rgb(14 59 49 / 0.18), 0 8px 24px rgb(14 59 49 / 0.1);
 }
 .sheet canvas {
   display: block;
@@ -691,15 +1569,9 @@ aside {
   position: absolute;
   background: var(--marker);
   mix-blend-mode: multiply;
-  animation: swipe 0.45s ease-out both;
+  animation: swipe 0.5s 0.1s ease-out both;
   transform-origin: left;
 }
-@keyframes swipe {
-  from {
-    transform: scaleX(0);
-  }
-}
-
 .mark.mine {
   background: var(--mine);
 }
@@ -708,13 +1580,28 @@ aside {
   background: #ffc400;
   box-shadow: 0 2px 0 var(--ink);
 }
+/* A whole picture: a line around it, so what it shows stays readable. */
+.mark.outline {
+  background: rgb(255 223 79 / 0.16);
+  box-shadow: 0 0 0 3px var(--marker);
+  animation-name: fade;
+}
+.mark.outline.active {
+  box-shadow: 0 0 0 4px #ffc400;
+}
+/* Highlights fade out when they are cleared. PdfPage.tsx removes them after the same time. */
+.mark.cleared {
+  opacity: 0;
+  animation: none;
+  transition: opacity 0.25s;
+}
 .mark-number {
   position: absolute;
   z-index: 1;
   min-width: 1.35em;
   padding: 0 0.3em;
   transform: translate(-70%, -55%);
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--marker);
   color: var(--ink);
   font-size: 0.68rem;
@@ -727,50 +1614,96 @@ aside {
   background: var(--ink);
   color: var(--paper);
 }
-.handbook {
-  container-type: inline-size;
-}
-.page-tools,
-.find {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-.page-tools {
-  padding: 0 1.5rem 0.5rem;
-}
-.find {
-  flex: 1 1 17rem;
-}
-.find input {
-  flex: 1;
-  min-width: 7rem;
-  min-height: 40px;
-  padding: 0.4rem 0.6rem;
-  border: 1.5px solid var(--ink);
+/* A picture that can be enlarged. The outline and label show under the pointer or the keyboard. */
+button.picture {
+  position: absolute;
+  z-index: 1;
+  min-height: 0;
+  padding: 0;
+  border: 0;
   border-radius: 6px;
-  background: var(--paper);
+  background: transparent;
+  cursor: zoom-in;
 }
-.find span {
-  font-size: 0.9rem;
+button.picture:hover:not(:disabled) {
+  background: transparent;
+  box-shadow: 0 0 0 3px var(--leaf);
 }
-.find span:empty {
-  display: none;
+.picture span {
+  position: absolute;
+  right: 0.4rem;
+  bottom: 0.4rem;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 99px;
+  background: var(--deep);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity 0.15s;
 }
-.hint {
-  padding: 0 1.5rem 0.5rem;
-  font-size: 0.9rem;
+.picture .icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+.picture:hover span,
+.picture:focus-visible span {
+  opacity: 1;
+}
+/* A finger can't hover, so the label is always there. */
+@media (hover: none) {
+  .picture span {
+    opacity: 1;
+  }
+}
+/* The larger view. The padding is inside it, so that a click on the edge is a click outside. */
+dialog.enlarged {
+  width: min(56rem, calc(100vw - 1.5rem));
+  max-width: none;
+  max-height: calc(100dvh - 1.5rem);
+  padding: 0;
+}
+.enlarged-inside {
+  padding: 1.4rem;
+}
+.handbook .enlarged h2 {
+  margin-bottom: 0.6rem;
+  font-size: 1.3rem;
+}
+.enlarged .note {
+  margin-bottom: 0.7rem;
   color: var(--ink-soft);
+}
+.enlarged-picture {
+  overflow: auto;
+  max-height: 68dvh;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.enlarged canvas {
+  display: block;
+  width: 100%;
+}
+.enlarged details {
+  margin-top: 0.9rem;
+}
+.enlarged summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.enlarged li {
+  margin-top: 0.3rem;
 }
 .explain-chart {
   position: absolute;
   z-index: 2;
   top: 1%;
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50%;
 }
-
 /* PDF.js measures letters on this canvas. Left in the layout, it makes the whole page scroll. */
 .hiddenCanvasElement {
   display: none;
@@ -816,16 +1749,16 @@ aside {
   left: 50%;
   width: max-content;
   max-width: 96%;
-  transform: translateX(-50%);
+  translate: -50%;
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
   padding: 0.5rem;
-  border: 1.5px solid var(--ink);
-  border-radius: 8px;
+  border-radius: 20px;
   background: var(--paper);
+  box-shadow: 0 2px 6px rgb(14 59 49 / 0.18), 0 14px 34px rgb(14 59 49 / 0.22);
+  animation: rise 0.22s var(--glide);
 }
-
 /* A narrow pane puts the page number above the list of sections. */
 @container (max-width: 480px) {
   .handbook header {
@@ -837,38 +1770,220 @@ aside {
   }
 }
 
-/* The highlighted words, shown above the question box. */
-.about {
-  grid-column: 1 / -1;
+/* The first page */
+.sign-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  min-height: 100dvh;
+  padding: 0.6rem;
+  background: var(--wash);
+}
+.sign-in form {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+  max-width: 25rem;
+  margin: auto;
+  padding: 1.25rem 0.9rem;
+  animation: rise 0.45s var(--glide) backwards;
+}
+.sign-in h1 {
   display: flex;
-  align-items: start;
-  gap: 0.75rem;
-  font-size: 0.92rem;
+  align-items: center;
+  gap: 0.45rem;
 }
-.about p {
+.sign-in .field {
+  display: grid;
+  gap: 0.3rem;
+}
+.sign-in .password {
+  display: flex;
+  gap: 0.5rem;
+}
+.sign-in .password input {
   flex: 1;
-  max-height: 4.5em;
-  overflow-y: auto;
+  min-width: 0;
 }
-.about mark {
-  background: var(--mine);
+.sign-in .password button {
+  min-width: 4.5rem;
 }
-.bubble blockquote {
-  margin: 0;
-  padding: 0.5rem 0.75rem;
-  border-radius: 6px;
-  background: var(--mine);
-  font-size: 0.92rem;
-}
-.bubble cite {
-  font-size: 0.85rem;
-  font-style: normal;
+.sign-in label {
   font-weight: 600;
 }
+.sign-in input,
+.sign-in button {
+  min-height: 48px;
+}
+/* Beside the form: the picture, and what Nora can do */
+.showcase {
+  display: grid;
+  align-content: center;
+  gap: 2.5rem;
+  padding: 2rem;
+  border-radius: 20px;
+  background: var(--deep);
+  color: #fff;
+  overflow: hidden;
+}
+.showcase ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem 1.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.showcase li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  font-weight: 600;
+}
+/* A short window, such as a small laptop's: everything needed to sign in still fits. */
+@media (max-height: 800px) {
+  .sign-in form {
+    gap: 0.65rem;
+    padding-block: 0.5rem;
+  }
+  .sign-in .lead {
+    font-size: 1.7rem;
+  }
+  .sign-in input,
+  .sign-in button {
+    min-height: 44px;
+  }
+}
+/* A page of the handbook answering a question, drawn once when the page opens */
+.scene {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1.4rem;
+  color: var(--ink);
+}
+.scene p {
+  max-width: 21rem;
+  padding: 0.75rem 1.1rem;
+  font-weight: 600;
+}
+.scene-asked {
+  justify-self: end;
+  margin-right: max(0rem, calc(50% - 15rem));
+  border-radius: 20px 20px 5px 20px;
+  background: var(--deep-lit);
+  color: #fff;
+  animation: rise 0.5s 0.4s var(--glide) backwards;
+}
+.scene-page {
+  position: relative;
+  display: grid;
+  gap: 0.75rem;
+  width: min(20rem, 82%);
+  padding: 2rem 1.75rem 2.6rem;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
+  rotate: -2deg;
+  animation: scene-page 0.8s 0.9s var(--glide) backwards;
+}
+@keyframes scene-page {
+  from {
+    opacity: 0;
+    transform: translateY(60px) rotate(6deg);
+  }
+}
+.scene-page i {
+  position: relative;
+  height: 0.65rem;
+  border-radius: 2px;
+  background: #dfe7e3;
+}
+.scene-page .scene-title {
+  height: 1rem;
+  margin-bottom: 0.3rem;
+  background: #a9bdb4;
+}
+.scene-page .scene-marked {
+  background: #8fa69c;
+}
+.scene-marked::after {
+  content: "";
+  position: absolute;
+  inset: -0.28rem -0.35rem;
+  background: var(--marker);
+  mix-blend-mode: multiply;
+  transform-origin: left;
+  animation: swipe 0.6s 1.8s ease-out backwards;
+}
+.scene-marked + .scene-marked::after {
+  animation-delay: 2.3s;
+}
+.scene b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  border-radius: 6px;
+  background: var(--marker);
+  font-size: 0.8rem;
+  animation: pop 0.4s 2.8s var(--glide) backwards;
+}
+.scene-page b {
+  position: absolute;
+  top: 5.7rem;
+  left: 0.55rem;
+}
+.scene-page small {
+  position: absolute;
+  bottom: 0.7rem;
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+.scene-answer {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-self: start;
+  margin-left: max(0rem, calc(50% - 15rem));
+  border-radius: 20px 20px 20px 5px;
+  position: relative; /* above the page's shadow */
+  background: #fff;
+  animation: rise 0.5s 2.7s var(--glide) backwards;
+}
 
+/* Windows with less room: the open list lies over the page. */
+@media (max-width: 1199px) {
+  .sidebar.open .panel {
+    box-shadow: 0 0 60px rgb(0 0 0 / 0.35);
+  }
+}
 @media (max-width: 860px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .conversation,
+  aside {
+    margin: 0;
+    border-radius: 0;
+  }
+  /* The list slides in from the edge. */
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: 0;
+  }
+  .panel,
+  .sidebar.open .panel {
+    width: min(18.5rem, 86vw);
+  }
+  .sidebar:not(.open) .panel {
+    visibility: hidden;
+    transform: translateX(-105%);
+  }
+  .sidebar:not(.open) .wide {
+    display: revert;
   }
   aside {
     display: none;
@@ -877,6 +1992,7 @@ aside {
     display: flex;
     flex-direction: column;
     height: 100dvh;
+    animation: rise 0.25s var(--glide);
   }
   .page-open .conversation {
     display: none;
@@ -893,16 +2009,33 @@ aside {
     order: 1;
     flex-basis: 100%;
   }
+  .top-tools select {
+    flex: 1 0 auto;
+  }
+  .open-list,
+  .new-here {
+    display: inline-flex;
+    padding-inline: 0.6rem;
+  }
   .open-page {
-    display: block;
+    display: inline-flex;
     margin-left: auto;
   }
   .close-page {
-    display: block;
+    display: inline-flex;
+    align-self: start;
     margin: 0.75rem 1rem 0;
   }
   .conversation > * {
     padding-inline: 1rem;
+  }
+  .conversation > .composer,
+  .live,
+  .conversation > .notice {
+    width: calc(100% - 1.5rem);
+  }
+  .conversation > .composer {
+    margin-bottom: 0.75rem;
   }
   dialog {
     max-width: calc(100% - 2rem);
@@ -914,18 +2047,40 @@ aside {
     padding-inline: 1rem;
   }
   .deadlines li {
-    grid-template-columns: 5rem minmax(0, 1fr);
+    grid-template-columns: 4.9rem minmax(0, 1fr);
     gap: 0.75rem;
+  }
+  .sign-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sign-in form {
+    margin-top: 0;
+  }
+  .scene {
+    display: none;
+  }
+  .showcase {
+    align-self: end;
+    padding: 1.1rem 1.25rem;
+  }
+  .showcase ul {
+    display: grid;
+    justify-content: start;
+    gap: 0.6rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after,
+  *::backdrop {
     animation: none !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }
 
-/* "Print or save" prints the conversation alone, at full length. */
+/* "Print or save" prints the chat on screen alone, at full length. */
 @media print {
   :root {
     font-size: 12pt;
@@ -937,7 +2092,10 @@ aside {
     overflow: visible;
   }
   aside,
+  .sidebar,
+  .scrim,
   .top-tools,
+  .open-list,
   .open-page,
   .camera,
   .live,
@@ -946,13 +2104,23 @@ aside {
   .aloud,
   .follow-ups,
   .appeal button,
+  .remind,
+  .reminder,
+  .save-dates,
+  .choices,
+  .confirm form,
+  .web-offer,
+  .web-check,
   .write-appeal {
     display: none !important;
   }
   .conversation,
-  .messages {
+  .messages:not([hidden]) {
     display: block !important;
+    margin: 0;
     overflow: visible;
+    background: none;
+    container-type: normal;
   }
   .conversation > * {
     max-width: none;
@@ -960,6 +2128,12 @@ aside {
   }
   .bubble {
     margin-bottom: 1.25rem;
+    animation: none;
+  }
+  .bubble.user {
+    border: 1px solid var(--edge);
+    background: none;
+    color: var(--ink);
   }
   .deadlines li,
   .citations li,

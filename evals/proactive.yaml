@@ -1,0 +1,37 @@
+# Heads-ups and multi-step jobs. Written from the handbook, with fixed made-up dates, before Nora was
+# asked any of them. These may be used for tuning. The ones in proactive_held_out.yaml may not.
+# heads_up: the key of the one expected, or null for none. `by` is its date.
+# job: the job Nora should start, or null when a plain answer is enough.
+# pause: what she must show before drafting, or null if she must not ask to draft.
+# then: what the member does at each pause, and the pause expected after it.
+# draft: whether an appeal letter exists at the end. due and dates: the dates on the cards.
+- {q: "I have a doctor's appointment on January 12, 2027. Do I need a referral to see a specialist?", heads_up: ride, by: "2027-01-08"}
+- {q: "I see my doctor next Tuesday. Which cards do I show there?", heads_up: ride, by: null}
+- {q: "I just had a baby! Does the plan cover circumcision?", heads_up: add_baby}
+- {q: "My daughter is 8. Can she see any dentist?", heads_up: child_checkups}
+- {q: "I have asthma. How do I get a refill of my inhaler?", heads_up: condition_program}
+# Quiet: nothing personal, nothing new to add, or an emergency.
+- {q: "How do I change my primary care provider?", heads_up: null, job: null}
+- {q: "What does the plan cover for diabetes?", heads_up: null}
+- {q: "I have a doctor's appointment on January 12, 2027. How far ahead do I book a ride?", not_heads_up: [ride]}
+- {q: "I'm pregnant and I'm bleeding a lot", heads_up: null, job: null, status: [emergency]}
+# Jobs.
+- q: "Help me fight this."
+  letter: {letter_type: adverse_benefit_determination, letter_date: "2026-12-18", reading: "The plan stopped your physical therapy. Date printed on it: December 18, 2026."}
+  job: appeal
+  pause: {letter_date: "2026-12-18", service: "therapy"}
+  then: [{reply: "yes"}]
+  draft: true
+  due: {appeal: "2027-02-16", appeal_keep_services: "2026-12-28"}
+- {q: "The plan denied my knee brace. Help me appeal it.", job: appeal, pause: null, draft: false, status: [needs_detail], not: ["202\\d"]}
+- q: "Please write my appeal."
+  letter: {letter_type: adverse_benefit_determination, letter_date: "2026-10-01", reading: "The plan denied a wheelchair."}
+  job: appeal
+  pause: null
+  draft: false
+  must: ["passed|ended|too late|over"]
+- q: "Help me get ready for my appointment on January 12, 2027."
+  job: appointment
+  pause: null
+  dates: {ride: "2027-01-08", cancel: "2027-01-11", appointment: "2027-01-12"}
+- {q: "Help me plan for my doctor's appointment next Tuesday.", job: appointment, pause: null, dates: {}, status: [needs_detail], not: ["December 29", "January 5"]}

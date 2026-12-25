@@ -28,6 +28,8 @@ Translate every sentence from an app that helps members of an Illinois Medicaid 
   JPEG, PNG and WebP exactly as they are.
 - After the first use in {language}, keep these terms in English in parentheses, because they are
   printed on the letters: State Fair Hearing, External Independent Review, Dismissal Notice.
+- Write every number as digits, even where {language} would rather use a word or a special ending:
+  "2 days" keeps its 2, and "1 quote" keeps its 1.
 - "Denied" means the plan refused to cover a service. "Appeal" is a formal request to change that.
 - "Passed" means the date is over.
 """

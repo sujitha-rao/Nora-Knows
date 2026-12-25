@@ -9,6 +9,7 @@ from nora.config import ROOT
 
 sys.path.insert(0, str(ROOT / "evals"))
 import run  # noqa: E402 (it lives outside the package)
+import to_phoenix  # noqa: E402
 
 
 def answer(text: str) -> Answer:
@@ -50,3 +51,23 @@ def test_held_out_questions_stay_apart():
     )
     assert not tuned & held
     assert 10 <= len(held) <= 20
+
+
+def test_proactive_held_out_cases_stay_apart():
+    """The same, for the cases about heads-ups and jobs."""
+    tuned, held = (
+        {case["q"] for case in yaml.safe_load((ROOT / "evals" / name).read_text())}
+        for name in ("proactive.yaml", "proactive_held_out.yaml")
+    )
+    assert held and not tuned & held
+
+
+def test_phoenix_gets_the_failure_and_the_ruling():
+    """A failed case must arrive as a failure, with the judge's reason beside it."""
+    row = judged({"must": ["any time"]}, "Whenever you like", "acceptable")
+    code, judge = to_phoenix.verdicts(row)
+    assert (code["result"]["label"], code["result"]["score"]) == ("fail", 0)
+    assert "any time" in code["result"]["explanation"]
+    assert judge["result"]["label"] == "acceptable"
+    passed = to_phoenix.verdicts(run.row("q", 1, run.grade({"must": ["may"]}, answer("May")), None))
+    assert [v["result"]["label"] for v in passed] == ["pass"]

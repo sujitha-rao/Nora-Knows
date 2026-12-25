@@ -15,7 +15,7 @@ from nora.main import API_VERSION, create_app, load_handbook
 from nora.openai_client import AssistantError
 from PIL import Image
 
-from tests.conftest import draft
+from tests.conftest import draft, sign_in
 
 
 def photo(kind="JPEG", **save) -> bytes:
@@ -97,6 +97,7 @@ def test_a_huge_upload_stops_early_and_never_touches_the_disk(api, settings, mon
             yield b"0" * 1024 * 1024
 
     def no_files(*_, **__):
+        """Fail if anything tries to write a file."""
         raise AssertionError("a photo was written to the disk")
 
     monkeypatch.setattr("tempfile.SpooledTemporaryFile", no_files)
@@ -110,6 +111,7 @@ def test_a_photo_over_one_megabyte_stays_in_memory(api, fake_openai, monkeypatch
     import os
 
     def no_files(*_, **__):
+        """Fail if anything tries to write a file."""
         raise AssertionError("a photo was written to the disk")
 
     big = io.BytesIO()
@@ -158,15 +160,19 @@ def test_a_call_given_up_while_connecting_is_closed(api, fake_openai):
         """OpenAI's side of the server's own link to a call."""
 
         async def __aenter__(self):
+            """Nothing to open."""
             return self
 
         async def __aexit__(self, *_):
+            """Nothing to close."""
             return None
 
         async def send(self, event):
+            """Record the kind of event that was sent."""
             closed.append(event["type"])
 
         async def __aiter__(self):
+            """Say at once that the call has closed."""
             yield SimpleNamespace(type="session.closed")
 
     fake_openai.live.sideband = SimpleNamespace(connect=lambda session_id: Connection())
@@ -184,12 +190,13 @@ def test_an_unexpected_error_does_not_log_the_members_words(api, fake_openai, ca
     assert "type=ValueError" in caplog.text and "secret condition" not in caplog.text
 
 
-def test_chart_words_can_be_searched(real_handbook, api):
-    """Two pages are pictures, so the page needs their words from the server."""
+def test_the_words_in_pictures_are_sent(real_handbook, api):
+    """The browser needs to know where each picture is, and what it says."""
     api.app.state.handbook = real_handbook
-    charts = api.get("/api/handbook/charts").json()
-    assert [c["pdf_page"] for c in charts] == [25, 26]
-    assert any("Lead screening" in line for line in charts[0]["lines"])
+    front, back, months, years = api.get("/api/handbook/pictures").json()
+    assert [p["pdf_page"] for p in (front, back, months, years)] == [10, 10, 25, 26]
+    assert "RxBIN: 610591" in front["lines"] and "Payer ID: 68024" in back["lines"]
+    assert any("Lead screening" in line for line in months["lines"])
 
 
 def test_the_letter_goes_with_a_spoken_conversation(api, fake_openai):
@@ -223,7 +230,7 @@ def test_live_session_locks_down_the_browser(api, fake_openai):
     assert "session.update" not in session["client"]["data_channel"]["allowed_client_events"]
     assert session["store"] is False
     tools = [t["name"] for t in session["delegation"]["responses"]["tools"]]
-    assert tools == ["ask_handbook", "read_letter", "calculate_deadlines"]
+    assert tools == ["ask_handbook", "read_letter", "calculate_deadlines", "start_job"]
 
 
 def test_other_sites_are_refused(api):
@@ -249,6 +256,7 @@ def test_missing_key_is_explained(settings, monkeypatch):
     monkeypatch.setattr("nora.main.ingest", lambda pdf, _: ingest(pdf))
     monkeypatch.setattr("nora.main.make_client", lambda _: None)
     with TestClient(create_app(settings)) as client:
+        sign_in(client)
         assert client.get("/api/health").json()["ready"] is False
         reply = client.post("/api/ask", json={"question": "Ride?"})
         assert reply.status_code == 503 and ".env" in reply.json()["detail"]
@@ -286,11 +294,14 @@ def test_ask_accepts_a_highlight_but_not_a_whole_book(api, fake_openai):
 
 
 def test_a_saved_handbook_in_an_older_format_is_rebuilt(settings, small_handbook):
-    """An upgrade needs no manual step."""
+    """An upgrade needs no manual step, and only the first start after it is slower."""
     old = small_handbook.model_dump(mode="json", exclude={"format", "sections"})
     settings.handbook_json.write_text(json.dumps(old))
     settings.chart_transcripts.write_text('{"handbook_sha256": "", "pages": {}}')
     assert load_handbook(settings).sections
+    settings.handbook_pdf = ROOT / "no.pdf"  # so only the saved file is left
+    assert load_handbook(settings).sections
+    assert [p.name for p in settings.handbook_json.parent.glob("*.tmp")] == []
 
 
 def test_page_and_server_agree_on_the_version(api):

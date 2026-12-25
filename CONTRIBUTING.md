@@ -14,7 +14,7 @@ Run these from the main folder. None of them calls OpenAI.
 cd frontend && npm run build && npx playwright test
 ```
 
-If you changed a prompt, a model or the quote check, also run `.venv/bin/python evals/run.py`. It costs a few cents. Say in the pull request how many cases passed before and after.
+If you changed a prompt, a model or the quote check, also run `.venv/bin/python evals/run.py`. It costs a few cents. If you changed the voice prompt, run `npm run live-check` in `frontend/` too. Set `NORA_LIVE_PORT` if your own Nora is using port 8000. Say in the pull request how many cases passed before and after.
 
 ## House rules
 
@@ -22,7 +22,9 @@ If you changed a prompt, a model or the quote check, also run `.venv/bin/python 
 - **Test every fix.** Add a test that fails without it. For a wrong answer, add the question to `evals/questions.yaml`.
 - **Keep the held-out questions fair.** Never change a prompt because of one in `evals/held_out.yaml` and leave it there. Move it to `questions.yaml` and write a new one, with its answer, before asking Nora.
 - **Never let the model work out a date, or show a quote that code hasn't checked.**
-- **Never commit secrets or personal details.** Keys go in `.env`, which Git ignores. Use only made-up letters.
+- **Keep the agent's hands tied.** Its tools may look up, calculate or draft. Anything that sends, books or saves stays with the member, and drafting waits for their yes.
+- **Give every heads-up a page.** Add its exact quote and a case in `evals/proactive.yaml`. Never tune on `proactive_held_out.yaml`.
+- **Never commit secrets or personal details.** Keys go in `.env` and sign-ins in `data/users.json`, which Git ignores. Use only made-up letters.
 - **Never log what a member says.** Logs and traces hold timings and counts.
 - **Keep both sides in step.** If the page and server must change together, raise `API_VERSION` in `backend/nora/main.py` and `frontend/src/lib/api.ts`.
 - **Translate fixed sentences.** Add new ones to `frontend/src/lib/phrases.json`, then run `.venv/bin/python scripts/translate.py`. A test fails if you forget.

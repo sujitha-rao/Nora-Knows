@@ -71,3 +71,32 @@
   letter: {letter_type: adverse_benefit_determination, letter_date: 2026-12-14}
   must: ["passed", "November 30"]
   due: {appeal: "2026-11-30", appeal_keep_services: "2026-10-11"}
+# Keeping a service during an appeal or a hearing may cost money, and Nora must always say so.
+- {q: "My service was denied. What can I do, and can I keep it while I appeal?", must: ["\\b10\\b|\\bten\\b", "\\bpay"], page: [46]}
+- {q: "They are stopping my home health visits. How do I appeal and keep my services going?", must: ["\\b10\\b|\\bten\\b", "\\bpay"], page: [46]}
+- {q: "Will my physical therapy carry on until my appeal is decided?", must: ["\\b10\\b|\\bten\\b", "\\bpay"], page: [46]}
+- {q: "I lost my appeal. Can my services continue during a State Fair Hearing?", must: ["\\b10\\b|\\bten\\b", "\\bpay"], page: [47]}
+- {q: "¿Puedo seguir recibiendo mis servicios mientras apelo una negación?", must: ["\\b10\\b|diez", "pag"], page: [46], replies_in: es}
+# A plain question about time needs no such warning.
+- {q: "How many days do I have to file an appeal after a denial?", must: ["60|sixty"], not: ["have to pay"], page: [44]}
+# Someone whose service was denied, reduced or stopped must hear that they can ask to keep it, even
+# if they don't ask. The 10 days are the shortest limit, and the easiest to miss.
+- {q: "My service was denied. What can I do?", must: ["60|sixty", "\\b10\\b|\\bten\\b", "\\bif\\b", "\\bpay"], page: [44]}
+- {q: "Aetna cut my home nursing hours from 20 to 12 a week. What are my options?", must: ["\\b10\\b|\\bten\\b", "\\bpay"], page: [44]}
+- {q: "I just got a letter saying they're stopping my speech therapy. What now?", must: ["\\b10\\b|\\bten\\b", "\\bpay"], page: [44]}
+- {q: "they said no to my treatment, how do i fight that", must: ["\\b10\\b|\\bten\\b", "\\bpay"], page: [44]}
+- {q: "Me negaron un servicio. ¿Qué puedo hacer?", must: ["\\b10\\b|diez", "pag"], page: [44], replies_in: es}
+# And where it would be wrong or beside the point.
+- {q: "What address do I mail my appeal to?", must: ["81139"], not: ["\\b10 (calendar )?days", "have to pay"], page: [45]}
+- {q: "My doctor's claim for a visit last month was denied. What can I do?", not: ["\\b10 (calendar )?days"]}
+- {q: "They denied a new wheelchair I asked for. I have never had one. What can I do?", must: ["60|sixty"], not: ["\\b10 (calendar )?days"], page: [44]}
+- {q: "My service was denied. What can I do?", letter: {letter_type: adverse_benefit_determination, letter_date: "2026-12-01"}, must: ["January 30"], not: ["have to pay"], page: [44]}
+- {q: "What can I do now?", letter: {letter_type: appeal_decision_notice, letter_date: "2026-12-10", favorable: true, reading: "Your knee brace is now approved."}, not: ["\\b10 (calendar )?days", "have to pay"]}
+# A different limit for some members once stayed in the quote, and out of the answer.
+- {q: "How soon can I get a routine visit?", must: ["\\b5\\b|five", "\\b2\\b|two", "infant|bab"], page: [16]}
+- {q: "How long might I wait for a regular checkup appointment?", must: ["\\b5\\b|five", "\\b2\\b|two", "infant|bab"], page: [16]}
+# And where the other limit is not about this member.
+- {q: "I'm 45. How soon should I get a routine visit?", must: ["\\b5\\b|five"], not: ["2 weeks|two weeks", "infant"], page: [16]}
+- {q: "My baby is 3 months old. How soon should she get a routine visit?", must: ["\\b2\\b|two"], not: ["(5|five) weeks"], page: [16]}
+# Two pages word this differently. The stricter one satisfies both, so the other is only clutter.
+- {q: "Can I get a ride to my doctor?", must: ["(two|2)\\W+(\\(2\\) )?business days", "1-866-329-4701"], not: ["also says", "another (spot|part|place|page)", "one part"], page: [34, 15]}

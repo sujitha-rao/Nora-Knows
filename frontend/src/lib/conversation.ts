@@ -1,7 +1,8 @@
 /** The one conversation shared by typing, talking and showing a letter. */
 
-import type { Answer, DeadlineCard, LetterResult, MemberLetter, Passage, Turn } from "./api";
-import { longDate, mentionsHelp, say, withoutMarkers } from "./text";
+import type { Answer, AppointmentCard, Citation, DeadlineCard, HeadsUp, JobResult, LetterResult, MemberLetter, Passage, Turn, WebResult } from "./api";
+import { standing } from "./saved";
+import { longDate, mentionsHelp, say, stepLine, withoutMarkers } from "./text";
 
 /** How a message got here. */
 export type Channel = "typed" | "voice" | "photo";
@@ -14,6 +15,12 @@ export interface Message {
   channel: Channel;
   answer?: Answer;
   letter?: LetterResult;
+  /** A job that is waiting for the member, or what it made. */
+  job?: JobResult;
+  /** The member has replied to the waiting job, so its buttons are gone. */
+  settled?: boolean;
+  /** What official websites said. It is shown apart, and never sent to a model again. */
+  web?: WebResult;
   /** The code of the language Nora used, for her own fixed words. */
   language?: string;
   /** The words the member had highlighted when asking. */
@@ -44,11 +51,25 @@ export function add(messages: Message[], message: NewMessage): Message[] {
   return [...messages, { ...message, id: nextId++ }];
 }
 
+/** Never give a new message an id that a saved one already has. */
+export function reserveIds(messages: Message[]): void {
+  for (const m of messages) nextId = Math.max(nextId, m.id + 1, (m.correctedAt ?? 0) + 1);
+}
+
 /** The due dates shown with a message, if any. */
 export const cardOf = (m: Message) => m.answer?.deadlines ?? m.letter?.deadlines ?? null;
 
+/** Which message the marks on the handbook belong to, if any. */
+export function markedBy(messages: Message[], page: { from?: number; cited?: Citation[]; quote?: string }): number | undefined {
+  if (!page.cited && !page.quote) return undefined;
+  if (page.from) return page.from;
+  return messages.findLast((m) =>
+    page.cited ? m.answer?.citations === page.cited : (cardOf(m) ?? m.job?.answer?.deadlines)?.deadlines.some((d) => d.quote === page.quote),
+  )?.id;
+}
+
 /** A bubble that holds only what someone said. */
-const isSpeech = (m: Message) => m.channel === "voice" && !m.answer && !m.letter && !m.problem;
+const isSpeech = (m: Message) => m.channel === "voice" && !m.answer && !m.letter && !m.job && !m.problem;
 
 /** A shorter silence than this is a breath, not the end of someone's turn. */
 const BREATH_MS = 1200;
@@ -129,8 +150,35 @@ export function correct(messages: Message[], id: number, card: DeadlineCard): Me
   });
 }
 
+/**
+ * A saved message as it stands today. "5 days left" is only true on the day it was written, so every
+ * date is counted again. The due dates themselves never change.
+ */
+export function recount(m: Message, today: string): Message {
+  /** One date, counted from today. */
+  const fresh = <T extends { due: string }>(step: T): T => ({ ...step, ...standing(step.due, today) });
+  /** A due date card, counted from today. */
+  const card = (c: DeadlineCard | null) => c && { ...c, today, deadlines: c.deadlines.map(fresh) };
+  /** An answer, with every date in it counted from today. */
+  const reply = (a: Answer): Answer => ({
+    ...a,
+    deadlines: card(a.deadlines),
+    appointment: a.appointment && { ...a.appointment, steps: a.appointment.steps.map(fresh) },
+    heads_up: a.heads_up && { ...a.heads_up, step: a.heads_up.step && fresh(a.heads_up.step) },
+  });
+  const letter = m.letter && { ...m.letter, deadlines: card(m.letter.deadlines) };
+  return {
+    ...m,
+    answer: m.answer && reply(m.answer),
+    job: m.job && { ...m.job, answer: m.job.answer && reply(m.job.answer) },
+    letter,
+    text: letter ? describeLetter(letter, m.language) : m.text,
+  };
+}
+
 /** The letter the conversation is about, however long ago it was shown, with any correction. */
 export function memberLetter(messages: Message[]): MemberLetter | null {
+  /** When a letter was shown, or last corrected. */
   const when = (m: Message) => m.correctedAt ?? m.id;
   const all = messages.filter((m) => cardOf(m) || (m.letter && m.letter.letter.readable));
   // A question about a relative's letter must not replace the member's own.
@@ -164,9 +212,34 @@ export function deadlineSummary(card: DeadlineCard): string {
     return `No due dates yet. Ask for the ${missing}.`;
   }
   const dates = card.deadlines
-    .map((d) => `${d.title}: ${{ passed: "PASSED on", today: "TODAY is the last day,", open: "by" }[d.status]} ${d.due_text}`)
+    .map((d) => `${d.title}: ${{ passed: "PASSED on", today: "TODAY is the last day,", open: "by" }[d.status]} ${d.due_text}${d.key.endsWith("keep_services") && d.status !== "passed" ? `. ${d.note}` : ""}`)
     .join("; ");
   return `Due dates for the ${kinds[card.letter_type]} ${card.letter_date_text}. ${dates}.`;
+}
+
+/** The dates around an appointment as one sentence, for a model. */
+export const appointmentSummary = (card: AppointmentCard) =>
+  `Dates for the appointment. ${card.steps.map((step) => stepLine(step, "en")).join(" ")}`;
+
+/** A heads-up in the member's language, with its date filled in. */
+export const headsUpText = ({ text, step }: HeadsUp, code: string) =>
+  say(code, text, { date: step ? longDate(step.due, code) : "" });
+
+/** The heads-ups already given in this conversation. An appointment card says two of them itself. */
+export const headsUpsShown = (messages: Message[]) => [
+  ...new Set(
+    messages.flatMap(({ answer }) => [
+      ...(answer?.heads_up ? [answer.heads_up.key] : []),
+      ...(answer?.appointment ? ["ride", "bring_cards"] : []),
+    ]),
+  ),
+];
+
+/** What a paused or finished job shows, in words a model can use. */
+function jobSummary({ proposal, appeal }: JobResult): string {
+  if (appeal) return "[On screen: a draft of the appeal letter, for the member to check and send]";
+  if (!proposal) return "";
+  return `[Nora asked whether to draft an appeal of "${proposal.service}", letter dated ${longDate(proposal.letter_date, "en")}. The buttons are on screen]`;
 }
 
 /** Where a highlight or a quote is, in words. */
@@ -175,7 +248,7 @@ export const placeOf = ({ page }: { page: number | null }) => (page ? `page ${pa
 /** What the model needs to remember, including what was only shown on screen. */
 export function toHistory(messages: Message[]): Turn[] {
   return messages
-    .filter((m) => !m.problem && m.text.trim())
+    .filter((m) => !m.problem && !m.web && m.text.trim())
     .slice(-10)
     .map((m) => {
       const card = cardOf(m);
@@ -184,6 +257,9 @@ export function toHistory(messages: Message[]): Turn[] {
       const text = [
         about + withoutMarkers(m.text),
         card && `[On screen: ${deadlineSummary(card)}]`,
+        m.answer?.appointment && `[On screen: ${appointmentSummary(m.answer.appointment)}]`,
+        m.answer?.heads_up && `[Nora also mentioned: ${headsUpText(m.answer.heads_up, "en")}]`,
+        m.job && jobSummary(m.job),
         asked.length && `[Nora also said: ${asked.join(" ")}]`,
       ];
       return {
@@ -195,12 +271,14 @@ export function toHistory(messages: Message[]): Turn[] {
 
 /** What Nora says after reading a letter, including what to do when she could not. */
 export function describeLetter({ letter, deadlines, problem }: LetterResult, code = "en"): string {
+  /** A fixed sentence in the member's language. */
   const t = (english: string, values = {}) => say(code, english, values);
   // A scam must be named before anything it says is repeated.
   const scam = letter.asks_for_money
     ? t("Be careful: this letter asks for money. Illinois will never ask you for money to renew or apply for Medicaid. Don't pay or call the number on it. Call Member Services at 1-866-329-4701 (TTY: 711) first.")
     : "";
   const decision = [scam, letter.decision].filter(Boolean).join(" ");
+  /** The parts that aren't empty, as one text. */
   const join = (...parts: string[]) => parts.filter(Boolean).join(" ");
   if (deadlines && !deadlines.letter_date && deadlines.counted_from === "received") {
     return join(

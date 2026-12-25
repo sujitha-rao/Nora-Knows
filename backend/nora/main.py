@@ -3,17 +3,22 @@
 import asyncio
 import json
 import logging
+import os
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from nora import tracing, web
+from nora.agent.job import JobReply, JobRequest, JobResult, JobStep
+from nora.agent.runner import JobRunner
 from nora.answers.engine import AnswerEngine
 from nora.answers.schemas import Answer, AskRequest, Language, MemberLetter, Turn
 from nora.appeals import AppealLetter, AppealRequest, AppealWriter
@@ -27,18 +32,20 @@ from nora.deadlines import (
     today_in,
 )
 from nora.handbook.ingest import ingest
-from nora.handbook.models import FORMAT, Handbook, Section
+from nora.handbook.models import FORMAT, Handbook, Picture, Section
 from nora.letters.reader import LetterReader, LetterReading
 from nora.live.broker import LiveBroker
 from nora.openai_client import AssistantError, check_models, make_client
-from nora.sessions import Sessions, SessionState, SignIn
+from nora.sessions import Sessions, SessionState, SignIn, warn_if_open
 from nora.spending import Budget
+from nora.users import UsersError, for_settings
+from nora.websearch import WebRequest, WebResult, WebSearch
 
 log = logging.getLogger(__name__)
 
 # Raise this with API_VERSION in frontend/src/lib/api.ts whenever a request or reply changes.
 # The page refuses to work with a server of another version, instead of giving wrong answers.
-API_VERSION = 6
+API_VERSION = 8
 
 NO_KEY = "Nora needs an OpenAI key. Add OPENAI_API_KEY to the .env file, then restart."
 
@@ -77,11 +84,10 @@ class EndRequest(BaseModel):
     id: str = Field(min_length=1, max_length=200)
 
 
-class ChartText(BaseModel):
-    """What a picture of a chart says, so it can be searched."""
+class PagePicture(Picture):
+    """A picture in the handbook, where it is, and what it says."""
 
     pdf_page: int
-    lines: list[str]
 
 
 class CallReport(BaseModel):
@@ -100,6 +106,37 @@ class CallReport(BaseModel):
     reasoning_tokens: int = Field(default=0, ge=0, le=10_000_000)
 
 
+async def stream(work: Callable) -> AsyncIterator[str]:
+    """Send a job's steps as they happen, one JSON object to a line, and then how it ended.
+
+    When the page goes away or the member cancels, this is closed, and the job is stopped too.
+    """
+    lines: asyncio.Queue[dict | None] = asyncio.Queue()
+
+    async def run() -> None:
+        """Do the work, and put its result or a plain error last."""
+        try:
+            result: JobResult = await work(
+                lambda done: lines.put_nowait({"type": "step", "step": done.model_dump()})
+            )
+            lines.put_nowait({"type": "result", "result": result.model_dump(mode="json")})
+        except AssistantError as error:
+            lines.put_nowait({"type": "error", "detail": str(error)})
+        except Exception as error:
+            # An error's message can quote the member, so only its kind is logged.
+            log.error("job_crashed type=%s", type(error).__name__)
+            lines.put_nowait({"type": "error", "detail": web.SOMETHING_WRONG})
+        finally:
+            lines.put_nowait(None)
+
+    task = asyncio.create_task(run())
+    try:
+        while (line := await lines.get()) is not None:
+            yield json.dumps(line) + "\n"
+    finally:
+        task.cancel()
+
+
 def load_handbook(settings: Settings) -> Handbook:
     """Use the saved handbook, or read the PDF again if it is missing or in an older format."""
     if settings.handbook_json.exists():
@@ -107,11 +144,25 @@ def load_handbook(settings: Settings) -> Handbook:
         if saved.get("format") == FORMAT:
             return Handbook.model_validate(saved)
         log.info("handbook_rebuilt reason=older_format")
+        handbook = ingest(settings.handbook_pdf, settings.chart_transcripts)
+        _save_handbook(handbook, settings.handbook_json)
+        return handbook
     return ingest(settings.handbook_pdf, settings.chart_transcripts)
 
 
-def create_app(settings: Settings | None = None, client=None) -> FastAPI:
-    """Build the app. Tests pass their own settings and a stand-in OpenAI client."""
+def _save_handbook(handbook: Handbook, path: Path) -> None:
+    """Replace the old file, so the next start doesn't read the PDF again."""
+    # Another copy of Nora may be reading it, so it is swapped in one step.
+    fresh = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        fresh.write_text(handbook.model_dump_json(indent=1), encoding="utf-8")
+        fresh.replace(path)
+    except OSError as error:  # a read-only folder only makes the next start slower
+        log.warning("handbook_not_saved type=%s", type(error).__name__)
+
+
+def create_app(settings: Settings | None = None, client=None, agent_model=None) -> FastAPI:
+    """Build the app. Tests pass their own settings and stand-ins for OpenAI."""
     settings = settings or get_settings()
     logging.basicConfig(
         level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s"
@@ -127,17 +178,34 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
     async def lifespan(app: FastAPI):
         """Load everything once at the start, and close live sessions at the end."""
         tracing.start(settings)
+        warn_if_open(settings)
+        try:
+            users.set_up()
+            users.all()
+        except (UsersError, OSError):
+            log.error("users_file_unreadable path=%s", settings.users_file.name)
         handbook = load_handbook(settings)
         openai_client = client or make_client(settings)
         app.state.handbook = handbook
         app.state.engine = app.state.reader = None
         app.state.broker = app.state.writer = None
+        app.state.jobs = app.state.websites = None
         if openai_client:
             budget = Budget(settings)  # one limit shared by every service
             app.state.engine = AnswerEngine(openai_client, handbook, settings, budget)
             app.state.reader = LetterReader(openai_client, settings, budget)
             app.state.broker = LiveBroker(openai_client, settings, budget)
             app.state.writer = AppealWriter(openai_client, settings, budget)
+            app.state.jobs = JobRunner(
+                openai_client,
+                handbook,
+                settings,
+                app.state.engine,
+                app.state.writer,
+                budget,
+                agent_model,
+            )
+            app.state.websites = WebSearch(openai_client, handbook, settings, budget)
         else:
             log.warning("no_openai_key")
         # In the background, so a slow connection doesn't delay the start.
@@ -152,7 +220,8 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
         tracing.stop()
 
     app = FastAPI(title="Nora Knows", lifespan=lifespan, openapi_url=None)
-    sessions = Sessions(settings)
+    users = for_settings(settings)
+    sessions = Sessions(settings, users)
     web.install(app, settings, sessions)
 
     @app.exception_handler(AssistantError)
@@ -164,6 +233,7 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
         """Give a route one of the services above, or explain that the key is missing."""
 
         def get(request: Request):
+            """The service, or an error that says the key is missing."""
             found = getattr(request.app.state, name)
             if found is None:
                 raise HTTPException(503, NO_KEY)
@@ -176,6 +246,8 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
     letter_limit = Depends(web.RateLimiter(settings.letters_per_minute, 60))
     live_limit = Depends(web.RateLimiter(settings.live_starts_per_hour, 3600))
     sign_in_limit = Depends(web.RateLimiter(settings.sign_ins_per_minute, 60))
+    job_limit = Depends(web.RateLimiter(settings.jobs_per_hour, 3600))
+    web_limit = Depends(web.RateLimiter(settings.web_searches_per_hour, 3600))
     ended_limit = Depends(web.RateLimiter(settings.live_starts_per_hour, 3600))
 
     @app.get("/api/health")
@@ -188,24 +260,31 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
             "handbook": request.app.state.handbook.title,
         }
 
+    def forget_waiting(request: Request) -> None:
+        """Drop the paused jobs and offers of a browser that signs out or starts again."""
+        for name in ("jobs", "websites"):
+            if (service := getattr(request.app.state, name)) and (owner := sessions.owner(request)):
+                service.forget(owner)
+
     @app.get("/api/session")
     async def session(request: Request) -> SessionState:
         """Is this browser signed in, and does Nora need a code?"""
-        return sessions.state(sessions.signed_in(request))
+        return sessions.state(sessions.user(request))
 
     @app.post("/api/session", dependencies=[sign_in_limit])
     async def sign_in(body: SignIn, request: Request, response: Response) -> SessionState:
-        """Sign in as the demo member, with the owner's code if there is one."""
-        if not sessions.accepts(body.code):
-            raise HTTPException(403, "That code isn't right. Please check it and try again.")
-        sessions.start(request, response)
-        return sessions.state(True)
+        """Sign in with a username and password, and the owner's code if there is one."""
+        user = await sessions.check(body)
+        forget_waiting(request)
+        sessions.start(user, request, response)
+        return sessions.state(user)
 
     @app.delete("/api/session")
     async def sign_out(request: Request, response: Response) -> SessionState:
         """Sign out. The page forgets the conversation, which was never kept here."""
+        forget_waiting(request)
         sessions.end(request, response)
-        return sessions.state(False)
+        return sessions.state(None)
 
     @app.get("/api/handbook.pdf")
     async def handbook_pdf() -> FileResponse:
@@ -219,21 +298,82 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
         """The headings for the drop-down list."""
         return request.app.state.handbook.sections
 
-    @app.get("/api/handbook/charts")
-    async def charts(request: Request) -> list[ChartText]:
-        """The words of the pages that are pictures, for the word search."""
+    @app.get("/api/handbook/pictures")
+    async def pictures(request: Request) -> list[PagePicture]:
+        """The pictures a member can enlarge. Their words are for the word search too."""
         return [
-            ChartText(pdf_page=p.pdf_page, lines=p.text.split("\n"))
-            for p in request.app.state.handbook.pages
-            if p.from_image
+            PagePicture(
+                **picture.model_dump(exclude={"lines"}),
+                pdf_page=page.pdf_page,
+                lines=picture.lines or page.text.split("\n"),
+            )
+            for page in request.app.state.handbook.pages
+            for picture in page.pictures
         ]
 
     @app.post("/api/ask", dependencies=[ask_limit])
-    async def ask(body: AskRequest, engine: Annotated[AnswerEngine, service("engine")]) -> Answer:
+    async def ask(
+        body: AskRequest,
+        request: Request,
+        engine: Annotated[AnswerEngine, service("engine")],
+        websites: Annotated[WebSearch, service("websites")],
+    ) -> Answer:
         """Answer a typed or spoken question, about highlighted words if there are any."""
-        return await engine.ask(
-            body.question.strip(), body.history, body.passage, body.language, body.letter
+        answer = await engine.ask(
+            body.question.strip(),
+            body.history,
+            body.passage,
+            body.language,
+            body.letter,
+            body.heads_ups_shown,
         )
+        answer.web = websites.offer(answer, sessions.owner(request))
+        return answer
+
+    @app.post("/api/web", dependencies=[web_limit])
+    async def check_websites(
+        body: WebRequest,
+        request: Request,
+        websites: Annotated[WebSearch, service("websites")],
+    ) -> WebResult:
+        """Search a few official websites with the words the member agreed to."""
+        return await websites.search(body, sessions.owner(request), today_in(settings.timezone))
+
+    def job_stream(work: Callable) -> StreamingResponse:
+        """Send a job's progress. Proxies are asked not to hold it back."""
+        headers = {"X-Accel-Buffering": "no"}
+        return StreamingResponse(stream(work), media_type="application/x-ndjson", headers=headers)
+
+    @app.post("/api/job", dependencies=[job_limit])
+    async def start_job(
+        body: JobRequest, request: Request, jobs: Annotated[JobRunner, service("jobs")]
+    ) -> StreamingResponse:
+        """Start a job of several steps, such as an appeal."""
+        owner = sessions.owner(request)
+
+        def work(emit: Callable[[JobStep], None]):
+            """Begin once the page is listening."""
+            return jobs.start(body, owner, emit)
+
+        return job_stream(work)
+
+    @app.post("/api/job/reply", dependencies=[job_limit])
+    async def reply_to_job(
+        body: JobReply, request: Request, jobs: Annotated[JobRunner, service("jobs")]
+    ) -> StreamingResponse:
+        """Go on with a paused job after the member's yes, no or change."""
+        owner = sessions.owner(request)
+
+        def work(emit: Callable[[JobStep], None]):
+            """Go on once the page is listening."""
+            return jobs.reply(body, owner, emit)
+
+        return job_stream(work)
+
+    @app.delete("/api/job", status_code=204)
+    async def forget_jobs(request: Request) -> None:
+        """Forget anything still waiting, for a new conversation."""
+        forget_waiting(request)
 
     @app.post("/api/deadlines")
     async def deadlines(body: DeadlineRequest) -> DeadlineCard:

@@ -2,11 +2,17 @@
 
 import { useEffect, useState } from "react";
 import App from "../App";
-import { api, onSignedOut, renewConversation } from "../lib/api";
+import { api, onSignedOut, renewConversation, type SessionState } from "../lib/api";
+import { MemberContext } from "../lib/member";
 import { hush } from "../lib/speech";
 import { SignIn } from "./SignIn";
 
-type State = { at: "checking" } | { at: "door"; needsCode: boolean; notice: string } | { at: "in"; member: string };
+type State = { at: "checking" } | { at: "door" | "in"; session: SessionState; notice: string };
+
+/** What the first page shows until the server has said more. */
+const UNKNOWN: SessionState = {
+  signed_in: false, needs_code: false, demo_account: true, member: "", member_id: "", shared_account: false,
+};
 
 /** Leaving the app removes it from the page, which ends any call and forgets the conversation. */
 export function Gate() {
@@ -15,8 +21,8 @@ export function Gate() {
   /** Ask the server who is here. */
   const look = (notice = "") =>
     api.session().then(
-      (s) => setState(s.signed_in ? { at: "in", member: s.member } : { at: "door", needsCode: s.needs_code, notice }),
-      (error) => setState({ at: "door", needsCode: false, notice: error.message }),
+      (session) => setState({ at: session.signed_in ? "in" : "door", session, notice }),
+      (error) => setState({ at: "door", session: UNKNOWN, notice: error.message }),
     );
   useEffect(() => {
     void look();
@@ -26,7 +32,9 @@ export function Gate() {
       renewConversation();
       // Only for someone still inside. A call's last message can arrive just after signing out.
       setState((now) =>
-        now.at === "in" ? { at: "door", needsCode: true, notice: "Your sign-in has ended. Please sign in again." } : now,
+        now.at === "in"
+          ? { at: "door", session: now.session, notice: "Your sign-in has ended. Please sign in again." }
+          : now,
       );
     });
   }, []);
@@ -38,11 +46,29 @@ export function Gate() {
     renewConversation();
     // Wait a moment for the app to close first, because a call sends its report as it ends.
     const stuck = "You may still be signed in. Check that Nora's server is running, then reload this page.";
-    setTimeout(() => void api.signOut().then(() => look(), () => setState({ at: "door", needsCode: false, notice: stuck })), 0);
+    setTimeout(
+      () => void api.signOut().then(() => look(), () => setState({ at: "door", session: UNKNOWN, notice: stuck })),
+      0,
+    );
   };
 
   if (state.at === "checking") return null;
-  if (state.at === "in") return <App member={state.member} onSignOut={signOut} />;
-  // A new notice starts the page afresh, so it is shown.
-  return <SignIn key={state.notice} needsCode={state.needsCode} notice={state.notice} onSignedIn={() => void look()} />;
+  const { session, notice } = state;
+  if (state.at === "in") {
+    return (
+      <MemberContext value={{ id: session.member_id, name: session.member, shared: session.shared_account }}>
+        <App onSignOut={signOut} />
+      </MemberContext>
+    );
+  }
+  return (
+    // A new notice starts the page afresh, so it is shown.
+    <SignIn
+      key={notice}
+      needsCode={session.needs_code}
+      demoAccount={session.demo_account}
+      notice={notice}
+      onSignedIn={() => void look()}
+    />
+  );
 }

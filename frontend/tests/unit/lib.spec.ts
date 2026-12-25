@@ -83,6 +83,16 @@ test("a quote is found across line breaks and curly quotes", () => {
   expect(findPieces(pieces, "not here at all")).toEqual([]);
 });
 
+test("a quote from a table is found in parts, but never at a guess", () => {
+  // The PDF stores the first column, then the second.
+  const pieces = ["Urgent visit", "Routine visit", "Sick visit", "Within one day", "Within five weeks", "Within one day"];
+  const rows = findPieces(pieces, "Routine visit Within five weeks");
+  expect(rows.map((m) => m.index)).toEqual([1, 4]);
+  // Two rows say this, so only the label is marked.
+  expect(findPieces(pieces, "Urgent visit Within one day").map((m) => m.index)).toEqual([0]);
+  expect(findPieces(pieces, "Urgent visit within nine days")).toEqual([]);
+});
+
 test("sharp frames score higher than flat ones", () => {
   const flat = new Uint8ClampedArray(64).fill(120);
   const edges = flat.map((_, i) => (Math.floor(i / 4) % 2 ? 255 : 0));
@@ -96,6 +106,8 @@ const context = (changes: Partial<ToolContext>): ToolContext => ({
   passage: () => null,
   language: () => null,
   letter: () => null,
+  headsUpsShown: () => [],
+  startJob: async () => ({ state: "done", id: null, proposal: null, answer: null, appeal: null, steps: [] }),
   letterLanguage: () => null,
   photo: async () => new Blob(["x"]),
   showAnswer: () => {},
@@ -120,7 +132,7 @@ test("a spoken question carries the highlighted words", async () => {
   };
   const changes = { api: { ask } as unknown as ToolContext["api"], passage: () => passage, language: () => "Polish" };
   await runTool("ask_handbook", '{"question":"What is this?"}', context(changes));
-  expect(sent).toEqual(["What is this?", [], { passage, language: "Polish", letter: null }]);
+  expect(sent).toEqual(["What is this?", [], { passage, language: "Polish", letter: null, headsUpsShown: [] }]);
 });
 
 test("tools explain failures instead of throwing", async () => {
@@ -370,7 +382,7 @@ test("copying and reading aloud include the due dates, and only copying has the 
   const citations = [{ page: 24, pdf_page: 26, section: "", quote: "At age 15", from_chart: true, rows: [] }];
   const shown = { text: "Yes [1].", citations, card, language: "en" };
   const copied = answerAsText(shown);
-  expect(copied).toContain('[1] Handbook page 24, read from the chart: "At age 15"');
+  expect(copied).toContain('[1] Handbook page 24, read from a picture: "At age 15"');
   expect(copied).toContain("File an appeal: by Saturday, February 13, 2027.");
   expect(answerAsSpeech(shown)).toBe("Yes .\nFile an appeal: by Saturday, February 13, 2027.".replace(" .", "."));
 });

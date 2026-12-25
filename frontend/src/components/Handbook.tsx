@@ -2,11 +2,11 @@
 
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type Passage, type Section } from "../lib/api";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { api, type Box, type Passage, type Picture, type Section } from "../lib/api";
 import { tidy } from "../lib/selection";
 import { FindBar } from "./FindBar";
-import { PdfPage, place, type Highlight, type Mark, type PageInfo, type PageTarget } from "./PdfPage";
+import { PdfPage, place, type Highlight, type PageInfo, type PageTarget } from "./PdfPage";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -49,7 +49,8 @@ function highlightsOf({ pdfPage, quote, word, cited, active }: PageTarget): Map<
   if (quote) return new Map([[pdfPage, [{ text: quote }]]]);
   const pages = new Map<number, Highlight[]>();
   cited?.forEach((c, i) => {
-    const mark = { text: c.quote, rows: c.rows, number: i + 1, active: i === active };
+    const boxes = c.picture ? [c.picture] : c.rows;
+    const mark = { text: c.quote, boxes, outline: !!c.picture, number: i + 1, active: i === active };
     pages.set(c.pdf_page, [...(pages.get(c.pdf_page) ?? []), mark]);
   });
   return pages;
@@ -61,7 +62,10 @@ interface Props {
   passage: Passage | null;
   busy: boolean;
   onHighlight: (passage: Passage | null) => void;
-  onExplain: (passage: Passage) => void;
+  /** Take every highlight off the page. */
+  onClear: () => void;
+  /** Ask about some words or a picture. The question is "What does this mean for me?" unless given. */
+  onExplain: (passage: Passage, question?: string) => void;
   onAskOwn: () => void;
   onSummarize: (section: Passage) => void;
   /** The language chosen for answers. Empty when it is English or automatic. */
@@ -71,7 +75,7 @@ interface Props {
 
 /** The handbook pane. The app owns the highlighted words; this owns where they are drawn. */
 export function Handbook(props: Props) {
-  const { target, passage, busy, onHighlight, onExplain, onAskOwn, onSummarize, translateTo, onTranslate } = props;
+  const { target, passage, busy, onHighlight, onClear, onExplain, onAskOwn, onSummarize, translateTo, onTranslate } = props;
   const desk = useRef<HTMLDivElement>(null); // the part that scrolls
   const spot = useRef<Spot>({ pdfPage: 1, at: 0, centred: false }); // where the member is reading
   const jumpedTo = useRef(NaN); // scroll position left by our own last jump
@@ -81,17 +85,23 @@ export function Handbook(props: Props) {
   const [sections, setSections] = useState<Section[]>([]);
   const listed = useRef(sections); // for callbacks that must not change when the list arrives
   listed.current = sections;
+  const [pictures, setPictures] = useState<Map<number, Picture[]>>(new Map()); // by page of the PDF
   const [failed, setFailed] = useState(false);
   const [sheetWidth, setSheetWidth] = useState(0);
   const [pageNow, setPageNow] = useState(1);
   const [sectionNow, setSectionNow] = useState(-1);
   const [found, setFound] = useState<PageTarget | null>(null); // a search result, until a new target
-  const [picked, setPicked] = useState<{ pdfPage: number; marks: Mark[] } | null>(null);
+  const [picked, setPicked] = useState<{ pdfPage: number; marks: Box[] } | null>(null);
 
   useEffect(() => {
     loadPages().then(setPages, () => setFailed(true));
     // Without the list the handbook still scrolls, so a failure here is not worth a warning.
     api.sections().then(setSections, () => setSections([]));
+    // Without these the pictures are still on the page, but can't be clicked.
+    api.pictures().then((all) => {
+      const numbers = new Set(all.map((p) => p.pdf_page));
+      setPictures(new Map([...numbers].map((n) => [n, all.filter((p) => p.pdf_page === n)])));
+    }, () => undefined);
   }, []);
 
   /** Scroll to a spot. While the handbook is hidden it is remembered and used when it appears. */
@@ -106,9 +116,11 @@ export function Handbook(props: Props) {
     setPageNow(next.pdfPage);
   }, []);
 
-  // An answer, a citation or a due date asked for a page.
-  useEffect(() => {
+  // An answer, a citation or a due date asked for a page. A layout effect runs before the page looks
+  // for its quote, which then has the last word on where to scroll.
+  useLayoutEffect(() => {
     setFound(null);
+    if (target.stay) return; // only the marks change
     reveal({ pdfPage: target.pdfPage, at: 0, centred: false });
     setSectionNow(sectionAt(listed.current, target.pdfPage, PAGE_TOP));
   }, [target, reveal]);
@@ -219,16 +231,19 @@ export function Handbook(props: Props) {
   // Notice when a selection is finished, by mouse, touch or keyboard.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /** Look at the selection after a pause, starting the pause again each time. */
     const later = (wait: number, keep = false) => {
       clearTimeout(timer);
       timer = setTimeout(() => capture(keep), wait);
     };
+    /** A drag may be starting on the page's words. */
     const press = (event: PointerEvent) => {
       const layer = event.target instanceof Element && event.target.closest(".text-layer");
       if (!layer) return;
       pressed.current = true;
       layer.classList.add("selecting");
     };
+    /** The drag has ended. */
     const release = () => {
       if (!pressed.current) return;
       pressed.current = false;
@@ -337,7 +352,10 @@ export function Handbook(props: Props) {
         </button>
         <FindBar pages={pages} pageNow={pageNow} onFound={showFound} />
       </div>
-      <p className="hint">Click a sentence, or drag across any words, to ask Nora about it.</p>
+      <div className="hint">
+        <p>Click a sentence or picture, or drag across words, to ask Nora.</p>
+        {highlights.size > 0 && <button onClick={() => (setFound(null), onClear())}>Clear highlights</button>}
+      </div>
       {/* Focusable, so the arrow and Page Down keys scroll it. */}
       <div className="desk" ref={desk} onScroll={follow} tabIndex={0} role="region" aria-label="Handbook pages">
         {failed && (
@@ -348,7 +366,8 @@ export function Handbook(props: Props) {
             key={page.pdfPage}
             page={page}
             highlights={highlights.get(page.pdfPage)}
-            target={shown.pdfPage === page.pdfPage ? shown : undefined}
+            target={shown.pdfPage === page.pdfPage && !shown.stay ? shown : undefined}
+            pictures={pictures.get(page.pdfPage)}
             scale={sheetWidth / page.width}
             busy={busy}
             onFound={showQuote}

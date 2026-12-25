@@ -5,19 +5,28 @@ import { api } from "../lib/api";
 import { findWords } from "../lib/highlight";
 import type { PageInfo, PageTarget } from "./PdfPage";
 
-/** The text of every page, read once and only when someone first searches. */
-const texts = new WeakMap<PageInfo[], Promise<string[][]>>();
+/** The words of one page. The ones inside pictures are kept apart, because they can't be marked. */
+interface PageWords {
+  printed: string[];
+  drawn: string[];
+}
 
+/** The text of every page, read once and only when someone first searches. */
+const texts = new WeakMap<PageInfo[], Promise<PageWords[]>>();
+
+/** Read every page, or reuse what was read before. */
 const readAll = (pages: PageInfo[]) => {
   let all = texts.get(pages);
   if (!all) {
-    // Two pages are pictures. Their words come from the server, and the search works without them.
-    const charts = api.charts().catch(() => []);
+    // Words in pictures come from the server, and the search works without them.
+    const pictures = api.pictures().catch(() => []);
     all = Promise.all(
       pages.map(async (p) => {
         const { items } = await p.proxy.getTextContent();
-        const chart = (await charts).find((c) => c.pdf_page === p.pdfPage);
-        return [...items.flatMap((i) => ("str" in i ? [i.str] : [])), ...(chart?.lines ?? [])];
+        return {
+          printed: items.flatMap((i) => ("str" in i ? [i.str] : [])),
+          drawn: (await pictures).filter((one) => one.pdf_page === p.pdfPage).flatMap((one) => one.lines),
+        };
       }),
     );
     texts.set(pages, all);
@@ -32,12 +41,13 @@ interface Props {
   onFound: (target: PageTarget) => void;
 }
 
+/** Finds a word in the handbook, and steps through the pages that have it. */
 export function FindBar({ pages, pageNow, onFound }: Props) {
   const [word, setWord] = useState("");
   const [searched, setSearched] = useState(""); // the word that `hits` belongs to
   const [hits, setHits] = useState<number[]>([]); // pages that contain it
   const [at, setAt] = useState(0);
-  const charts = useRef<number[]>(null); // pages that are pictures
+  const [drawn, setDrawn] = useState<number[]>([]); // pages where only a picture has the word
   const wanted = useRef(""); // the newest search, so a slow older one is ignored
 
   // Changing the word starts over.
@@ -60,16 +70,21 @@ export function FindBar({ pages, pageNow, onFound }: Props) {
     if (term === searched && hits.length) return show(hits, at + 1, term);
     wanted.current = term;
     const all = await readAll(pages);
-    charts.current ??= (await api.charts().catch(() => [])).map((c) => c.pdf_page);
     if (wanted.current !== term) return;
-    const found = pages.filter((_, i) => findWords(all[i]!, term).length).map((p) => p.pdfPage);
+    /** The pages whose printed or drawn words hold what was searched for. */
+    const having = (kind: keyof PageWords) =>
+      pages.filter((_, i) => findWords(all[i]![kind], term).length).map((p) => p.pdfPage);
+    const printed = having("printed");
+    const onlyDrawn = having("drawn").filter((n) => !printed.includes(n));
+    const found = [...printed, ...onlyDrawn].sort((a, b) => a - b);
     setHits(found);
+    setDrawn(onlyDrawn);
     setSearched(term);
     if (found.length) show(found, Math.max(0, found.findIndex((p) => p >= pageNow)), term);
   }
 
-  // The charts have no words to mark, so say where to look.
-  const inChart = hits.length > 0 && !!charts.current?.includes(hits[at]!);
+  // The words in a picture can't be marked, so say where to look.
+  const inPicture = hits.length > 0 && drawn.includes(hits[at]!);
   const done = searched !== "" && word.trim() === searched;
   return (
     <form className="find" role="search" onSubmit={submit}>
@@ -90,7 +105,7 @@ export function FindBar({ pages, pageNow, onFound }: Props) {
       <span role="status">
         {done &&
           (hits.length
-            ? `${at + 1} of ${hits.length} ${hits.length === 1 ? "page" : "pages"}${inChart ? ", in the chart" : ""}`
+            ? `${at + 1} of ${hits.length} ${hits.length === 1 ? "page" : "pages"}${inPicture ? ", in a picture" : ""}`
             : "Not found")}
       </span>
     </form>

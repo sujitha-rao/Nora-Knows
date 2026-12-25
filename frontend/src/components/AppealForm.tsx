@@ -2,10 +2,19 @@
 
 import { useState, type FormEvent } from "react";
 import { api, type AppealLetter } from "../lib/api";
+import { saveFile } from "../lib/calendar";
 import { say } from "../lib/text";
 import { CopyButton } from "./CopyButton";
 import { Help } from "./Help";
 import type { PageTarget } from "./PdfPage";
+
+/** A letter Nora drafted after the member said yes, and what it was made from. */
+export interface Draft {
+  letter: AppealLetter;
+  service: string;
+  reason: string;
+  keep: boolean;
+}
 
 interface Props {
   letterDate: string;
@@ -13,20 +22,23 @@ interface Props {
   language: string;
   /** What was read from the letter, if it was photographed. */
   decision: string;
+  draft?: Draft;
   /** False once the 10 days for keeping services have passed. */
   canKeepServices: boolean;
   onShowPage: (target: PageTarget) => void;
 }
 
-export function AppealForm({ letterDate, language, decision, canKeepServices, onShowPage }: Props) {
+/** A form for the member's reason, and the appeal letter drafted from it, which they can edit. */
+export function AppealForm({ letterDate, language, decision, draft, canKeepServices, onShowPage }: Props) {
+  /** A fixed sentence in the form's language. */
   const t = (english: string) => say(language, english);
-  const [open, setOpen] = useState(false);
-  const [service, setService] = useState(decision);
-  const [reason, setReason] = useState("");
-  const [keep, setKeep] = useState(false);
+  const [open, setOpen] = useState(!!draft);
+  const [service, setService] = useState(draft?.service ?? decision);
+  const [reason, setReason] = useState(draft?.reason ?? "");
+  const [keep, setKeep] = useState(draft?.keep ?? false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const [letter, setLetter] = useState<AppealLetter | null>(null);
+  const [letter, setLetter] = useState<AppealLetter | null>(draft?.letter ?? null);
 
   /** Ask for a draft. Writing it again replaces the last one, edits included. */
   async function write(event: FormEvent) {
@@ -43,13 +55,7 @@ export function AppealForm({ letterDate, language, decision, canKeepServices, on
   }
 
   /** Save the edited letter as a file. It is made here and never uploaded. */
-  function download() {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([letter!.text], { type: "text/plain" }));
-    link.download = "appeal-letter.txt";
-    link.click();
-    URL.revokeObjectURL(link.href);
-  }
+  const download = () => saveFile(letter!.text, "appeal-letter.txt", "text/plain");
 
   if (!open) {
     return (

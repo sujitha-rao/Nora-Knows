@@ -21,6 +21,7 @@ PRICES = {
     "gpt-6.2-sol": (2.00, 0.10, 2.50, 10.00),
     "gpt-6-luna": (0.10, 0.01, 0.125, 0.50),
 }
+WEB_SEARCH_FEE = 0.01  # for each search, on top of the tokens
 UNKNOWN_MODEL = (10.00, 10.00, 10.00, 50.00)  # deliberately high, so the limit still holds
 
 LIMIT_REACHED = "Nora has reached her spending limit for today. Please try again tomorrow."
@@ -30,6 +31,7 @@ class Budget:
     """Adds up today's spending and refuses new work once the limit is reached."""
 
     def __init__(self, settings: Settings):
+        """Start the day with nothing spent."""
         self._settings = settings
         self._day: date | None = None
         self._spent = 0.0
@@ -63,6 +65,10 @@ class Budget:
             + usage.output_tokens * out
         ) / 1_000_000
         self._spent = self.spent + cost
+
+    def add_searches(self, count: int) -> None:
+        """Count the fee for web searches."""
+        self._spent = self.spent + count * WEB_SEARCH_FEE
 
     def add_call(self) -> None:
         """Count a voice call at its full length with the camera on.

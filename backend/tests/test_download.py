@@ -31,6 +31,7 @@ def site(monkeypatch, answer):
     asked = []
 
     def urlopen(request, timeout):
+        """Stand in for the network."""
         asked.append(request)
         if isinstance(answer, Exception):
             raise answer

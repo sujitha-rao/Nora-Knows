@@ -31,3 +31,6 @@ frontend/playwright-report/
 evals/results/
 *.log
 .DS_Store
+
+# The made-up letter that the README and demo script make
+/letter.jpg

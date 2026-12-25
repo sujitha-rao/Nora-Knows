@@ -1,20 +1,24 @@
 /** Types and calls for Nora's own API. The browser never talks to OpenAI over HTTP. */
 
 /** Raise this with API_VERSION in backend/nora/main.py whenever a request or reply changes. */
-export const API_VERSION = 6;
+export const API_VERSION = 8;
 
 /** How an answer turned out. */
 export type Status = "answered" | "from_letter" | "chat" | "not_in_handbook" | "needs_detail" | "emergency";
 /** The letters that start a deadline. */
 export type LetterType = "adverse_benefit_determination" | "appeal_decision_notice" | "hearing_dismissal_notice";
 
-/** A row of a chart that is a picture. Positions are percentages of the page. */
-export interface ChartRow {
-  age: number;
+/** A part of a page. Positions are percentages of its size, so they fit however large it is drawn. */
+export interface Box {
   left: number;
   top: number;
   width: number;
   height: number;
+}
+
+/** A row of a chart that is a picture. */
+export interface ChartRow extends Box {
+  age: number;
 }
 
 /** A quote found in the handbook. `page` is printed on the page, and null on the covers. */
@@ -24,9 +28,11 @@ export interface Citation {
   pdf_page: number;
   section: string;
   quote: string;
-  /** The page is a picture, so the quote is our own transcript of it. */
+  /** The words are in a picture, so the quote is our own transcript of it. */
   from_chart: boolean;
   rows: ChartRow[];
+  /** Where that picture is, when the page has other words too. */
+  picture?: Box | null;
 }
 
 /** One due date, and the handbook sentence that sets it. */
@@ -57,6 +63,52 @@ export interface DeadlineCard {
   caution: string;
 }
 
+/** Something to do by a date, worked out by the server from a date the member gave. */
+export interface DatedStep {
+  key: string;
+  title: string;
+  due: string;
+  days_left: number;
+  status: "open" | "today" | "passed";
+  page: number;
+  quote: string;
+  note: string;
+}
+
+/** The dates around one appointment. */
+export interface AppointmentCard {
+  date: string;
+  steps: DatedStep[];
+}
+
+/** Something useful the member did not ask about. `text` may hold {date}, which `step` fills in. */
+export interface HeadsUp {
+  key: string;
+  text: string;
+  page: number;
+  quote: string;
+  step: DatedStep | null;
+}
+
+/** Work that takes several steps. */
+export type JobKind = "appeal" | "appointment";
+
+/** An offer to check official websites. Nothing is searched until the member agrees. */
+export interface WebOffer {
+  id: string;
+  query: string;
+}
+
+/** What official websites say. It is never mixed with the handbook. */
+export interface WebResult {
+  found: boolean;
+  /** With markers: [1] stands for the first source. */
+  text: string;
+  sources: { title: string; url: string }[];
+  query: string;
+  checked_on: string;
+}
+
 /** A checked answer. `verified` is false when a quote could not be confirmed. */
 export interface Answer {
   status: Status;
@@ -70,6 +122,11 @@ export interface Answer {
   /** The due dates are for another person's letter. */
   about_someone_else?: boolean;
   follow_ups: string[];
+  heads_up?: HeadsUp | null;
+  appointment?: AppointmentCard | null;
+  /** The page starts this job at once, and shows no answer yet. */
+  job?: JobKind | null;
+  web?: WebOffer | null;
 }
 
 /** A drafted appeal, and how to send it. */
@@ -82,6 +139,34 @@ export interface AppealLetter {
   /** The member may be in danger, so show where to get help first. */
   crisis: boolean;
 }
+
+/** Something the agent has finished. */
+export interface JobStep {
+  key: "letter" | "handbook" | "dates" | "appointment" | "draft" | "check";
+  page: number | null;
+}
+
+/** What the member agrees to before an appeal is drafted. */
+export interface Proposal {
+  letter_date: string;
+  service: string;
+  reason: string;
+  keep_services: boolean;
+  someone_else: boolean;
+}
+
+/** How far a job got. While it waits, `id` goes back with the member's reply. */
+export interface JobResult {
+  state: "waiting" | "done";
+  id: string | null;
+  proposal: Proposal | null;
+  answer: Answer | null;
+  appeal: AppealLetter | null;
+  steps: JobStep[];
+}
+
+/** What the member can say at a pause. */
+export type JobReply = "yes" | "no" | "change";
 
 /** What was read from a photo. Null means it was missing or unclear. */
 export interface LetterReading {
@@ -132,9 +217,12 @@ export interface MemberLetter {
   someone_else: boolean;
 }
 
-/** What a picture of a chart says. */
-export interface ChartText {
+/** A picture in the handbook that can be enlarged, and what it says. */
+export interface Picture extends Box {
   pdf_page: number;
+  title: string;
+  /** Our own remark about it, not the handbook's words. */
+  note: string;
   lines: string[];
 }
 
@@ -155,25 +243,30 @@ export const onSignedOut = (listener: () => void) => {
   return () => void (signedOut = () => {});
 };
 
-/** Make a request, and turn any failure into a plain message. */
-async function send<T>(path: string, init: RequestInit): Promise<T> {
+const NO_SERVER = "Nora's server isn't responding. Check that it is running, then try again.";
+
+/** Make a request. Any failure becomes a plain message. */
+async function reach(path: string, init: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(path, init);
   } catch (error) {
     if (init.signal?.aborted) throw error; // the member pressed Cancel
-    throw new ApiError("Nora's server isn't responding. Check that it is running, then try again.");
+    throw new ApiError(NO_SERVER);
   }
-  const body = await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 401) signedOut();
-    const detail = body?.detail;
+    const detail = (await response.json().catch(() => null))?.detail;
     throw new ApiError(
       typeof detail === "string" ? detail : "Something in that request wasn't right. Please try again.",
     );
   }
-  return body as T;
+  return response;
 }
+
+/** Make a request and read its JSON reply. */
+const send = async <T>(path: string, init: RequestInit) =>
+  (await (await reach(path, init)).json().catch(() => null)) as T;
 
 /** Whether the server is ready, and which version it is. */
 export interface Health {
@@ -204,9 +297,9 @@ const checkServer = () =>
     }));
 
 /** A random id for this conversation, kept only in memory. It groups steps in traces and names nobody. */
-const conversation = { "X-Nora-Conversation": crypto.randomUUID() };
-/** Use a new id from now on, so two conversations are never grouped together. */
-export const renewConversation = () => void (conversation["X-Nora-Conversation"] = crypto.randomUUID());
+const conversation: Record<string, string> = { "X-Nora-Conversation": crypto.randomUUID() };
+/** Use another id from now on, so two conversations are never grouped together. */
+export const renewConversation = (id: string = crypto.randomUUID()) => void (conversation["X-Nora-Conversation"] = id);
 
 /** How a voice call went, in numbers only. The server records it if tracing is on. */
 export interface CallReport {
@@ -232,33 +325,93 @@ const post = async <T>(path: string, body: unknown, signal?: AbortSignal) => {
   });
 };
 
+/** Start or go on with a job. Its steps arrive one by one, and then its result. */
+async function runJob(path: string, body: unknown, onStep: (step: JobStep) => void, signal?: AbortSignal, chat?: string) {
+  await checkServer();
+  const headers = { "Content-Type": "application/json", ...conversation, ...(chat && { "X-Nora-Conversation": chat }) };
+  const response = await reach(path, { method: "POST", headers, body: JSON.stringify(body), signal });
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let waiting = "";
+  while (true) {
+    const { done, value } = await reader.read().catch((error) => {
+      if (signal?.aborted) throw error;
+      throw new ApiError(NO_SERVER);
+    });
+    waiting += decoder.decode(value, { stream: !done });
+    const lines = waiting.split("\n");
+    waiting = lines.pop()!; // the last line may not be whole yet
+    for (const line of lines) {
+      const sent = JSON.parse(line);
+      if (sent.type === "step") onStep(sent.step);
+      else if (sent.type === "result") return sent.result as JobResult;
+      else throw new ApiError(sent.detail);
+    }
+    if (done) throw new ApiError(NO_SERVER); // it stopped before the end
+  }
+}
+
 /** What can go with a question, besides the conversation. */
 export interface AskOptions {
   passage?: Passage | null;
   /** The name of the chosen language, or null for the one the member writes in. */
   language?: string | null;
   letter?: MemberLetter | null;
+  /** The keys of heads-ups already given, so none is repeated. */
+  headsUpsShown?: string[];
   signal?: AbortSignal;
+}
+
+/** What starts a job. */
+export interface JobOptions {
+  history: Turn[];
+  language: string | null;
+  letter: MemberLetter | null;
+  onStep: (step: JobStep) => void;
+  signal?: AbortSignal;
+  /** The conversation it belongs to, when that is no longer the one on screen. */
+  chat?: string;
 }
 
 /** Whether someone is signed in, and whether the owner has set an access code. */
 export interface SessionState {
   signed_in: boolean;
   needs_code: boolean;
-  /** The made-up member's name. */
+  /** Offer the one-click way in. */
+  demo_account: boolean;
+  /** The signed-in name. */
   member: string;
+  /** Random, and different for each person. Saved dates are kept under it. */
+  member_id: string;
+  /** This is the demo account, which anyone may use. */
+  shared_account: boolean;
 }
+
+/** Asked for once, because the handbook and the word search both need it. */
+let pictures: Promise<Picture[]> | undefined;
 
 /** Every call the page makes to the server. */
 export const api = {
   health: checkServer,
   session: () => checkServer().then(() => send<SessionState>("/api/session", {})),
-  signIn: (code: string) => post<SessionState>("/api/session", { code }),
+  signIn: (username: string, password: string, code: string) =>
+    post<SessionState>("/api/session", { username, password, code }),
   signOut: () => send<SessionState>("/api/session", { method: "DELETE" }),
   sections: () => send<Section[]>("/api/handbook/sections", {}),
-  charts: () => send<ChartText[]>("/api/handbook/charts", {}),
-  ask: (question: string, history: Turn[], { passage = null, language = null, letter = null, signal }: AskOptions = {}) =>
-    post<Answer>("/api/ask", { question, history, passage, language, letter }, signal),
+  pictures: () => (pictures ??= send<Picture[]>("/api/handbook/pictures", {}).catch((error) => {
+    pictures = undefined; // so it can be tried again
+    throw error;
+  })),
+  ask: (question: string, history: Turn[], { passage = null, language = null, letter = null, headsUpsShown = [], signal }: AskOptions = {}) =>
+    post<Answer>("/api/ask", { question, history, passage, language, letter, heads_ups_shown: headsUpsShown }, signal),
+  startJob: (kind: JobKind, question: string, { history, language, letter, onStep, signal, chat }: JobOptions) =>
+    runJob("/api/job", { kind, question, history, language, letter }, onStep, signal, chat),
+  replyToJob: (id: string, reply: JobReply, words: string, onStep: (step: JobStep) => void, signal?: AbortSignal) =>
+    runJob("/api/job/reply", { id, reply, words }, onStep, signal),
+  /** Forget anything still waiting for the member. Never fails, because the server forgets it soon anyway. */
+  forgetJobs: () => fetch("/api/job", { method: "DELETE" }).then(() => {}, () => {}),
+  /** Search a few official websites with exactly these words. */
+  searchWeb: (id: string, query: string, signal?: AbortSignal) => post<WebResult>("/api/web", { id, query }, signal),
   deadlines: (letter_type: LetterType, letter_date: string | null, waiver_services: boolean) =>
     post<DeadlineCard>("/api/deadlines", { letter_type, letter_date, waiver_services }),
   appeal: (letter_date: string, service: string, reason: string, keep_services: boolean) =>

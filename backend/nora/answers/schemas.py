@@ -6,8 +6,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from nora.appointments import AppointmentCard
 from nora.deadlines import DeadlineCard, LetterType
-from nora.handbook.models import ChartRow
+from nora.handbook.models import Box, ChartRow
+from nora.headsups import KEYS, HeadsUp, MemberEvent
 
 
 class Status(StrEnum):
@@ -19,6 +21,13 @@ class Status(StrEnum):
     NOT_IN_HANDBOOK = "not_in_handbook"
     NEEDS_DETAIL = "needs_detail"
     EMERGENCY = "emergency"
+
+
+class JobKind(StrEnum):
+    """Work that takes several steps, which the agent does. Everything else is one answer."""
+
+    APPEAL = "appeal"
+    APPOINTMENT = "appointment"
 
 
 class Language(StrEnum):
@@ -97,6 +106,8 @@ class AskRequest(BaseModel):
     language: Language | None = None  # None means the language the member writes in
     question: str = Field(min_length=1, max_length=1000)
     history: list[Turn] = Field(default_factory=list, max_length=12)
+    # Heads-ups already shown in this conversation, so none is repeated.
+    heads_ups_shown: list[Literal[*sorted(KEYS)]] = Field(default_factory=list, max_length=40)
 
 
 # --- Model output. Strict schemas need every field present and no extras. ---
@@ -146,6 +157,18 @@ class ModelAnswer(BaseModel):
     letter: LetterFacts | None = Field(
         description="Set only when the member has given the date on a letter they received"
     )
+    event: MemberEvent | None = Field(description="What the member said is happening, if anything")
+    job: JobKind | None = Field(description="Set only when they ask you to do the whole job")
+    web_query: str | None = Field(
+        description="Only with not_in_handbook: 3 to 8 general English words to search for. "
+        "Otherwise null"
+    )
+    may_keep_service: bool = Field(
+        description="True when the member's latest message says that a service was denied, reduced "
+        "or stopped, and asks what they can do or how to fight it. False for a denied claim or "
+        "bill, for something they never had before, for a question about one detail such as an "
+        "address, if they won, if the 10 days have passed, or if an earlier answer already said it"
+    )
     follow_ups: list[str] = Field(description="Up to three short questions the member may ask next")
 
 
@@ -161,6 +184,14 @@ class Citation(BaseModel):
     quote: str
     from_chart: bool = False  # the quote is our transcript of a picture
     rows: list[ChartRow] = []  # the rows of that chart the answer is about
+    picture: Box | None = None  # where a picture is, when the quote was read from one on the page
+
+
+class WebOffer(BaseModel):
+    """An offer to check official websites. Nothing is searched until the member agrees."""
+
+    id: str
+    query: str  # shown to the member, who can change it
 
 
 class Answer(BaseModel):
@@ -174,3 +205,7 @@ class Answer(BaseModel):
     deadlines: DeadlineCard | None = None
     about_someone_else: bool = False  # the due dates are for another person's letter
     follow_ups: list[str] = []
+    heads_up: HeadsUp | None = None  # something useful they did not ask about
+    appointment: AppointmentCard | None = None  # dates around an appointment
+    job: JobKind | None = None  # the page now starts this job, and shows no answer yet
+    web: WebOffer | None = None

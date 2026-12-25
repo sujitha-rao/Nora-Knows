@@ -4,11 +4,14 @@ import asyncio
 import json
 import logging
 import time
+from collections.abc import Collection
 from datetime import date
 
 from openai import AsyncOpenAI
 
+from nora import headsups
 from nora.answers import prompts
+from nora.answers.keeping import with_warning
 from nora.answers.schemas import (
     CODES,
     Answer,
@@ -20,18 +23,28 @@ from nora.answers.schemas import (
     Passage,
     Status,
     Turn,
+    WebOffer,
+)
+from nora.answers.support import (
+    SupportChecker,
+    loses_facts,
+    pages_about,
+    without_disputed_items,
 )
 from nora.answers.verify import Known, check, too_long
 from nora.config import Settings
 from nora.crisis import HELP, language_of_crisis
+from nora.dates import is_stated
 from nora.deadlines import (
     COUNTED_FROM_RECEIPT,
     DeadlineCard,
     DeadlineError,
+    LetterType,
     calculate,
     in_words,
     long_date,
     today_in,
+    too_late_to_keep,
 )
 from nora.handbook.models import Handbook
 from nora.openai_client import AssistantError, ask_model
@@ -59,10 +72,12 @@ class AnswerEngine:
         settings: Settings,
         budget: Budget | None = None,
     ):
+        """Keep the services, and build the part of the prompt that never changes."""
         self._client = client
         self._handbook = handbook
         self._settings = settings
         self._budget = budget
+        self._support = SupportChecker(client, handbook, settings, budget)
         self._prefix = {
             "role": "developer",
             "content": [
@@ -82,8 +97,16 @@ class AnswerEngine:
         passage: Passage | None = None,
         language: Language | None = None,
         letter: MemberLetter | None = None,
+        shown: Collection[str] = (),
+        plain: bool = False,
+        check_support: bool = True,
     ) -> Answer:
-        """Return a checked answer, or say plainly that none could be confirmed."""
+        """Return a checked answer, or say plainly that none could be confirmed.
+
+        `shown` lists the heads-ups already given. `plain` is for a job's own questions: they get
+        an answer and nothing more, so a job can never start another. A job also turns
+        `check_support` off, because its own last reply is compared with the quotes instead.
+        """
         with step("Answer a question", "CHAIN") as trace:
             asked = prompts.with_passage(question, passage)
             trace.note(
@@ -96,17 +119,34 @@ class AnswerEngine:
             try:
                 # Someone in danger must not be kept waiting for a slow reply.
                 async with asyncio.timeout(CRISIS_WAIT_S if danger else None):
-                    answer = await self._answer(asked, history, language, letter, trace)
+                    answer = await self._answer(
+                        asked,
+                        history,
+                        language,
+                        letter,
+                        trace,
+                        shown,
+                        plain,
+                        check_support,
+                        pages_about(passage, self._handbook),
+                    )
             except (AssistantError, TimeoutError):
                 if not danger:
                     raise
                 log.error("crisis_help_without_model")
-                answer = _get_help(danger, language)
-            if danger and not answer.verified and answer.status != Status.EMERGENCY:
-                answer = _get_help(danger, language)
+                answer = get_help(danger, language)
+            if danger and answer.status != Status.EMERGENCY:
+                if answer.job or not answer.verified:
+                    answer = get_help(danger, language)
+                # Someone who may be in danger gets no extras.
+                answer = answer.model_copy(update={"heads_up": None, "web": None})
             withheld = not answer.verified and answer.status != Status.EMERGENCY
             trace.note(
-                status=answer.status.value, citations=len(answer.citations), withheld=withheld
+                status=answer.status.value,
+                citations=len(answer.citations),
+                withheld=withheld,
+                heads_up=answer.heads_up.key if answer.heads_up else None,
+                job=answer.job.value if answer.job else None,
             )
             trace.content(gave=answer.answer)
             if withheld:
@@ -120,6 +160,10 @@ class AnswerEngine:
         language: Language | None,
         letter: MemberLetter | None,
         trace: Step,
+        shown: Collection[str],
+        plain: bool,
+        check_support: bool,
+        about: list[int],
     ) -> Answer:
         """Draft, add due dates if they change the wording, check, and allow one correction."""
         today = today_in(self._settings.timezone)
@@ -133,6 +177,17 @@ class AnswerEngine:
         ]
         trace.note(attempts=1)
         draft = await self._draft(conversation)
+
+        if draft.job and not plain and draft.status != Status.EMERGENCY:
+            # Several steps are needed, so the agent takes over and this draft is dropped.
+            return Answer(
+                status=Status.ANSWERED,
+                answer="",
+                language=draft.language,
+                citations=[],
+                verified=True,
+                job=draft.job,
+            )
 
         card, date_problem = _deadline_card(draft.letter, letter, today)
         if date_problem:
@@ -158,19 +213,30 @@ class AnswerEngine:
             dates=" ".join(
                 [long_date(today)]
                 + [f"{c.letter_date_text} {in_words(c)}" for c in (told, card) if c]
+                # An approval has no due dates, but its own date is still real.
+                + ([long_date(letter.letter_date)] if letter and letter.letter_date else [])
             ),
+            too_late_to_keep=too_late_to_keep(card or told),
         )
+        self._fit_to_letter(draft, letter)
         text, citations, problems = self._check(draft, known)
+        retried = False
         if to_fix := problems + too_long(draft):
-            # Show the model exactly what failed and let it try once more.
-            log.warning("answer_retry problems=%d", len(to_fix))
-            conversation += [
-                {"role": "assistant", "content": draft.model_dump_json()},
-                {"role": "developer", "content": prompts.fix_request(to_fix)},
-            ]
-            trace.note(attempts=2)
-            draft = await self._draft(conversation, "Fix the draft")
+            retried = True
+            draft = await self._fix(conversation, draft, to_fix, trace, letter)
             text, citations, problems = self._check(draft, known)
+        if not problems and check_support:
+            draft, text, citations, problems = await self._compare(
+                conversation,
+                draft,
+                text,
+                citations,
+                known,
+                trace,
+                letter,
+                about,
+                may_fix=not retried,
+            )
         # Advice to call 911 is always shown, even if a quote with it could not be confirmed.
         if problems and draft.status != Status.EMERGENCY:
             log.error("answer_rejected problems=%d", len(problems))
@@ -181,7 +247,7 @@ class AnswerEngine:
                 citations=[],
                 verified=False,
             )
-        return Answer(
+        answer = Answer(
             status=draft.status,
             answer=text,
             language=draft.language,
@@ -191,6 +257,91 @@ class AnswerEngine:
             about_someone_else=bool(card and draft.letter and draft.letter.someone_else),
             follow_ups=draft.follow_ups[:3],
         )
+        if not plain:
+            answer.heads_up = _heads_up(draft, answer, known.member, shown, today)
+            if draft.status == Status.NOT_IN_HANDBOOK and draft.web_query:
+                # Only words so far. main.py turns it into an offer if the setting allows it.
+                answer.web = WebOffer(id="", query=draft.web_query)
+        return answer
+
+    @staticmethod
+    def _fit_to_letter(draft: ModelAnswer, letter: MemberLetter | None) -> None:
+        """Correct what the model couldn't know from what is known of the member's letter."""
+        if letter and not letter.reading and draft.status == Status.FROM_LETTER:
+            # Only its date is known, and code worked out the rest. The quotes are the handbook's.
+            draft.status = Status.ANSWERED
+        # Only a denial can be appealed with the service kept.
+        if letter and (letter.favorable or letter.letter_type not in (None, LetterType.DENIAL)):
+            draft.may_keep_service = False
+
+    async def _fix(
+        self,
+        conversation: list[dict],
+        draft: ModelAnswer,
+        problems: list[str],
+        trace: Step,
+        letter: MemberLetter | None,
+    ) -> ModelAnswer:
+        """Show the model exactly what failed, and let it write the answer once more."""
+        log.warning("answer_retry problems=%d", len(problems))
+        conversation += [
+            {"role": "assistant", "content": draft.model_dump_json()},
+            {"role": "developer", "content": prompts.fix_request(problems)},
+        ]
+        trace.note(attempts=2)
+        fixed = await self._draft(conversation, "Fix the draft")
+        self._fit_to_letter(fixed, letter)
+        return fixed
+
+    async def _compare(
+        self,
+        conversation: list[dict],
+        draft: ModelAnswer,
+        text: str,
+        citations: list[Citation],
+        known: Known,
+        trace: Step,
+        letter: MemberLetter | None,
+        about: list[int],
+        may_fix: bool,
+    ) -> tuple[ModelAnswer, str, list[Citation], list[str]]:
+        """Compare each sentence with its quotes, and fix the draft once if some go too far.
+
+        Something the handbook contradicts is never shown. A remark that only goes a little beyond
+        it may be, because the small model can be wrong about those.
+        """
+        if draft.status != Status.ANSWERED:
+            return draft, text, citations, []
+        facts = f"{known.member}\n{known.letter}\n{known.dates}"
+        doubts = await self._support.doubts(text, citations, facts, also=about)
+        if doubts and may_fix:
+            fixed = await self._fix(conversation, draft, [str(d) for d in doubts], trace, letter)
+            new_text, new_citations, problems = self._check(fixed, known)
+            serious = any(d.serious for d in doubts)
+            if not problems and not serious and loses_facts(text, new_text, doubts):
+                log.info("rewrite_dropped_a_fact")  # the first draft is better
+            elif not problems:
+                return await self._compare(
+                    conversation,
+                    fixed,
+                    new_text,
+                    new_citations,
+                    known,
+                    trace,
+                    letter,
+                    about,
+                    may_fix=False,
+                )
+            # The new draft is worse. The first one will do, unless it said something untrue.
+        problems = [str(d) for d in doubts if d.serious]
+        if problems and (rest := without_disputed_items(text, citations, doubts)):
+            log.info("disputed_items_left_out")
+            # What is left may still need the warning about paying for a kept service.
+            text, citations = with_warning(
+                rest[0], rest[1], rest[1], draft.language, self._handbook
+            )
+            problems = []
+        return draft, text, citations, problems
 
     def _check(self, draft: ModelAnswer, known: Known) -> tuple[str, list[Citation], list[str]]:
         """Compare a draft with the handbook, and record how many problems there were."""
@@ -241,7 +392,7 @@ class AnswerEngine:
         return response.output_parsed
 
 
-def _get_help(danger: str, language: Language | None) -> Answer:
+def get_help(danger: str, language: Language | None) -> Answer:
     """Where to get help now, without waiting for a model. `danger` is a language code."""
     return Answer(
         status=Status.EMERGENCY,
@@ -250,6 +401,22 @@ def _get_help(danger: str, language: Language | None) -> Answer:
         citations=[],
         verified=True,
     )
+
+
+def _heads_up(
+    draft: ModelAnswer, answer: Answer, words: str, shown: Collection[str], today: date
+) -> headsups.HeadsUp | None:
+    """Something useful the member didn't ask about, or None. No model is called for this."""
+    event = draft.event
+    if event is None or answer.status in (Status.EMERGENCY, Status.CHAT):
+        return None
+    try:
+        stated = is_stated(date.fromisoformat(event.date or ""), words, event.date_is_stated)
+    except ValueError:
+        stated = False
+    event = event.model_copy(update={"date_is_stated": stated})
+    quotes = [c.quote for c in answer.citations]
+    return headsups.choose(event, answer.answer, quotes, shown, today)
 
 
 def known_card(letter: MemberLetter | None, today: date) -> DeadlineCard | None:

@@ -40,5 +40,61 @@
       "ages": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
       "lines": [27.27, 29.09, 30.99, 32.83, 34.73, 36.59, 38.47, 40.35, 42.23, 44.11, 45.93, 47.73, 49.55, 51.34, 53.16, 54.98, 56.78, 58.6, 60.39, 62.21]
     }
+  },
+  "_pictures_note": "Pictures a member can enlarge, placed as percentages of the page. `lines` holds only words printed in a picture that shares its page with ordinary text. Remarks of our own go in `note`, which is never quoted. Charts have no lines here, because `pages` already holds their words. Read from the PDF at 420 dpi on 2026-12-24; check them again whenever the handbook changes.",
+  "pictures": {
+    "10": [
+      {
+        "title": "Sample Member ID card, front",
+        "note": "A sample, with the member's details left blank. Your own card shows yours.",
+        "left": 8.47, "top": 52.15, "width": 41.2, "height": 21.0,
+        "lines": [
+          "Aetna Better Health of Illinois",
+          "HealthChoice Illinois",
+          "Regulatory Agency - HealthCare and Family Services",
+          "Name:",
+          "Member ID#:",
+          "Effective Date: 00/00/00",
+          "DOB: 00/00/00",
+          "Sex:",
+          "PCP:",
+          "Phone:",
+          "CCSO Name:",
+          "CCSO Phone:",
+          "Member Services: 1-866-329-4701 (TTY: 711)",
+          "AetnaBetterHealth.com/Illinois-Medicaid",
+          "RxBIN: 610591",
+          "RxPCN: ADV",
+          "RxGRP: RX881A",
+          "Pharmacist Use Only: 1-888-964-0172",
+          "CVS caremark"
+        ]
+      },
+      {
+        "title": "Sample Member ID card, back",
+        "note": "A sample of the back of the card.",
+        "left": 50.12, "top": 52.15, "width": 41.25, "height": 21.1,
+        "lines": [
+          "Aetna Better Health of Illinois",
+          "PO Box 818031, MC F661, Cleveland, OH 44181-8031",
+          "Important number for members",
+          "Behavioral Health, Dental, Transportation, 24-Hour Nurse Line",
+          "1-866-329-4701 (TTY: 711)",
+          "Important number for providers",
+          "24/7 Eligibility and Prior Auth Check 1-866-329-4701",
+          "Submit medical claims to:",
+          "Aetna Better Health of Illinois",
+          "PO Box 982970",
+          "El Paso, TX 79998-2970",
+          "Payer ID: 68024"
+        ]
+      }
+    ],
+    "25": [
+      {"title": "Screening chart, ages in months", "left": 7.68, "top": 7.83, "width": 84.64, "height": 84.6}
+    ],
+    "26": [
+      {"title": "Screening chart, ages in years", "left": 8.5, "top": 8.33, "width": 83.33, "height": 83.33}
+    ]
   }
 }

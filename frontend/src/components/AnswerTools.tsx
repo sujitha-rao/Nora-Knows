@@ -5,6 +5,7 @@ import type { Citation, DeadlineCard } from "../lib/api";
 import { placeOf } from "../lib/conversation";
 import { hush, readAloud } from "../lib/speech";
 import { deadlineLines, withoutMarkers } from "../lib/text";
+import { Icon } from "./Icon";
 import { CopyButton } from "./CopyButton";
 
 interface Props {
@@ -12,25 +13,29 @@ interface Props {
   citations: Citation[];
   /** The due dates shown with the answer. They are read and copied too. */
   card: DeadlineCard | null;
+  /** Other lines shown with the answer, such as a heads-up. They are read and copied too. */
+  more?: string[];
   language: string;
   children?: ReactNode;
 }
 
 /** The answer with its due dates and its numbered quotes, ready to paste elsewhere. */
-export const answerAsText = ({ text, citations, card, language }: Omit<Props, "children">) =>
+export const answerAsText = ({ text, citations, card, more = [], language }: Omit<Props, "children">) =>
   [
     text,
     card && deadlineLines(card, language).join("\n"),
-    ...citations.map((c, i) => `[${i + 1}] Handbook ${placeOf(c)}${c.from_chart ? ", read from the chart" : ""}: "${c.quote}"`),
+    more.join("\n"),
+    ...citations.map((c, i) => `[${i + 1}] Handbook ${placeOf(c)}${c.from_chart ? ", read from a picture" : ""}: "${c.quote}"`),
   ]
     .filter(Boolean)
     .join("\n\n");
 
 /** What Read aloud says: the due dates too, but no marker numbers. */
-export const answerAsSpeech = ({ text, card, language }: Pick<Props, "text" | "card" | "language">) =>
-  [withoutMarkers(text), ...(card ? deadlineLines(card, language) : [])].join("\n");
+export const answerAsSpeech = ({ text, card, more = [], language }: Pick<Props, "text" | "card" | "more" | "language">) =>
+  [withoutMarkers(text), ...(card ? deadlineLines(card, language) : []), ...more].join("\n");
 
-export function AnswerTools({ text, citations, card, language, children }: Props) {
+/** The buttons under an answer: read aloud, copy, and any others passed in. */
+export function AnswerTools({ text, citations, card, more, language, children }: Props) {
   const [reading, setReading] = useState(false);
   const [problem, setProblem] = useState("");
   const shown = useRef(true);
@@ -50,7 +55,7 @@ export function AnswerTools({ text, citations, card, language, children }: Props
     setProblem("");
     setReading(true);
     try {
-      await readAloud(answerAsSpeech({ text, card, language }), language);
+      await readAloud(answerAsSpeech({ text, card, more, language }), language);
     } catch (error) {
       if (shown.current) setProblem((error as Error).message);
     } finally {
@@ -60,8 +65,11 @@ export function AnswerTools({ text, citations, card, language, children }: Props
 
   return (
     <div className="answer-tools">
-      <button onClick={listen}>{reading ? "Stop reading" : "Read aloud"}</button>
-      <CopyButton label="Copy" text={() => answerAsText({ text, citations, card, language })} />
+      <button onClick={listen}>
+        <Icon name="sound" />
+        {reading ? "Stop reading" : "Read aloud"}
+      </button>
+      <CopyButton label="Copy" text={() => answerAsText({ text, citations, card, more, language })} />
       {children}
       {problem && <span role="alert">{problem}</span>}
     </div>

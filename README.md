@@ -1,31 +1,54 @@
 # Nora Knows
 
-Nora is a guide to the Aetna Better Health of Illinois member handbook that you can type to, talk to, or show a letter to. Hold a denial letter up to the camera and Nora reads it, works out your appeal dates, and opens the handbook at the sentence that proves them.
+Nora is an AI assistant that answers questions about the Aetna Better Health of Illinois member handbook. Type, talk or show her a letter, and she answers in plain words and opens the handbook at the sentence that proves it.
 
 This is an independent demo. It is not run by Aetna, and it is not legal or medical advice.
 
 <!-- DEMO VIDEO: replace the line below with [Watch the demo](your link) once it is recorded. -->
 **Demo video:** coming soon.
 
-![Nora reads a made-up denial letter, shows two due dates, and highlights the rule on page 44 of the handbook](docs/images/letter.png)
+![A question about a ride to the doctor, answered with two numbered markers. The same two sentences are highlighted on page 34 of the handbook beside it, and other chats are listed on the left](docs/images/chats.png)
 
 | Numbered markers point to the exact lines | Charts that are pictures work too |
 | --- | --- |
 | ![An answer with numbered markers beside the highlighted handbook page](docs/images/answer.png) | ![An answer about an 8 year old with that row of the screening chart highlighted](docs/images/chart.png) |
 
-Nora opens with a sign-in page of her own. **Continue as demo member** is all it takes, and it never asks for a real member ID or password.
+Pictures in the handbook can be opened too. Click one to enlarge it, then ask Nora about it:
 
-<img src="docs/images/sign-in.png" alt="The Nora Knows sign-in page, with a Continue as demo member button and a line saying it is not Aetna's website" width="600">
+![The sample member ID card from page 8, enlarged, with a button to ask Nora about it](docs/images/picture.png)
+
+Show her a denial letter, and she works out the due dates and opens the rule behind them:
+
+![Nora reads a made-up denial letter, shows two due dates, and highlights the rule on page 44 of the handbook](docs/images/letter.png)
+
+Nora also does the next step, but asks first. Ask her to help fight a denial, and she reads the letter, checks the rules, works out the dates and stops for a yes before she drafts anything.
+
+![Nora asks the member to check the letter's date and the denied service, with buttons for yes, no and a change](docs/images/confirm.png)
+
+Mention an appointment, and she tells you what you didn't think to ask:
+
+![An answer about specialists with a heads-up below it: call by January 8 to book a free ride](docs/images/heads-up.png)
+
+Sign in with the demo account (username `demo`, password `demo`), or press **Try the demo**. Please don't type a real Aetna password: this is not Aetna's website.
+
+<img src="docs/images/sign-in.png" alt="The Nora Knows sign-in page, which says who Nora is, with a username, a password, a Try the demo button and a line saying it is not Aetna's website" width="600">
 
 ## What makes it different
 
 - **One conversation, three ways in.** Typing, live voice and camera share the same history and the same answers.
 - **Every answer is checked.** Code confirms that each quote exists in the handbook, corrects the page number, and rejects phone numbers, dollar amounts and emails that nothing backs up. An answer that fails twice is withheld.
-- **Proof beside each claim.** Small numbered markers open the page at the exact line.
-- **From a denial letter to an appeal.** Nora reads the letter, works out the due dates and drafts the appeal. The member edits it and sends it.
-- **Point at the page.** Click a sentence, or drag across any words, and ask what they mean, by typing or by voice.
+- **Each sentence is compared with its quote.** A second, smaller model reads both before you see the answer. If the handbook says something else, such as 60 days instead of 90, Nora must fix it or withhold it.
+- **Keeping a service has a warning.** Whenever Nora says that a service can go on during an appeal or a hearing, she adds that the member may have to pay for it if they lose. Code adds it if the model forgets.
+- **Proof beside each claim.** Small numbered markers open the page at the exact line. Highlights always belong to one answer, which is marked with a yellow line. They go when you ask something new, and a click on an older answer's number brings its highlights back.
+- **From a denial letter to an appeal.** Nora reads the letter, works out the due dates and drafts the appeal, after the member confirms the date and the service. The member edits it and sends it.
+- **She speaks up.** Mention an appointment, a new baby or a renewal letter, and Nora adds one useful thing from the handbook that you didn't ask about, with its page and date.
+- **Dates don't get lost.** Save any due date to your own calendar, or keep it on your device for the next time you sign in.
+- **She says when she doesn't know.** If the handbook has no answer, Nora says so. She can then check a few official websites, only if you ask, and shows you the exact words first.
+- **Point at the page.** Click a sentence or a picture, or drag across any words, and ask what they mean, by typing or by voice.
+- **Several chats at once.** Start a new chat without losing the old one. An answer still on its way lands in the chat that asked for it. Chats go when the tab closes, unless you choose to keep them on your device.
 - **Fifteen languages.** Members can write in any language, or pick one for every answer, due date and warning. Quotes stay in the handbook's English, so they can be checked.
 - **Help first.** An emergency or a mention of suicide puts 911 and 988 on screen as buttons, even when it comes up by voice or in an appeal, and even when OpenAI can't be reached.
+- **Other AI apps can ask her.** Claude or ChatGPT can put a question to Nora and get the same checked answer, with its quotes and pages. See [Ask Nora from Claude or ChatGPT](docs/ai-apps.md).
 
 ## Try these
 
@@ -37,6 +60,9 @@ Type these, or press **Talk** and say them:
 - "¿Cuántos días tengo para apelar una carta de negación?"
 - "My denial letter came last Tuesday. When is my appeal due?" Nora asks for the printed date instead of guessing.
 - "I live in Atlanta, Georgia. Can I enroll?"
+- "I have a doctor's appointment on January 12, 2027. Do I need a referral to see a specialist?" The answer comes with a heads-up about free rides.
+- "Help me get ready for my appointment on January 12, 2027."
+- "Does my plan cover acupuncture?" The handbook doesn't say, so Nora offers to check official websites.
 
 Then show her a letter. Save this [made-up denial letter](docs/images/sample-denial-letter.jpg) and choose **Upload a photo**, or hold it up to the camera. It is dated December 18, 2026, so its due dates will pass. For a copy dated five days ago, run:
 
@@ -44,14 +70,21 @@ Then show her a letter. Save this [made-up denial letter](docs/images/sample-den
 .venv/bin/python evals/letters.py letter.jpg
 ```
 
-After that, ask "Can I keep my therapy while I appeal?", correct the date on the card, or press **Write my appeal letter**.
+After that, ask "Can I keep my therapy while I appeal?", correct the date on the card, or say "Help me fight this".
 
 ## Design decisions
 
 - **No vector database.** The handbook is about 24,000 tokens, so the model reads all of it for every question, and prompt caching keeps that cheap. A search step could miss the right page. This one can't. A much larger set of documents would need search.
-- **No agent framework.** There is one fixed handbook and three tools, so the steps are known in advance: draft, check, and try once more. Plain functions are easier to test and to follow than an agent that decides its own steps.
+- **One agent, only where the steps aren't known in advance.** A question always needs the same steps (draft, check, try once more), so plain code runs them in one call. Fighting a denial or planning for an appointment depends on what the member has and what they answer, so there an agent, built with the OpenAI Agents SDK, chooses the next step.
+- **The agent can't act alone.** Its tools only look up, calculate or draft. It stops before drafting until the member presses Yes, and it can't send, book or call. It has at most 8 turns, and its reply passes the same checks as any answer.
+- **No team of agents.** There is one handbook and two jobs. More agents would add waiting, cost and places to go wrong, with nothing for a second one to know that the first doesn't.
+- **Code picks the heads-up, not the model.** The model only reports what happened, such as "appointment, January 12". A fixed table in [`headsups.py`](backend/nora/headsups.py) picks the message, and a test ties each one to its page. It adds no extra model call.
+- **The web stays separate.** A search runs only when the handbook has no answer and the member taps the button. It covers the plan's Illinois pages, HFS and ABE, is labeled "Not from your handbook", and never changes a due date.
 - **Code works out the dates, not the model.** A wrong deadline can cost someone their appeal. The model reads the letter, and the six rules in [`deadlines.py`](backend/nora/deadlines.py) do the counting. A test ties each rule to its sentence in the handbook.
 - **The model's quotes are not trusted.** Code looks up each one in the handbook before showing it.
+- **A second model reads, but code decides.** Code can prove that a quote is real, not that it backs up the sentence, so a small model judges that and nothing else. Fixed code rules decide whether to try again or withhold. If that model can't be reached, the answer still has to pass code's checks. The idea comes from the [IncarnaMind](https://github.com/IncarnaMind/IncarnaMind) project. None of its code was copied.
+- **Chats stay out of the server.** They can hold health details, so they live in the browser tab. Keeping them on the device is off until the member turns it on, is never offered on the shared demo account, lasts 30 days, and is undone with one switch.
+- **Yellow means proof.** Apart from the logo, that color is used only for words taken from the handbook, so members learn what it stands for. All motion stops for anyone whose device asks for less.
 - **The voice model only talks.** For facts it calls the same checked answers that typing uses, so both give the same result. The checked wording is what stays on screen.
 - **Fixed sentences are translated in advance.** Due dates and warnings must work even when OpenAI doesn't, so their translations are part of the code.
 - **Every step can be seen.** An optional [Arize Phoenix dashboard](docs/observability.md) shows the time, cost and result of each step, without recording what members say.
@@ -64,29 +97,37 @@ Checked on December 23, 2026 against the public pages of Adobe Acrobat AI Assist
 | --- | --- |
 | Clickable citations beside the PDF | Yes, down to the line, and code checks that each quote is real |
 | Summaries | The whole handbook, or any section |
-| Explain highlighted text and charts | Yes |
+| Explain highlighted text, charts and pictures | Yes |
+| Several chats | Yes, kept on the device only if you choose |
 | Several languages and translation | 15 languages, plus any language a member types in |
-| Find a word in the PDF | Yes, in the picture charts too |
+| Find a word in the PDF | Yes, in the pictures too |
 | Simpler or longer answers | Yes |
 | Read aloud | Yes, with voices stored on the device |
 | Copy, print or save a conversation | Yes |
-| Drafting | An appeal letter |
+| Drafting | An appeal letter, after checking the facts with you |
+| Reminders | Calendar files for due dates and appointments |
+| Web search | Only official Illinois sites, only when the handbook has no answer, and only if you ask |
 | Talk by voice, or show a letter to the camera | Yes |
 | Upload or compare other PDFs | No. Nora covers one handbook, which is what lets her check every quote. |
 | Edit or sign the PDF | No. It is Aetna's document. |
-| Share links, saved chats, website widget | No. These need stored conversations or public hosting. |
+| Share links, website widget | No. These need stored conversations or public hosting. |
 
 ## Tech stack
 
 | Part | Built with |
 | --- | --- |
 | Answers and letter photos | OpenAI GPT-6.2 Sol, through the Responses API with structured outputs |
+| Comparing each sentence with its quote | OpenAI GPT-6 Luna |
+| Answering other AI apps | Model Context Protocol (MCP), with its official Python SDK |
+| Appeal and appointment jobs | OpenAI Agents SDK 0.30, one agent, with its own tracing switched off |
+| Checking official websites | OpenAI web search, limited to three sites |
 | Live voice and camera | OpenAI GPT-Live-1.2 over WebRTC, with GPT-6 Luna choosing the tools |
 | Backend | Python 3.12, FastAPI, Uvicorn, Pydantic |
 | Reading the PDF | pdfplumber |
 | Cleaning photos | Pillow |
 | Frontend | React 19, TypeScript, Vite |
 | Showing the PDF | PDF.js |
+| Fonts | Bricolage Grotesque and Figtree, served by Nora herself |
 | Tests | pytest, Playwright |
 | Observability | Arize Phoenix on your own computer, through OpenTelemetry |
 | Code quality | Ruff, TypeScript strict mode, GitHub Actions |
@@ -105,12 +146,20 @@ flowchart LR
   V <-->|WebRTC| L[GPT-Live-1.2]
   L -->|asks for a tool| C
   API --> A[Answer engine] --> S[GPT-6.2 Sol]
+  A --> H[Heads-up rules]
   A --> K[Quote check]
+  K --> U[Sentence check] --> M[GPT-6 Luna]
+  X[Claude or ChatGPT] -->|MCP| A
+  API --> J[Agent for jobs] --> S
+  J -->|stops for a yes| C
+  J --> D
+  J --> K
+  API -->|only on a tap| W[Official websites]
   API --> R[Letter reader] --> S
   API --> D[Deadline rules]
 ```
 
-The live model only talks. When it needs a fact it asks for one of three tools (`ask_handbook`, `read_letter`, `calculate_deadlines`), and the browser runs that tool through the same API that typed questions use. For `read_letter`, the browser takes a sharp still from the camera, because live video can misread small print. Her answer appears once, as she starts to say it.
+The live model only talks. When it needs something it asks for one of four tools (`ask_handbook`, `read_letter`, `calculate_deadlines`, `start_job`), and the browser runs that tool through the same API that typed questions use. For `read_letter`, the browser takes a sharp still from the camera, because live video can misread small print. Her answer appears once, as she starts to say it. A job started by voice stops for the same press of Yes on the screen.
 
 ## Set up
 
@@ -159,15 +208,24 @@ Every model is a setting in `.env`. When Nora starts, she checks that your key c
 | --- | --- | --- |
 | `NORA_ANSWER_MODEL` | `gpt-6.2-sol` | Typed answers and appeal letters |
 | `NORA_VISION_MODEL` | `gpt-6.2-sol` | Reading photos of letters |
+| `NORA_SUPPORT_MODEL` | `gpt-6-luna` | Comparing each sentence with its quote |
 | `NORA_LIVE_MODEL` | `gpt-live-1.2` | Voice and camera |
 | `NORA_LIVE_BACKEND_MODEL` | `gpt-6-luna` | Choosing tools during a call |
 | `NORA_JUDGE_MODEL` | `gpt-6.2-astra` | Reviewing failed accuracy checks only |
 
 Older models work for answers too: options they don't support are left out. With `gpt-4.1` answering, Nora passed 15 of 15 held-out questions in one run.
 
-### Access code
+### Who can sign in
 
-To let only people you choose use your copy, set `NORA_ACCESS_CODE` in `.env`. The sign-in page then asks for it, and the server refuses everything else without it. Do this on any copy that others can reach.
+The first start creates `data/users.json` with only the demo account. Git and Docker ignore the file, and it holds salted hashes, never passwords. To add someone, run this and type their password when asked:
+
+```bash
+.venv/bin/python -m nora.users add NAME
+```
+
+Use `password`, `remove` or `list` in place of `add` to manage them. Changes work at once, and removing someone or changing their password signs them out.
+
+On any copy that others can reach, also set `NORA_ACCESS_CODE` in `.env`, or switch off the demo account with `NORA_DEMO_ACCOUNT=false`, because its password is public.
 
 ## Tests
 
@@ -181,52 +239,76 @@ To let only people you choose use your copy, set `NORA_ACCESS_CODE` in `.env`. T
 
 ### Accuracy
 
-Results on December 23, 2026:
+Results of one run on December 24, 2026. These are small samples, and answers vary a little from run to run.
 
-| Suite | What it is | First run | Latest run |
+| Suite | What it is | Code's checks | With the AI judge |
 | --- | --- | --- | --- |
-| `held_out` | 15 questions written before Nora was asked any of them, and never used for tuning | 14 of 15 | 15 of 15 |
-| `questions` | 63 questions also used to tune the prompt, so this only shows that nothing broke | Not kept | 63 of 63 |
-| `letters` | 21 photos of made-up letters of seven kinds | Not kept | 21 of 21 |
-| `judge` | 9 failures whose right ruling is known, to check the judge itself | 9 of 9 | 9 of 9 |
+| `held_out` | 15 questions written before Nora was asked any of them, and never used for tuning | 15 of 15 | 15 of 15 |
+| `proactive_held_out` | 9 heads-up and agent cases, kept apart in the same way | 9 of 9 | 9 of 9 |
+| `questions` | 84 questions also used to tune the prompt, so this only shows that nothing broke | 83 of 84 | 84 of 84 |
+| `proactive` | 14 heads-up and agent cases used for tuning | 14 of 14 | 14 of 14 |
+| `web` | 5 questions for official websites, also used for tuning | 5 of 5 | 5 of 5 |
+| `letters` | 21 photos of made-up letters of seven kinds | 21 of 21 | 21 of 21 |
+| `support` | 31 right sentences and their 31 wrong twins, for the check of each sentence. 24 of the 62 were never used for tuning | 59 of 62 | Not used |
+| `judge` | 9 failures whose right ruling is known, to check the judge itself | 9 of 9 | Not used |
 
-The held-out miss was wording: Nora wrote "online" where the check wanted "digital", and the judge accepted it. Answers vary a little from run to run, and 15 questions is a small sample. To run one suite, add its name, such as `.venv/bin/python evals/run.py held_out`.
+The miss in `questions` was the page cited: Nora gave both appeal dates correctly but cited page 45 without page 44, and the judge accepted it. In `support`, the small model caught all 31 wrong sentences but doubted 3 right ones. A doubt costs a second try and rarely an answer.
+
+These suites were also run twice earlier that evening. The first run withheld a good answer about an approved appeal, which led to a fix. The second missed one held-out question, for not using the word "household". The third, shown here, is the finished version. To run one suite, add its name, such as `.venv/bin/python evals/run.py held_out`.
+
+A single question took about 3.9 seconds at the median. About 1 second of that is the check of each sentence: the same 12 questions took 2.8 seconds without it. Jobs take longer, up to about 20 seconds, because the agent makes several calls.
+
+The same run in Arize Phoenix, with the miss first:
+
+![The main questions in Phoenix. The first case shows code check: fail, and AI judge: acceptable. The averages are 0.98 for the code check and 1.00 for the judge](docs/images/phoenix-evals.png)
+
+The judge's average covers only the cases that failed the code's check. [Observability](docs/observability.md) shows how an appeal, an answer and a web search look step by step.
 
 **The AI judge.** When a check fails, a second model compares the answer with the expected answer and the handbook, and rules it a real mistake, acceptable wording or a bad test, with a reason. It can never excuse a wrong date, amount, phone number or quote, because code has the last word on those. The two scores are printed separately.
 
-**Keeping it fair.** If a held-out question leads to a fix, it moves to `questions.yaml` and a new one takes its place.
+**Keeping it fair.** If a held-out case leads to a fix, it moves to the tuning file and a new one takes its place.
 
 ## Limitations and next steps
 
 - **One handbook, one edition.** Nora covers the 2026 handbook only. [Operations](docs/operations.md) explains how to change editions.
-- **A real quote can still be misread.** The check proves that the words are in the handbook, not that the answer understood them.
+- **A real quote can still be misread.** A small model compares each sentence with its quote and catches most mistakes, not all. A remark that only goes a little beyond the handbook gets one new try, and can still be shown. It also doubts a right sentence now and then, which costs a few seconds and, rarely, the answer.
+- **An answer can leave something out.** Nora is told to give a limit that differs for some members, such as babies. Tests of this passed, but nothing in code guarantees it.
 - **Speech can differ from the screen.** Nora may paraphrase aloud. What she said is kept under the answer so it can be compared.
-- **Machine translation.** No native speaker has checked the 14 translations. Buttons and menus outside the due date card are in English.
-- **No real accounts.** There is one made-up member, and one access code for everyone. Real members would need real sign-in.
+- **Machine translation.** No native speaker has checked the 14 translations. The menus, the welcome area and the sign-in page are in English.
+- **Chats don't follow you.** Kept chats are on one device, and aren't encrypted. Changes to a drafted appeal letter are lost on reload, even in a kept chat.
+- **Small accounts.** The owner adds each person by hand. There is no password reset, email or second step, and signing in tells Nora nothing about a real plan.
+- **Reminders can't chase you.** They work only once you open the file in your calendar. Holidays aren't counted in the ride dates, and Nora says so.
+- **Web search isn't fully in our hands.** OpenAI's model turns the approved words into the search it runs. Nora compares the two and throws the result away if other words were used, but by then they have been searched.
 - **Not ready for real health records.** That needs the legal steps in [Privacy and security](docs/privacy-and-security.md).
-- **Not tested yet:** the Docker image, the GitHub checks, Safari, a real phone, and a screen reader. Voice and camera were tested with recordings, not in a noisy room.
+- **Not tested yet:** the Docker image, the GitHub checks, Safari, a real phone, and a screen reader. Voice and camera were tested with recordings, not in a noisy room. Calendar files were checked with a parser, not opened in every calendar app.
 
 ## Where things are
 
 | Folder | Holds |
 | --- | --- |
 | `backend/nora/handbook` | PDF to structured pages |
-| `backend/nora/answers` | Prompt, model call, quote check |
+| `backend/nora/answers` | Prompt, model call, quote check, sentence check |
 | `backend/nora/letters` | Reading a photographed letter |
 | `backend/nora/live` | Voice and camera sessions |
 | `backend/nora/deadlines.py` | The six deadline rules |
 | `backend/nora/appeals.py` | The drafted appeal letter |
+| `backend/nora/agent` | The agent for appeals and appointments: tools, prompt, pause and limits |
+| `backend/nora/headsups.py` | The heads-up rules |
+| `backend/nora/appointments.py` | The dates before an appointment |
+| `backend/nora/websearch.py` | The limited web search and its checks |
+| `backend/nora/users.py` | Who may sign in, and the command to manage them |
 | `backend/nora/sessions.py` | Signing in and the access code |
 | `backend/nora/crisis.py` | Spotting danger when OpenAI can't be reached |
 | `backend/nora/spending.py` | The daily spending cap |
+| `backend/nora/mcp_server.py` | Lets Claude, ChatGPT and other AI apps ask Nora |
 | `backend/nora/tracing.py` | What is recorded for the dashboard |
 | `backend/nora/dashboard.py` | Starts Phoenix |
 | `frontend/src` | React app |
 | `evals` | Accuracy cases, the AI judge and made-up letters |
 | `scripts` | Translates the fixed sentences |
 
-See [Operations](docs/operations.md) for deployment and maintenance, and [Privacy and security](docs/privacy-and-security.md) for how data is handled. To help with the code, read [Contributing](CONTRIBUTING.md).
+To record a demo, follow the [demo script](docs/demo-script.md). See [Operations](docs/operations.md) for deployment and maintenance, and [Privacy and security](docs/privacy-and-security.md) for how data is handled. To help with the code, read [Contributing](CONTRIBUTING.md).
 
 ## License
 
-The code is under the [MIT License](LICENSE). That does not cover Aetna's member handbook, including the parts visible in the screenshots, or the chart text in `data/chart_transcripts.json`. Those belong to Aetna.
+The code is under the [MIT License](LICENSE). That does not cover Aetna's member handbook, including the parts visible in the screenshots, or the words from its pictures in `data/chart_transcripts.json`. Those belong to Aetna.

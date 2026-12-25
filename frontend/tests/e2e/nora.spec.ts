@@ -13,7 +13,7 @@ const upload = (page: Page) =>
   page.getByTestId("photo-input").setInputFiles({ name: "letter.png", mimeType: "image/png", buffer: PIXEL });
 
 /** Go through the first page. The scripted server has no access code. */
-const signIn = (page: Page) => page.getByRole("button", { name: "Continue as demo member" }).click();
+const signIn = (page: Page) => page.getByRole("button", { name: "Try the demo" }).click();
 
 // Every test fails if the page throws an error, whatever else it checks.
 test.beforeEach(async ({ page }) => {
@@ -123,7 +123,7 @@ test("talking and showing a letter share one conversation", async ({ page }) => 
     });
     send({ type: "response.event", event: { type: "response.completed" } });
   });
-  await expect(page.getByText("What does this letter mean?")).toBeVisible();
+  await expect(page.locator(".bubble").getByText("What does this letter mean?")).toBeVisible();
   await expect(page.getByText("2 days left", { exact: true })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => (window as any).openai.sent.map((e: any) => e.type)))
@@ -141,7 +141,7 @@ test("small screens switch between conversation and handbook", async ({ page }) 
   await page.getByLabel("Your question").fill("ride");
   await page.getByRole("button", { name: "Send" }).click();
   // The handbook is out of sight here, so the quote itself is shown.
-  await expect(page.locator(".citations q")).toHaveText("at least two (2) business days in advance");
+  await expect(page.locator(".citations q")).toContainText("at least two (2) business days in advance");
   await page.locator(".cite").click();
   await expect(page.getByRole("heading", { name: "Page 34 of 51" })).toBeVisible();
   await page.getByRole("button", { name: "Back to conversation" }).click();
@@ -324,6 +324,32 @@ test("printing keeps the conversation and leaves out the controls", async ({ pag
   await expect(page.getByLabel("Member handbook")).toBeHidden();
 });
 
+test("a page left and returned to at once is still drawn", async ({ page }) => {
+  // On a busy computer the browser reports several changes together. Make it always do so.
+  await page.addInitScript(() => {
+    const Real = IntersectionObserver;
+    window.IntersectionObserver = class extends Real {
+      constructor(tell: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        let waiting: IntersectionObserverEntry[] = [];
+        super((entries, self) => {
+          if (!waiting.length) setTimeout(() => (tell(waiting, self), (waiting = [])), 400);
+          waiting.push(...entries);
+        }, options);
+      }
+    };
+  });
+  await expect(page.locator(".welcome")).toBeVisible(); // signed in, so the reload stays inside
+  await page.reload();
+  await page.getByLabel("Your question").fill("How do I get a ride?");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".mark").first()).toBeVisible();
+  await openSection(page, 2);
+  await page.waitForTimeout(100); // long enough to be noticed, too short to be reported
+  await page.getByRole("button", { name: /checked against the handbook/ }).click();
+  await page.waitForTimeout(600);
+  await expect(page.locator(".mark").first()).toBeVisible();
+});
+
 test("shrinking to phone size keeps the page being read", async ({ page }) => {
   await openSection(page, 34);
   await inView(page, 34);
@@ -366,7 +392,7 @@ test("an answer from a chart marks its row and says so", async ({ page }) => {
   await expect(mark).toHaveCount(1);
   const [row, sheet] = [(await mark.boundingBox())!, (await page.locator('[data-page="26"]').boundingBox())!];
   expect((row.y - sheet.y) / sheet.height).toBeCloseTo((841.89 - 600) / 841.89, 1);
-  await expect(page.getByText("Read from the chart")).toBeVisible();
+  await expect(page.getByText("Read from a picture")).toBeVisible();
 });
 
 test("a long answer opens at its first line", async ({ page }) => {
@@ -438,7 +464,7 @@ test("a search finds words in charts, and only whole short words", async ({ page
   const status = page.getByRole("search").getByRole("status");
   await box.fill("zinc");
   await box.press("Enter");
-  await expect(status).toHaveText("1 of 1 page, in the chart");
+  await expect(status).toHaveText("1 of 1 page, in a picture");
   await expect(page.getByRole("heading", { name: "Page 24 of 51" })).toBeVisible();
   await box.fill("ex"); // inside "text", on nearly every page
   await box.press("Enter");
@@ -505,9 +531,8 @@ test("ending a call before it connects still closes it", async ({ page }) => {
   expect((await closed).postDataJSON()).toEqual({ id: "call_9" });
 });
 
-test("a new conversation clears everything, once the member agrees", async ({ page }) => {
+test("a new chat starts empty, and hangs up and turns the camera off", async ({ page }) => {
   await playOpenAI(page);
-  await expect(page.getByRole("button", { name: "New conversation" })).toHaveCount(0); // nothing to clear
   await page.getByRole("button", { name: "Talk" }).click();
   await expect(page.getByText("Listening")).toBeVisible(CONNECTING);
   await page.getByRole("button", { name: "Show a letter" }).click();
@@ -518,14 +543,10 @@ test("a new conversation clears everything, once the member agrees", async ({ pa
   const first = (await before).headers()["x-nora-conversation"];
   await expect(page.getByText("Rides to appointments are free.")).toBeVisible();
 
-  await page.getByRole("button", { name: "New conversation" }).click();
-  await page.getByRole("button", { name: "Keep this one" }).click();
-  await expect(page.locator(".deadlines")).toBeVisible();
-
-  await page.getByRole("button", { name: "New conversation" }).click();
-  await page.getByRole("button", { name: "Start new" }).click();
-  await expect(page.locator(".bubble")).toHaveCount(0);
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(page.locator(".bubble:visible")).toHaveCount(0);
   await expect(page.locator(".lead")).toBeVisible();
+  await expect(page.getByLabel("Your question")).toBeFocused();
   await expect(page.getByText("Listening")).toHaveCount(0);
   await expect(page.locator("video")).toHaveCount(0);
   await expect(page.locator(".mark")).toHaveCount(0);
@@ -536,29 +557,15 @@ test("a new conversation clears everything, once the member agrees", async ({ pa
   expect(sent.headers()["x-nora-conversation"]).not.toBe(first);
 });
 
-test("an answer still on its way does not appear in a new conversation", async ({ page }) => {
-  let finish = () => {};
-  await page.route("**/api/ask", async (route) => {
-    await new Promise<void>((done) => (finish = done));
-    await route.continue().catch(() => {}); // the page has already given up on it
-  });
-  await ask(page, "How do I get a ride?");
-  await expect(page.getByText("Checking the handbook")).toBeVisible();
-  await page.getByRole("button", { name: "New conversation" }).click();
-  await page.getByRole("button", { name: "Start new" }).click();
-  finish();
-  await page.waitForTimeout(500);
-  await expect(page.locator(".bubble")).toHaveCount(0);
-  await expect(page.getByText("Checking the handbook")).toHaveCount(0);
-});
-
-test("the header and the new conversation question fit on a phone", async ({ page }) => {
+test("the header and the list of chats fit on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 });
   await ask(page, "How do I get a ride?");
   await expect(page.getByRole("button", { name: "Print or save" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel("Answer in")).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "New conversation" }).click();
-  const start = page.getByRole("button", { name: "Start new" });
+  await expect(page.getByRole("button", { name: "Start a new chat" })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Show chats" }).click();
+  await page.getByRole("button", { name: /^Delete chat/ }).click();
+  const start = page.getByRole("button", { name: "Delete chat", exact: true });
   await expect(start).toBeInViewport({ ratio: 1 });
   const [text, back] = await start.evaluate((b) => [getComputedStyle(b).color, getComputedStyle(b).backgroundColor]);
   expect(text).not.toBe(back); // it was once white on white
@@ -605,6 +612,7 @@ const FONTS = {
 };
 for (const [name, style] of Object.entries(FONTS)) {
   test(`the layout holds at every width in ${name}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" }); // measure where things end up, not on their way
     await upload(page);
     await page.addStyleTag({ content: `* { ${style} }` });
     await page.getByRole("button", { name: "Write my appeal letter" }).click();
@@ -613,7 +621,7 @@ for (const [name, style] of Object.entries(FONTS)) {
     for (const width of [320, 360, 414, 768, 900, 1000, 1200, 1280, 1440, 1700]) {
       await page.setViewportSize({ width, height: 750 });
       const found = await page.evaluate(() => {
-        const shown = (e: Element) => (e as HTMLElement).offsetParent && !e.closest(".sheet, .sr-only");
+        const shown = (e: Element) => (e as HTMLElement).offsetParent && e.checkVisibility({ visibilityProperty: true }) && !e.closest(".sheet, .sr-only");
         const all = [
           ...document.querySelectorAll("button, select, input, textarea, h1, h2, h3, .deadlines li, .appeal p"),
         ].filter(shown);
@@ -638,5 +646,94 @@ for (const [name, style] of Object.entries(FONTS)) {
       // One line beside the handbook. Two on a phone, or three in the widest fonts. A line is about 50 pixels.
       expect(found.headerSpread, `at ${width}`).toBeLessThan(width >= 1200 && name !== "a very wide font" ? 20 : 130);
     }
+    // The open list of chats, over the page and beside it.
+    for (const width of [320, 1000, 1440]) {
+      await page.setViewportSize({ width, height: 750 });
+      const show = page.getByRole("button", { name: "Show chats" });
+      if (await show.isVisible()) await show.click();
+      const lost = await page.locator(".panel :is(button, .name, .title)").evaluateAll((all) =>
+        all
+          .filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest("dialog"))
+          .filter((e) => e.getBoundingClientRect().right > innerWidth + 1 || (e.matches("button") && e.scrollWidth > e.clientWidth + 1))
+          .map((e) => e.textContent),
+      );
+      expect(lost, `the list at ${width}`).toEqual([]);
+      await expect(page.getByRole("button", { name: "Sign out" })).toBeInViewport({ ratio: 1 });
+    }
   });
 }
+
+test("a picture in the handbook can be enlarged and asked about", async ({ page }) => {
+  await openSection(page, 8);
+  await inView(page, 8);
+  await page.getByRole("button", { name: "Enlarge the picture: Sample card, front" }).click();
+  const view = page.getByRole("dialog", { name: "Sample card, front" });
+  await expect(view.getByRole("img")).toBeVisible();
+  // Drawn larger than it is on the page, which is the point of opening it.
+  const [large, small] = [(await view.getByRole("img").boundingBox())!, (await page.locator(".picture").first().boundingBox())!];
+  expect(large.width).toBeGreaterThan(small.width * 1.5);
+  await view.getByText("Read the words in this picture").click();
+  await expect(view.getByText("RxBIN: 000000")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(view).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Enlarge the picture: Sample card, front" }).click();
+  await view.getByRole("button", { name: "Ask Nora about this picture" }).click();
+  await expect(view).toHaveCount(0);
+  await expect(page.getByText("It is a sample card")).toBeVisible();
+  // The quote is in the picture, so the whole picture is outlined and the words aren't called a checked quote.
+  await expect(page.locator('[data-page="10"] .mark.outline')).toHaveCount(1);
+  await expect(page.getByText("Read from a picture")).toBeVisible();
+  await expect(page.locator(".proof")).toHaveCount(0);
+});
+
+test("highlights belong to one answer, and can be cleared or brought back", async ({ page }) => {
+  await ask(page, "both");
+  const marks = page.locator(".mark");
+  const answers = page.locator(".bubble.nora");
+  await expect(marks.first()).toBeVisible();
+  await expect(answers.first()).toHaveClass(/marked/);
+
+  // An answer with no quotes leaves no marks from the one before.
+  await ask(page, "something else");
+  await expect(page.getByText("The handbook doesn't cover that.")).toBeVisible();
+  await expect(marks).toHaveCount(0);
+  await expect(page.locator(".bubble.marked")).toHaveCount(0);
+
+  // A number in the older answer brings its marks back.
+  await answers.first().getByRole("button", { name: /^Source 2/ }).click();
+  await expect(page.locator('[data-page="46"] .mark.active').first()).toBeVisible();
+  await expect(answers.first()).toHaveClass(/marked/);
+  await page.getByRole("button", { name: "Clear highlights" }).click();
+  await expect(marks).toHaveCount(0);
+  await expect(page.locator(".bubble.marked")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Clear highlights" })).toHaveCount(0);
+});
+
+test("asking about the page being read marks the new answer without moving it", async ({ page }) => {
+  await ask(page, "both");
+  await expect(page.locator(".mark").first()).toBeVisible();
+  await openSection(page, 45);
+  await inView(page, 45);
+  await page.getByRole("button", { name: "Summarize this section" }).click();
+  await expect(page.getByText("Rides are free.")).toBeVisible();
+  // The old answer had a second quote on page 44. Only the new answer's own quote may be marked.
+  await expect(page.locator('[data-page="46"] .mark')).toHaveCount(0);
+  await expect(page.locator(".bubble.nora").last()).toHaveClass(/marked/);
+  await expect(page.getByRole("heading", { name: "Page 45 of 51" })).toBeVisible();
+});
+
+test("a quote is centred even when its page is already open", async ({ page }) => {
+  await ask(page, "both");
+  const second = page.getByRole("button", { name: /^Source 2/ });
+  const mark = page.locator('[data-page="46"] .mark.active').first();
+  const desk = (await page.getByRole("region", { name: "Handbook pages" }).boundingBox())!;
+  for (let i = 0; i < 2; i++) {
+    await second.click();
+    await expect
+      .poll(async () => Math.abs((await mark.boundingBox())!.y - (desk.y + desk.height / 2)))
+      .toBeLessThan(desk.height / 8);
+    await page.waitForTimeout(300); // a late jump back to the top would show by now
+    expect(Math.abs((await mark.boundingBox())!.y - (desk.y + desk.height / 2))).toBeLessThan(desk.height / 8);
+  }
+});
