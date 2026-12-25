@@ -98,6 +98,7 @@ class LetterReader:
     """Turns a photo of a letter into the few facts Nora needs."""
 
     def __init__(self, client: AsyncOpenAI, settings: Settings, budget: Budget | None = None):
+        """Keep the client, the settings and the day's budget."""
         self._client = client
         self._settings = settings
         self._budget = budget

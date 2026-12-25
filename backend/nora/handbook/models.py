@@ -19,14 +19,31 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
-class ChartRow(BaseModel):
-    """One row of a chart that is a picture. Positions are percentages of the page."""
+class Box(BaseModel):
+    """A part of a page. Positions are percentages of the page."""
 
-    age: int  # in the chart's own unit, months or years
     left: float
     top: float
     width: float
     height: float
+
+
+class ChartRow(Box):
+    """One row of a chart that is a picture."""
+
+    age: int  # in the chart's own unit, months or years
+
+
+class Picture(Box):
+    """A picture a member can enlarge and ask about."""
+
+    title: str
+    note: str = ""  # our own remark. Kept apart, so it can never be quoted as the handbook's words
+    lines: list[str] = []  # the words in it, unless they are already the text of the page
+
+    def as_box(self) -> Box:
+        """Only where it is."""
+        return Box(left=self.left, top=self.top, width=self.width, height=self.height)
 
 
 class Page(BaseModel):
@@ -38,11 +55,31 @@ class Page(BaseModel):
     text: str
     from_image: bool = False  # the text comes from our transcript of a picture
     rows: list[ChartRow] = []  # only for charts
+    pictures: list[Picture] = []
 
     @cached_property
     def normalized(self) -> str:
-        """The text, ready to compare with a quote."""
-        return normalize(self.text)
+        """The text and the words in its pictures, ready to compare with a quote."""
+        return normalize("\n".join([self.text, *(ln for p in self.pictures for ln in p.lines)]))
+
+    def picture_with(self, quote: str) -> Picture | None:
+        """The picture a quote comes from, or None when the page prints those words itself."""
+        needle = normalize(quote).strip(" .…\"'")
+        if needle in normalize(self.text):
+            return None
+        return next((p for p in self.pictures if needle in normalize("\n".join(p.lines))), None)
+
+    def as_prompt(self) -> str:
+        """The page as the model reads it. The covers are page 0."""
+        pictures = "".join(
+            f'\n<picture title="{p.title}" note="{p.note}">\n{"\n".join(p.lines)}\n</picture>'
+            for p in self.pictures
+            if p.lines
+        )
+        return (
+            f'<page number="{self.printed_page or 0}" section="{self.section}">\n'
+            f"{self.text}{pictures}\n</page>"
+        )
 
 
 class Section(BaseModel):
@@ -55,7 +92,7 @@ class Section(BaseModel):
     top: float  # how far down the page the heading sits, from 0 to 1
 
 
-FORMAT = 3  # raise this when the saved shape changes, so old files are rebuilt
+FORMAT = 5  # raise this when the shape or the reading changes, so old files are rebuilt
 
 
 class Handbook(BaseModel):
@@ -93,8 +130,5 @@ class Handbook(BaseModel):
         return next((p for p in ordered if needle in p.normalized), None)
 
     def as_prompt(self) -> str:
-        """The whole handbook, one tagged block per page. The covers are page 0."""
-        return "\n\n".join(
-            f'<page number="{p.printed_page or 0}" section="{p.section}">\n{p.text}\n</page>'
-            for p in self.pages
-        )
+        """The whole handbook, one tagged block per page."""
+        return "\n\n".join(p.as_prompt() for p in self.pages)

@@ -7,4 +7,5 @@
 **/dist
 **/__pycache__
 data/handbook.*
+data/users*
 evals/results

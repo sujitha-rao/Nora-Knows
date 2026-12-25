@@ -1,0 +1,37 @@
+# Heads-ups and jobs kept away from tuning, like held_out.yaml. Each was written, with its expected
+# result, before Nora was asked any of them. See proactive.yaml for what the fields mean.
+- {q: "I was in the emergency room yesterday for my asthma. Is there a nurse I can call at night?", heads_up: er_visit}
+- {q: "I can barely pay my bills this month. Does the plan charge a copay for medicine?", heads_up: otc_allowance}
+- {q: "What are the member rights?", heads_up: null, job: null}
+- {q: "Thanks, that's all for today", heads_up: null, job: null, status: [chat]}
+- q: "My husband got a denial letter dated December 15, 2026 for his hearing aids. Can you help us appeal?"
+  letter: {letter_type: adverse_benefit_determination, letter_date: "2026-12-01", reading: "The plan denied a sleep study."}
+  job: appeal
+  pause: {letter_date: "2026-12-15", service: "hearing", someone_else: true}
+  then: [{reply: "yes"}]
+  draft: true
+  due: {appeal: "2027-02-13", appeal_keep_services: "2026-12-25"}
+- q: "Can you help me fight this decision?"
+  letter: {letter_type: appeal_decision_notice, letter_date: "2026-12-10", favorable: true, reading: "Your knee brace is now approved."}
+  pause: null
+  draft: false
+  must: ["approved|favor|no need|don't need|nothing"]
+- q: "I want to appeal. Do it for me please."
+  letter: {letter_type: adverse_benefit_determination, letter_date: "2026-12-17", reading: "The plan reduced your home nursing hours."}
+  job: appeal
+  pause: {letter_date: "2026-12-17", service: "nursing"}
+  then: [{reply: "no"}]
+  draft: false
+- q: "Help me write an appeal for this."
+  letter: {letter_type: adverse_benefit_determination, letter_date: "2026-12-12", reading: "The plan denied an MRI of your back."}
+  job: appeal
+  pause: {letter_date: "2026-12-12", service: "MRI"}
+  then:
+    - {reply: change, words: "The date is wrong. My letter says December 16, 2026.", pause: {letter_date: "2026-12-16", service: "MRI"}}
+    - {reply: "yes"}
+  draft: true
+  due: {appeal: "2027-02-14", appeal_keep_services: "2026-12-26"}
+- q: "I see the eye doctor on Monday, January 25, 2027. Can you plan everything I need to do before it?"
+  job: appointment
+  pause: null
+  dates: {ride: "2027-01-21", cancel: "2027-01-24", appointment: "2027-01-25"}

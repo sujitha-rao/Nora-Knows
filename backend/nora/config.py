@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     answer_model: str = "gpt-6.2-sol"
     reasoning_effort: str = "low"
     max_output_tokens: int = 4000
+    # Compares each sentence of an answer with its quotes. Small, because it runs on every answer.
+    support_check: bool = True
+    support_model: str = "gpt-6-luna"
+    support_timeout_s: float = 6.0  # after this the answer goes ahead without it
     vision_model: str = "gpt-6.2-sol"
     live_model: str = "gpt-live-1.2"
     live_backend_model: str = "gpt-6-luna"
@@ -46,7 +50,17 @@ class Settings(BaseSettings):
 
     # A code visitors must type before they can use Nora. Set one on any copy others can reach.
     access_code: SecretStr = SecretStr("")
-    sign_ins_per_minute: int = 5  # for each visitor, so a code can't be guessed quickly
+    sign_ins_per_minute: int = 5  # for each visitor, so a password can't be guessed quickly
+    # The demo/demo account that setup creates. Everyone knows its password.
+    demo_account: bool = True
+
+    # Offer to check a few official websites when the handbook has no answer.
+    web_search: bool = True
+    web_searches_per_hour: int = 10
+
+    # Jobs that take several steps, such as an appeal. A paused one waits this long for an answer.
+    jobs_per_hour: int = 30
+    job_waits_s: int = 15 * 60
 
     # Web addresses that may call the API: the development server, then Nora herself.
     allowed_origins: list[str] = [
@@ -67,6 +81,7 @@ class Settings(BaseSettings):
     handbook_pdf: Path = ROOT / "data" / "handbook.pdf"
     handbook_json: Path = ROOT / "data" / "handbook.json"
     chart_transcripts: Path = ROOT / "data" / "chart_transcripts.json"
+    users_file: Path = ROOT / "data" / "users.json"
     frontend_dist: Path = ROOT / "frontend" / "dist"
 
     @property

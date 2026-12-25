@@ -7,6 +7,7 @@ import uuid
 from collections import defaultdict, deque
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers
 
@@ -33,6 +34,7 @@ CONTENT_POLICY = "; ".join(
 )
 
 
+SOMETHING_WRONG = "Something went wrong. Please try again."
 TOO_LARGE = "That file is too large. Please use a photo under 8 MB."
 
 
@@ -40,6 +42,7 @@ class BodyLimit:
     """Stops a request that is too big while it is still arriving, and keeps it off the disk."""
 
     def __init__(self, app, settings: Settings):
+        """Keep the limits."""
         self._app = app
         self._settings = settings
 
@@ -70,6 +73,7 @@ class RateLimiter:
     """Sliding window per visitor, held in memory. Use Redis if you run several workers."""
 
     def __init__(self, limit: int, seconds: float):
+        """Keep the limits."""
         self._limit = limit
         self._seconds = seconds
         self._hits: dict[str, deque[float]] = defaultdict(deque)
@@ -104,9 +108,16 @@ def install(app: FastAPI, settings: Settings, sessions: Sessions) -> None:
     """Wrap every request in the checks, headers and logging below."""
     app.add_middleware(BodyLimit, settings=settings)
 
+    @app.exception_handler(RequestValidationError)
+    async def bad_input(_: Request, error: RequestValidationError) -> JSONResponse:
+        """Say what was wrong without repeating it, since it may be a password or a letter."""
+        problems = [{key: e[key] for key in ("type", "loc", "msg")} for e in error.errors()]
+        return JSONResponse({"detail": problems}, 422)
+
     @app.middleware("http")
     async def guard(request: Request, call_next):
         # Browsers send Origin with a change, so another site cannot spend the owner's credit.
+        """Refuse other sites, then handle and log the request."""
         request_id = uuid.uuid4().hex[:12]
         started = time.perf_counter()
         tracing.request_id.set(request_id)
@@ -134,7 +145,7 @@ def install(app: FastAPI, settings: Settings, sessions: Sessions) -> None:
                     place.filename,
                     place.lineno,
                 )
-                response = JSONResponse({"detail": "Something went wrong. Please try again."}, 500)
+                response = JSONResponse({"detail": SOMETHING_WRONG}, 500)
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"

@@ -18,7 +18,7 @@ test("GPT-Live hears a question, reads the letter on camera and speaks the dates
   const problems: string[] = [];
   page.on("console", (m) => m.type() !== "info" && problems.push(m.text()));
   await page.goto("/");
-  await page.getByRole("button", { name: "Continue as demo member" }).click();
+  await page.getByRole("button", { name: "Try the demo" }).click();
   await page.getByRole("button", { name: "Show a letter" }).click();
   await page.getByRole("button", { name: "Talk" }).click();
   try {

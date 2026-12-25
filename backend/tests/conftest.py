@@ -5,11 +5,15 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from nora.answers.schemas import ModelAnswer
+from nora.answers.support import SupportReport
 from nora.config import ROOT, Settings
 from nora.handbook.ingest import ingest
 from nora.handbook.models import Handbook
 from nora.main import create_app
+from nora.sessions import SignIn
 from reportlab.pdfgen import canvas
+
+from tests.scripted import ScriptedAgent
 
 REAL_PDF = ROOT / "data" / "handbook.pdf"
 TRANSCRIPTS = ROOT / "data" / "chart_transcripts.json"
@@ -25,6 +29,7 @@ def small_pdf(tmp_path_factory):
     page.showPage()
 
     def start(number, title):
+        """Begin a page with its number and title."""
         page.setFont("Helvetica", 12)
         page.drawString(300, 800, str(number))
         page.setFont("Helvetica-Bold", 22)
@@ -67,20 +72,34 @@ class FakeOpenAI:
     """Returns queued results and records what it was sent."""
 
     def __init__(self):
+        """Start with empty queues and nothing recorded."""
         self.queue: list = []
         self.requests: list[dict] = []
+        # The check of each sentence is kept apart. It finds nothing wrong unless a test says so.
+        self.support_queue: list = []
+        self.support_requests: list[dict] = []
         self.live_requests: list[dict] = []
         self.responses = SimpleNamespace(parse=self._parse)
         self.live = SimpleNamespace(create=self._live)
 
     async def _parse(self, **request):
+        """Give the next queued reply, and record the request."""
+        if request.get("text_format") is SupportReport:
+            self.support_requests.append(request)
+            report = self.support_queue.pop(0) if self.support_queue else SupportReport(checks=[])
+            if isinstance(report, Exception):
+                raise report
+            return SimpleNamespace(output_parsed=report, usage=None, status="completed")
         self.requests.append({**request, "input": list(request["input"])})
         result = self.queue.pop(0)
         if isinstance(result, Exception):
             raise result
+        if hasattr(result, "output"):  # a whole reply, as the web search needs
+            return result
         return SimpleNamespace(output_parsed=result, usage=None, status="completed")
 
     async def _live(self, **request):
+        """Pretend to open a live call."""
         self.live_requests.append(request)
         return SimpleNamespace(
             session=SimpleNamespace(id="live_test"), transport=SimpleNamespace(sdp="v=0 answer")
@@ -102,14 +121,37 @@ def settings(small_pdf, tmp_path):
         handbook_json=tmp_path / "missing.json",
         chart_transcripts=tmp_path / "none.json",
         frontend_dist=tmp_path / "no-site",
+        users_file=tmp_path / "users.json",
     )
 
 
+@pytest.fixture(autouse=True)
+def quick_passwords(monkeypatch):
+    """The real cost is for guessers. Tests sign in hundreds of times."""
+    monkeypatch.setattr("nora.users.SCRYPT_N", 2**14)
+    monkeypatch.setattr("nora.users.SCRYPT_P", 1)
+
+
 @pytest.fixture
-def api(settings, fake_openai, monkeypatch):
-    """A running copy of the API that uses the made-up handbook."""
+def agent():
+    """A stand-in for the agent's model. Queue the calls it should make."""
+    return ScriptedAgent()
+
+
+def sign_in(client: TestClient, name: str = "demo", password: str = "demo", **more) -> dict:
+    """Sign a test browser in, as the page does."""
+    body = SignIn(username=name, password=password, **more).model_dump()
+    reply = client.post("/api/session", json=body)
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
+@pytest.fixture
+def api(settings, fake_openai, agent, monkeypatch):
+    """A running copy of the API that uses the made-up handbook, with the demo account signed in."""
     monkeypatch.setattr("nora.main.ingest", lambda pdf, _: ingest(pdf))
-    with TestClient(create_app(settings, fake_openai)) as client:
+    with TestClient(create_app(settings, fake_openai, agent)) as client:
+        sign_in(client)
         yield client
 
 
@@ -123,6 +165,10 @@ def draft(**changes) -> ModelAnswer:
         ],
         "language": "en",
         "letter": None,
+        "event": None,
+        "job": None,
+        "web_query": None,
+        "may_keep_service": False,
         "follow_ups": [],
     }
     fields = {**base, **changes}
@@ -130,4 +176,7 @@ def draft(**changes) -> ModelAnswer:
     fields["citations"] = [{"ages": [], **c} for c in fields["citations"]]
     if fields["letter"]:
         fields["letter"] = {"date_is_stated": True, "someone_else": False, **fields["letter"]}
+    if fields["event"]:
+        none = {"date": None, "date_is_stated": False, "child_age": None}
+        fields["event"] = {**none, **fields["event"]}
     return ModelAnswer.model_validate(fields)

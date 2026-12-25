@@ -1,28 +1,46 @@
-"""Signing in. There are no accounts: one made-up demo member, and an optional shared code.
+"""Signing in with a username and password, and remembering it with a cookie.
 
-Nora never asks for a member ID, a password or anything else about a real person.
+The list of users is in users.py. A shared access code can be asked for as well.
 """
 
+import asyncio
 import hmac
+import logging
 import secrets
 import time
+from collections import defaultdict, deque
+from dataclasses import dataclass
+from urllib.parse import urlsplit
 
-from fastapi import Request, Response
+from fastapi import HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from nora.config import Settings
+from nora.users import DEMO, MAX_NAME, MAX_PASSWORD, User, Users, UsersError, tidy
+
+log = logging.getLogger(__name__)
 
 COOKIE = "nora_session"
 LASTS_S = 12 * 60 * 60
-DEMO_MEMBER = "Sam Sample"
 # What a page may do before anyone signs in: check the version, sign in and sign out.
 OPEN_PATHS = frozenset({"/api/health", "/api/session"})
+
+# One message for every reason, so it can't be used to find out which names exist.
+WRONG = "That didn't match. Please check the username and password."
+WRONG_CODE = "That code isn't right. Please check it and try again."
+TOO_MANY = "Too many tries. Please wait a minute, then try again."
+UNREADABLE = "Nora can't check sign-ins right now. Her owner can find the reason in the log."
+
+NAME_TRIES, NAME_WAIT_S = 10, 60  # short, so a stranger can't lock anyone out for long
+CHECKS_AT_ONCE = 2  # each password check needs about 32 MB for a moment
 
 
 class SignIn(BaseModel):
     """What the sign-in page sends. The code is empty when the owner has not set one."""
 
     model_config = ConfigDict(extra="forbid")
+    username: str = Field(min_length=1, max_length=MAX_NAME)
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD)
     code: str = Field(default="", max_length=200)
 
 
@@ -31,43 +49,95 @@ class SessionState(BaseModel):
 
     signed_in: bool
     needs_code: bool
-    member: str = DEMO_MEMBER
+    demo_account: bool  # offer the one-click way in
+    member: str = ""  # the signed-in name
+    member_id: str = ""  # random, for keeping saved dates apart in one browser
+    shared_account: bool = False  # the demo account, which anyone may use
+
+
+@dataclass(frozen=True)
+class _Session:
+    """One signed-in browser."""
+
+    ends: float
+    name: str
+    hash: str  # of the password at the time, so changing it ends the session
 
 
 class Sessions:
     """Who is signed in, held in memory. A restart signs everyone out."""
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, users: Users):
+        """Start with nobody signed in."""
         self._code = settings.access_code.get_secret_value().strip()
-        self._ends: dict[str, float] = {}  # each session's token, and when it stops working
+        self._users = users
+        self._demo_account = settings.demo_account
+        self._sessions: dict[str, _Session] = {}
+        self._wrong: dict[str, deque[float]] = defaultdict(deque)  # wrong tries for each name
+        self._checking = asyncio.Semaphore(CHECKS_AT_ONCE)
 
-    @property
-    def needs_code(self) -> bool:
-        """Has the owner set an access code?"""
-        return bool(self._code)
+    async def check(self, given: SignIn) -> User:
+        """The user who is signing in, or a refusal that gives nothing away."""
+        code = given.code.strip().encode()
+        if self._code and not hmac.compare_digest(code, self._code.encode()):
+            raise HTTPException(403, WRONG_CODE)
+        name = tidy(given.username)
+        wrong = self._recent(name)
+        if len(wrong) >= NAME_TRIES:
+            raise HTTPException(429, TOO_MANY, {"Retry-After": str(NAME_WAIT_S)})
+        # Counted before the slow check, so many tries at once can't slip past the limit.
+        now = time.monotonic()
+        wrong.append(now)
+        try:
+            async with self._checking:
+                user = await asyncio.to_thread(self._users.check, given.username, given.password)
+        except UsersError:
+            log.error("users_file_unreadable")
+            raise HTTPException(503, UNREADABLE) from None
+        if user is None:
+            raise HTTPException(403, WRONG)
+        self._wrong.pop(name, None)
+        return user
 
-    def accepts(self, code: str) -> bool:
-        """Is this the right code? Takes as long for a near miss as for a wild guess."""
-        return not self._code or hmac.compare_digest(code.strip().encode(), self._code.encode())
+    def _recent(self, name: str) -> deque[float]:
+        """This name's wrong tries in the last minute. Older ones are forgotten."""
+        since = time.monotonic() - NAME_WAIT_S
+        for key in [k for k, tries in self._wrong.items() if not tries or tries[-1] <= since]:
+            del self._wrong[key]
+        tries = self._wrong[name]
+        while tries and tries[0] <= since:
+            tries.popleft()
+        return tries
 
-    def signed_in(self, request: Request) -> bool:
-        """Does this request come with a session that is still good?"""
-        return self._ends.get(request.cookies.get(COOKIE, ""), 0) > time.monotonic()
+    def user(self, request: Request) -> User | None:
+        """Who sent this request, if they are signed in and still on the list."""
+        session = self._sessions.get(request.cookies.get(COOKIE, ""))
+        if session is None or session.ends <= time.monotonic():
+            return None
+        try:
+            user = self._users.find(session.name)
+        except UsersError:
+            return None
+        return user if user and user.hash == session.hash else None
+
+    def owner(self, request: Request) -> str:
+        """This browser's session token. What is held for it belongs to nobody else."""
+        return request.cookies.get(COOKIE, "") if self.user(request) else ""
 
     def allows(self, request: Request) -> bool:
-        """May this request go ahead? Without a code there is nothing to protect."""
+        """May this request go ahead?"""
         path = request.url.path
-        if not self._code or not path.startswith("/api/") or path in OPEN_PATHS:
+        if not path.startswith("/api/") or path in OPEN_PATHS:
             return True
-        return self.signed_in(request)
+        return self.user(request) is not None
 
-    def start(self, request: Request, response: Response) -> None:
+    def start(self, user: User, request: Request, response: Response) -> None:
         """Sign this browser in, with a cookie that scripts can't read and other sites can't use."""
         now = time.monotonic()
-        self.end(request, response)  # never two for one browser
-        self._ends = {token: end for token, end in self._ends.items() if end > now}
+        self.end(request, response)  # a new token every time, and never two for one browser
+        self._sessions = {token: s for token, s in self._sessions.items() if s.ends > now}
         token = secrets.token_urlsafe(32)
-        self._ends[token] = now + LASTS_S
+        self._sessions[token] = _Session(now + LASTS_S, tidy(user.name), user.hash)
         # Behind a proxy the request arrives as plain HTTP, but the browser's Origin says HTTPS.
         secure = "https" in (request.url.scheme, request.headers.get("origin", "").split(":")[0])
         response.set_cookie(
@@ -76,9 +146,28 @@ class Sessions:
 
     def end(self, request: Request, response: Response) -> None:
         """Sign this browser out. The old cookie is useless even if someone kept a copy."""
-        self._ends.pop(request.cookies.get(COOKIE, ""), None)
+        self._sessions.pop(request.cookies.get(COOKIE, ""), None)
         response.delete_cookie(COOKIE, httponly=True, samesite="strict")
 
-    def state(self, signed_in: bool) -> SessionState:
+    def state(self, user: User | None) -> SessionState:
         """Describe this for the page."""
-        return SessionState(signed_in=signed_in, needs_code=self.needs_code)
+        shared = user is not None and tidy(user.name) == DEMO
+        return SessionState(
+            signed_in=user is not None,
+            needs_code=bool(self._code),
+            demo_account=self._demo_account,
+            member=user.name if user else "",
+            member_id=user.id if user else "",
+            shared_account=shared,
+        )
+
+
+def warn_if_open(settings: Settings) -> None:
+    """Say so when a copy that others can reach lets everyone in."""
+    hosts = {urlsplit(origin).hostname for origin in settings.allowed_origins}
+    hosted = hosts - {"localhost", "127.0.0.1", "::1"}
+    if hosted and settings.demo_account and not settings.access_code.get_secret_value().strip():
+        log.warning(
+            "anyone_can_sign_in reason=demo_account_is_public "
+            "fix='set NORA_ACCESS_CODE, or NORA_DEMO_ACCOUNT=false'"
+        )

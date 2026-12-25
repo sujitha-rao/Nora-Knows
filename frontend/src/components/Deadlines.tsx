@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, type DeadlineCard, type LetterType } from "../lib/api";
-import { formatDate, say } from "../lib/text";
-import { AppealForm } from "./AppealForm";
+import { remaining, say } from "../lib/text";
+import { AppealForm, type Draft } from "./AppealForm";
+import { DateTile } from "./DateTile";
 import type { PageTarget } from "./PdfPage";
+import { Reminder } from "./Reminder";
+import { SaveDates } from "./SaveDates";
 
 /** The letters that start a deadline, in plain words. */
 const KINDS: Record<LetterType, string> = {
@@ -15,16 +18,12 @@ const KINDS: Record<LetterType, string> = {
 /** This one counts from the day it arrived. The others count from the date printed on them. */
 const fromArrival = (kind: LetterType) => kind === "hearing_dismissal_notice";
 
-/** How long is left, in words. */
-const remaining = (days: number, code: string) =>
-  days > 1
-    ? say(code, "{n} days left", { n: days })
-    : say(code, days === 1 ? "1 day left" : days === 0 ? "Last day is today" : "Passed");
-
 interface Props {
   card: DeadlineCard;
   /** What the letter decided, if it was photographed. */
   decision: string;
+  /** An appeal letter that Nora has already drafted for this card. */
+  draft?: Draft;
   /** The code of the language to show it in. */
   language: string;
   /** Called with the new card after a correction, so the rest of the conversation uses it too. */
@@ -33,7 +32,7 @@ interface Props {
 }
 
 /** Due dates worked out by the server. Changing the date or letter recalculates them. */
-export function Deadlines({ card, decision, language, onCorrect, onShowPage }: Props) {
+export function Deadlines({ card, decision, draft, language, onCorrect, onShowPage }: Props) {
   const [kind, setKind] = useState(card.letter_type);
   // Two dates, because a printed date must never be used as the day a letter arrived.
   const [printed, setPrinted] = useState(card.counted_from === "printed" ? (card.letter_date ?? "") : "");
@@ -43,6 +42,7 @@ export function Deadlines({ card, decision, language, onCorrect, onShowPage }: P
   const date = arrival ? received : printed;
   const report = useRef(onCorrect);
   report.current = onCorrect;
+  /** A fixed sentence in the card's language. */
   const t = (english: string, values = {}) => say(language, english, values);
 
   // Ask the server again whenever the member corrects the date or the kind of letter.
@@ -92,33 +92,25 @@ export function Deadlines({ card, decision, language, onCorrect, onShowPage }: P
         </p>
       ) : (
         <ol>
-          {card.deadlines.map((d) => {
-            /** One part of the due date, for the calendar tile. */
-            const part = (style: Intl.DateTimeFormatOptions) => formatDate(d.due, language, style);
-            return (
-              <li key={d.key} className={d.status}>
-                <time dateTime={d.due}>
-                  <span>{part({ month: "short" })}</span>
-                  <strong>{Number(d.due.slice(8))}</strong>
-                  <span>
-                    {part({ weekday: "short" })}
-                    {d.due.slice(0, 4) !== card.today.slice(0, 4) && `, ${d.due.slice(0, 4)}`}
-                  </span>
-                </time>
-                <div>
-                  <h3>{t(d.title)}</h3>
-                  <p className="remaining">{remaining(d.days_left, language)}</p>
-                  {d.note && <p>{t(d.note)}</p>}
-                  {d.falls_on_weekend && d.status !== "passed" && (
-                    <p>{t("This is a weekend, so aim for the Friday before.")}</p>
-                  )}
+          {card.deadlines.map((d) => (
+            <li key={d.key} className={d.status}>
+              <DateTile due={d.due} thisYear={card.today.slice(0, 4)} language={language} />
+              <div>
+                <h3>{t(d.title)}</h3>
+                <p className="remaining">{remaining(d.days_left, language)}</p>
+                {d.note && <p>{t(d.note)}</p>}
+                {d.falls_on_weekend && d.status !== "passed" && (
+                  <p>{t("This is a weekend, so aim for the Friday before.")}</p>
+                )}
+                <div className="date-tools">
                   <button className="cite" onClick={() => onShowPage({ pdfPage: d.page + 2, quote: d.quote })}>
                     {t("{n}-day rule, page {page}", { n: d.rule_days, page: d.page })}
                   </button>
+                  <Reminder due={d.due} daysLeft={d.days_left} about={t(d.title)} language={language} />
                 </div>
-              </li>
-            );
-          })}
+              </div>
+            </li>
+          ))}
         </ol>
       )}
       {canAppeal && !problem && (
@@ -126,10 +118,12 @@ export function Deadlines({ card, decision, language, onCorrect, onShowPage }: P
           letterDate={card.letter_date!}
           language={language}
           decision={decision}
+          draft={draft}
           canKeepServices={stillOpen("appeal_keep_services")}
           onShowPage={onShowPage}
         />
       )}
+      {!problem && <SaveDates steps={card.deadlines} language={language} />}
       <p className="caution">{t(card.caution)}</p>
     </div>
   );

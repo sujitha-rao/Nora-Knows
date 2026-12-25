@@ -5,10 +5,12 @@ import json
 import textwrap
 from pathlib import Path
 
+from nora import appointments
 from nora.deadlines import RULES
 from reportlab.pdfgen import canvas
 
 CHART_PAGE = 24  # printed number of the page that is a picture of a chart
+CARD_PAGE = 8  # printed number of the page with a picture of a sample card
 
 
 def write(path: Path) -> Path:
@@ -16,7 +18,10 @@ def write(path: Path) -> Path:
     rules: dict[int, list[str]] = {}
     for rule in RULES:
         rules.setdefault(rule.page, []).append(rule.quote)
+    for step in (appointments.CANCEL, appointments.BRING):
+        rules.setdefault(step.page, []).append(step.quote)
     rules[34] = ["Call us at least two (2) business days in advance and we will arrange a ride."]
+    rules[34].append(f"If you need a ride, {appointments.RIDE.quote}.")
 
     rules[1] = ["Call Member Services at 1-866-329-4701."]
 
@@ -35,6 +40,9 @@ def write(path: Path) -> Path:
                 page.line(72, y, 540, y)
             page.showPage()
             continue
+        if number == CARD_PAGE:
+            # Only an outline, so its words must come from the transcript too.
+            page.rect(72, 400, 240, 150)
         page.setFont("Helvetica-Bold", 22)
         page.drawString(72, 750, f"Section {number}")
         page.setFont("Helvetica", 12)
@@ -50,7 +58,7 @@ def write(path: Path) -> Path:
 
 
 def write_transcripts(pdf: Path, path: Path) -> Path:
-    """Write what the chart in the sample says, and where its three rows are."""
+    """Write what the pictures in the sample say, and where they and the chart's rows are."""
     chart = {
         "ages": [7, 8, 9],
         "left": 12.1,
@@ -62,6 +70,22 @@ def write_transcripts(pdf: Path, path: Path) -> Path:
         "handbook_sha256": hashlib.sha256(pdf.read_bytes()).hexdigest(),
         "pages": {CHART_PAGE + 2: [*lines, "At age 9 years: Hearing."]},
         "rows": {CHART_PAGE + 2: chart},
+        "pictures": {
+            CARD_PAGE + 2: [
+                {
+                    "title": "Sample card, front",
+                    **{"left": 12.1, "top": 34.67, "width": 40.32, "height": 17.82},
+                    "note": "A sample.",
+                    "lines": ["RxBIN: 000000", "Pharmacist help: 555-0100"],
+                }
+            ],
+            CHART_PAGE + 2: [
+                {
+                    "title": "Sample screening chart",
+                    **{"left": 12.1, "top": 28.7, "width": 78.6, "height": 14.3},
+                }
+            ],
+        },
     }
     path.write_text(json.dumps(data), encoding="utf-8")
     return path

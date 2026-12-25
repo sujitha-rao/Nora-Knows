@@ -92,6 +92,7 @@ class AppealWriter:
     """Puts together a letter from the member's answers."""
 
     def __init__(self, client: AsyncOpenAI, settings: Settings, budget: Budget | None = None):
+        """Keep the client, the settings and the day's budget."""
         self._client = client
         self._settings = settings
         self._budget = budget

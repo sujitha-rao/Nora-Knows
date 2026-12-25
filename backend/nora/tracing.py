@@ -31,18 +31,27 @@ FACTS = frozenset(
         "estimated_voice_cost_usd",
         "favorable",
         "has_date",
+        "heads_up",
         "highlighted",
         "history_turns",
+        "job",
         "keep_services",
         "language",
         "letter_type",
+        "model_calls",
         "problems",
         "readable",
+        "reply",
         "ruling",
         "seconds",
+        "sentences",
+        "skipped",
+        "sources",
+        "sources_refused",
         "status",
         "tool_calls",
         "used_member_words",
+        "waiting_for_member",
         "withheld",
     }
 )
@@ -64,8 +73,14 @@ class Step:
     """One recorded step. With tracing off it has no span, and its methods do nothing."""
 
     def __init__(self, span=None):
+        """Keep the span, if there is one."""
         self._span = span
         self._failed = False
+
+    @property
+    def place(self):
+        """Where this step is, so a later request can add steps beneath it."""
+        return self._span.get_span_context() if self._span else None
 
     def note(self, **facts: str | int | float | bool | None) -> None:
         """Add facts from the list above. Never pass anything a member wrote."""
@@ -121,14 +136,24 @@ class Step:
 
 
 @contextmanager
-def step(name: str, kind: Kind) -> Iterator[Step]:
-    """Time a piece of work. Steps started inside it appear beneath it in Phoenix."""
+def step(name: str, kind: Kind, under=None) -> Iterator[Step]:
+    """Time a piece of work. Steps started inside it appear beneath it in Phoenix.
+
+    `under` is the place of an earlier step, for a job that goes on after the member replies.
+    """
     if _tracer is None:
         yield Step()
         return
+    from opentelemetry import trace
+
+    context = trace.set_span_in_context(trace.NonRecordingSpan(under)) if under else None
     # The library would copy error messages into the trace, and those can quote a member.
     with _tracer.start_as_current_span(
-        name, attributes=_common(kind), record_exception=False, set_status_on_exception=False
+        name,
+        context=context,
+        attributes=_common(kind),
+        record_exception=False,
+        set_status_on_exception=False,
     ) as span:
         current = Step(span)
         try:

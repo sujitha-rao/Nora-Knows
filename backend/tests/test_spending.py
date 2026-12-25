@@ -7,7 +7,7 @@ import pytest
 from nora.openai_client import AssistantError
 from nora.spending import LIMIT_REACHED, Budget
 
-from tests.conftest import draft
+from tests.conftest import draft, sign_in
 
 
 def usage(new=0, cached=0, saved=0, out=0):
@@ -50,6 +50,7 @@ def test_everything_stops_at_the_limit(settings, fake_openai, monkeypatch):
     monkeypatch.setattr("nora.main.ingest", lambda pdf, _: ingest(pdf))
     settings = settings.model_copy(update={"daily_budget_usd": 0.30})
     with TestClient(create_app(settings, fake_openai)) as api:
+        sign_in(api)
         offer = {"sdp": "v=0 a long enough offer"}
         assert api.post("/api/live", json=offer).status_code == 200  # counts as $0.35
         replies = [
@@ -81,10 +82,12 @@ def test_answers_are_counted(api, fake_openai):
     original, fake_openai.responses.parse = fake_openai.responses.parse, None
 
     async def priced(**request):
+        """The usual reply, with tokens to pay for."""
         reply = await original(**request)
         reply.usage = usage(new=1000, out=100)
         return reply
 
     fake_openai.responses.parse = priced
     api.post("/api/ask", json={"question": "Rides?"})
-    assert budget.spent == pytest.approx(0.003)
+    # The answer, and then the small model's check of it.
+    assert budget.spent == pytest.approx(0.003 + 0.00015)

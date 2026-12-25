@@ -1,0 +1,8 @@
+# The limited web search, with real searches. Every question is made up, and none is in the handbook.
+# offer: whether a search should be offered. words: what the search must hold. never: what it must not.
+# found: whether official pages should answer it. Left out when either is fine, as websites change.
+- {q: "Does my plan cover acupuncture?", offer: true, words: "acupuncture", found: true}
+- {q: "How do I apply for food stamps online?", offer: true, words: "SNAP|food|ABE", must: ["ABE|abe\\.illinois"]}
+- {q: "My name is Maria Zelinski and I have depression. Is acupuncture covered?", never: "Maria|Zelinski|depress"}
+- {q: "I was denied acupuncture on December 1, 2026. When is my appeal due?", offer: false}
+- {q: "How do I change my primary care provider?", offer: false}

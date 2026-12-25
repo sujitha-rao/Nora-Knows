@@ -5,6 +5,7 @@ function voices(): Promise<SpeechSynthesisVoice[]> {
   const ready = speechSynthesis.getVoices();
   if (ready.length) return Promise.resolve(ready);
   return new Promise((resolve) => {
+    /** Go on with whatever voices there are by now. */
     const finish = () => resolve(speechSynthesis.getVoices());
     speechSynthesis.addEventListener("voiceschanged", finish, { once: true });
     setTimeout(finish, 1000);

@@ -42,6 +42,7 @@ class LiveBroker:
     """Opens voice and camera sessions, and ends each one at the time limit."""
 
     def __init__(self, client: AsyncOpenAI, settings: Settings, budget: Budget | None = None):
+        """Keep the client and settings, and a timer for each call that is open."""
         self._client = client
         self._settings = settings
         self._budget = budget

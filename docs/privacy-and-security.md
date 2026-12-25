@@ -7,14 +7,22 @@ Nora is a demo. Use made-up letters. Handling real members' health information w
 | Data | Nora's server | OpenAI |
 | --- | --- | --- |
 | Questions and answers | Not stored or logged | Sent with `store: false` |
+| Comparing an answer with its quotes | Not stored or logged | The answer, its handbook pages, and the dates and letter facts it used are sent once more with `store: false` |
+| Questions from Claude or ChatGPT, if you connect one | Not stored or logged | As above. That app also sees the question and the answer, and its own privacy terms apply |
 | Letter photos | Held in memory, never written to disk, stripped of hidden data such as location, then dropped | Sent with `store: false` |
 | Reason for an appeal | Not stored or logged | Sent with `store: false`. Name, member ID and phone are left as blanks and never asked for |
 | Appeal letter after editing | Never sent back | Never sent |
 | Reading aloud | Never passes through it | Not used. The browser speaks with voices stored on the device |
-| Signing in | A random session cookie for 12 hours, held in memory. Scripts can't read it, and it names nobody. No member ID, email or password is asked for | Never sent |
+| Username and password | Checked on Nora's server. The file holds names, a random id and salted scrypt hashes, readable only by its owner. Neither is ever logged or traced | Never sent |
+| Signing in | A random session cookie for 12 hours, held in memory. Scripts can't read it, and it names nobody | Never sent |
+| A job waiting for a yes | Held in memory for 15 minutes, tied to that sign-in. The browser gets only a random id | Each step is sent with `store: false`. The Agents SDK's own tracing is off, and a test proves it |
+| Checking official websites | The words are not stored or logged | Only the words the member approved are sent. Not the conversation, letter or highlight |
+| Calendar reminders | Never passes through it | Never sent. The file is made in the browser |
+| Dates saved on a device | Never sent to it | Never sent. The browser keeps only the kind of date and the day, under the person's random id |
 | Voice and camera | Never passes through it | Streamed straight from the browser, with recording off |
 | Traces, if switched on | Timings, token counts and outcomes, kept on this computer for about a week. No words or photos unless `NORA_TRACE_CONTENT` is on, which is only for made-up data. See [observability](observability.md) | Not used |
-| Conversation | Lives in the browser tab and is gone on reload or with **New conversation** or **Sign out** | The last ten messages, and what the latest letter says, are sent with each question |
+| Conversation | Never stored. Each chat lives in the browser tab and is gone on reload, on **Sign out**, or when it is deleted | The last ten messages, and what the latest letter says, are sent with each question |
+| Chats kept on a device | Never sent to it. Off until the member turns on **Keep chats on this device**, and not offered on the demo account. The browser then keeps up to 30 chats for 30 days, under the person's random id. Photos aren't kept | Never sent, except the last ten messages of a chat when it is continued |
 
 OpenAI says it doesn't train on API data by default. It may keep abuse-monitoring logs for up to 30 days. See [OpenAI's data controls](https://developers.openai.com/api/docs/guides/your-data).
 
@@ -22,7 +30,7 @@ OpenAI says it doesn't train on API data by default. It may keep abuse-monitorin
 
 - The API key stays on the server. The browser gets only a WebRTC answer.
 - A live session's prompts, model and tools are fixed by the server, and the browser may send only four event types.
-- Text in the handbook, letters and messages is treated as information, not instructions. Tools can only look things up.
+- Text in the handbook, letters and messages is treated as information, not instructions. Tools can only look things up, calculate or draft.
 - Model text is shown as plain text, never as HTML, under a strict content security policy.
 - Uploads are limited to 8 MB and cut off as soon as they pass it. They are re-encoded, and refused unless they are JPEG, PNG or WebP.
 - Questions, letters and live sessions are rate-limited, and a daily cap limits total spending ($5 unless changed).
@@ -30,10 +38,20 @@ OpenAI says it doesn't train on API data by default. It may keep abuse-monitorin
 
 - With `NORA_ACCESS_CODE` set, the server refuses every request except the version check and signing in or out. The code is compared in constant time and tries are limited. Signing out ends any call and clears the conversation.
 - The sign-in page has Nora's own look and says it is not Aetna's website, so nobody is led to type a real plan password.
+- An unknown name and a wrong password get the same reply in about the same time. Tries are limited for each visitor and each name. Passwords are never passed on a command line.
+- One person can't see another's saved dates in the app, or go on with their waiting job. Saving isn't offered on the shared demo account. Dates are dropped a week after they pass. Signing out offers to delete saved dates and chats, and turning off **Keep chats on this device** deletes the chats at once.
+- The agent's tools can only look up, calculate and draft. The date and service to appeal come from the server's own record, not from the browser, and one yes can draft only once.
+- Other AI apps get three tools that only read or calculate. The app starts Nora on the same computer, so no port is opened. They can't see conversations, letters, saved dates or accounts.
+- A web search refuses numbers, email addresses, names it doesn't know from the handbook, health conditions, and anything about appeals. Only pages of the plan's Illinois site, HFS and ABE are kept, and text on them is information, not instructions.
+- A reminder is called "Nora reminder" unless the member changes it, because others may see their calendar.
 - A letter that asks for money gets a scam warning, and phone numbers read from letters can't be tapped.
 
 ## Known gaps
 
-- Without an access code, anyone who can reach the site can spend the key's credit up to the daily cap. The cap is held in memory, so a restart resets it.
-- The quote check proves that a quote is real, not that the answer reads it correctly.
+- With the demo account on and no access code, anyone who can reach the site can sign in and spend the key's credit up to the daily cap. The cap is held in memory, so a restart resets it.
+- The quote check proves that a quote is real. Whether the sentence reads it correctly is judged by a small model, which can be wrong, and is skipped if it doesn't answer in time.
+- An AI app that asks Nora writes its own reply from her answer, and could change it. Nora can't check that.
+- The check on a web search's words can miss an unusual name or illness, which is why the member sees them first. OpenAI's model runs the search itself. If it used other words, Nora throws the result away, but they have already been searched.
+- Dates and chats saved on a device aren't encrypted. Someone who can use that browser could find them without signing in.
+- There is no password reset and no second step at sign-in.
 - Spoken answers can paraphrase. The checked wording and dates are on screen.

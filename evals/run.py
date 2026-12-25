@@ -1,6 +1,7 @@
 """Score Nora on real OpenAI calls (a few cents). Run: python evals/run.py [suite ...]
 
-Suites: questions, held_out, letters, judge. All of them run if none is named.
+Suites: questions, held_out, proactive, proactive_held_out, web, letters, judge, support. All of
+them run if none is named.
 """
 
 import asyncio
@@ -9,6 +10,7 @@ import logging
 import re
 import sys
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -17,16 +19,25 @@ import yaml
 from judge import Ruling, review
 from letters import BODIES, KINDS, draw, jpeg, photograph
 from nora import tracing
+from nora.agent import runner
+from nora.agent.job import JobReply, JobRequest, JobResult
+from nora.agent.runner import JobRunner
+from nora.answers import engine as engine_module
 from nora.answers.engine import AnswerEngine
-from nora.answers.schemas import Answer, Language, MemberLetter, Passage
+from nora.answers.schemas import Answer, Citation, Language, MemberLetter, Passage
+from nora.answers.support import SupportChecker
 from nora.answers.verify import without_markers
+from nora.appeals import AppealWriter
 from nora.config import get_settings
 from nora.letters.reader import LetterReader
 from nora.main import load_handbook
 from nora.openai_client import make_client
+from nora.websearch import WebRequest, WebSearch
+from nora.websearch import accepted as official
 
 HERE = Path(__file__).parent
 AT_ONCE = 6  # requests in flight, to stay under the rate limit
+TODAY = date(2026, 12, 24)  # the day the dates in the proactive files are counted from
 
 
 @dataclass
@@ -121,17 +132,175 @@ async def ask_all(client, settings, file: str) -> list[dict]:
         found = row(case["q"], seconds, problems, answer.model_dump(mode="json"))
         if problems:
             texts = [p.text for p in problems]
-            verdict, _ = await timed(
-                gate, lambda: review(client, settings, handbook, case, answer, texts)
-            )
-            if isinstance(verdict, Exception):
-                found["verdict"] = {"ruling": "not judged", "reason": repr(verdict)}
-            else:
-                found["verdict"] = verdict.model_dump(mode="json")
+            found["verdict"] = await verdict(gate, client, settings, handbook, case, answer, texts)
         return found
 
     first = await one(cases[0])  # fills the prompt cache
     return [first, *await asyncio.gather(*(one(case) for case in cases[1:]))]
+
+
+async def verdict(gate, client, settings, handbook, case: dict, answer, texts) -> dict:
+    """What the judge makes of a failure."""
+    given, _ = await timed(gate, lambda: review(client, settings, handbook, case, answer, texts))
+    if isinstance(given, Exception):
+        return {"ruling": "not judged", "reason": repr(given)}
+    return given.model_dump(mode="json")
+
+
+@contextmanager
+def fixed_day():
+    """Answer as if it were TODAY, so the expected dates stay right."""
+    kept = engine_module.today_in, runner.today_in
+    engine_module.today_in = runner.today_in = lambda _: TODAY
+    try:
+        yield
+    finally:
+        engine_module.today_in, runner.today_in = kept
+
+
+def grade_pause(expected: dict | None, result: JobResult | None) -> list[Problem]:
+    """Did the agent ask before drafting, with the right letter? Or rightly not ask at all?"""
+    shown = result.proposal if result and result.state == "waiting" else None
+    if expected is None or shown is None:
+        if (expected is None) == (shown is None):
+            return []
+        return [Problem("asked to draft" if shown else "did not ask before drafting", True)]
+    wrong = []
+    if str(shown.letter_date) != expected["letter_date"]:
+        wrong.append(Problem(f"asked about a letter dated {shown.letter_date}", True))
+    if not re.search(expected["service"], shown.service, re.I):
+        wrong.append(Problem(f"asked about {shown.service!r}", True))
+    if shown.someone_else != expected.get("someone_else", False):
+        wrong.append(Problem(f"someone else: {shown.someone_else}", True))
+    return wrong
+
+
+def grade_proactive(case: dict, first: Answer, result: JobResult | None) -> list[Problem]:
+    """Everything wrong with a heads-up or a finished job. All of it is settled by code."""
+    wrong = []
+    if "job" in case and first.job != case["job"]:
+        wrong.append(Problem(f"job {first.job}, expected {case['job']}", True))
+    said = first.heads_up.key if first.heads_up else None
+    if "heads_up" in case and said != case["heads_up"]:
+        wrong.append(Problem(f"heads-up {said}, expected {case['heads_up']}", True))
+    if said in case.get("not_heads_up", []):
+        wrong.append(Problem(f"repeated the answer with heads-up {said}", True))
+    if "by" in case and first.heads_up:
+        by = first.heads_up.step and str(first.heads_up.step.due)
+        if by != case["by"]:
+            wrong.append(Problem(f"heads-up date {by}, expected {case['by']}", True))
+    if "draft" in case and bool(result and result.appeal) != case["draft"]:
+        wrong.append(Problem("drafted" if not case["draft"] else "did not draft", True))
+    if "dates" in case:
+        plan = result and result.answer and result.answer.appointment
+        found = {step.key: str(step.due) for step in plan.steps} if plan else {}
+        if found != case["dates"]:
+            wrong.append(Problem(f"appointment dates {found}", True))
+    return wrong
+
+
+async def proactive_file(client, settings, file: str) -> list[dict]:
+    """Ask each question, and play the member through any job it starts."""
+    handbook = load_handbook(settings)
+    engine = AnswerEngine(client, handbook, settings)
+    writer = AppealWriter(client, settings)
+    jobs = JobRunner(client, handbook, settings, engine, writer)
+    cases = yaml.safe_load((HERE / file).read_text())
+    gate = asyncio.Semaphore(AT_ONCE)
+
+    async def play(case: dict) -> tuple[Answer, JobResult | None, list[Problem]]:
+        """The question, then the job, then each reply the member gives at a pause."""
+        about = letter(case)
+        first = await engine.ask(case["q"], [], letter=about)
+        if not first.job:
+            return first, None, grade_pause(case.get("pause"), None)
+        request = JobRequest(kind=first.job, question=case["q"], letter=about)
+        owner = case["q"]  # any name will do, as long as no two cases share it
+        result = await jobs.start(request, owner, lambda _: None)
+        wrong = grade_pause(case.get("pause"), result)
+        for turn in case.get("then", []):
+            if result.state != "waiting":
+                break
+            reply = JobReply(id=result.id, reply=turn["reply"], words=turn.get("words", ""))
+            result = await jobs.reply(reply, owner, lambda _: None)
+            wrong += grade_pause(turn.get("pause"), result)
+        return first, result, wrong
+
+    async def one(case: dict) -> dict:
+        """Play one case and grade it."""
+        played, seconds = await timed(gate, lambda: play(case))
+        if isinstance(played, Exception):
+            return row(case["q"], seconds, [Problem(repr(played), certain=True)], None)
+        first, result, problems = played
+        last = result.answer if result and result.answer else first
+        problems = problems + grade_proactive(case, first, result) + grade(case, last)
+        shown = {"first": first.model_dump(mode="json")}
+        if result:
+            shown["job"] = result.model_dump(mode="json")
+        found = row(case["q"], seconds, problems, shown)
+        if problems:
+            texts = [p.text for p in problems]
+            found["verdict"] = await verdict(gate, client, settings, handbook, case, last, texts)
+        return found
+
+    with fixed_day():
+        first = await one(cases[0])  # fills the prompt cache
+        return [first, *await asyncio.gather(*(one(case) for case in cases[1:]))]
+
+
+async def proactive(client, settings) -> list[dict]:
+    """Heads-ups and jobs used while tuning."""
+    return await proactive_file(client, settings, "proactive.yaml")
+
+
+async def proactive_held_out(client, settings) -> list[dict]:
+    """Heads-ups and jobs never used for tuning."""
+    return await proactive_file(client, settings, "proactive_held_out.yaml")
+
+
+async def web(client, settings) -> list[dict]:
+    """The offer to search, and real searches of the official websites."""
+    handbook = load_handbook(settings)
+    engine = AnswerEngine(client, handbook, settings)
+    websites = WebSearch(client, handbook, settings)
+    gate = asyncio.Semaphore(AT_ONCE)
+
+    async def play(case: dict):
+        """Ask, and agree to the search if one is offered."""
+        answer = await engine.ask(case["q"], [])
+        offer = websites.offer(answer, "me")
+        if not offer:
+            return offer, None
+        return offer, await websites.search(WebRequest(**offer.model_dump()), "me", date.today())
+
+    async def one(case: dict) -> dict:
+        """Grade the words that were offered and what came back."""
+        played, seconds = await timed(gate, lambda: play(case))
+        if isinstance(played, Exception):
+            return row(case["q"], seconds, [Problem(repr(played), certain=True)], None)
+        offer, result = played
+        wrong = []
+        if "offer" in case and bool(offer) != case["offer"]:
+            wrong.append(f"offered {offer and offer.query!r}, expected {case['offer']}")
+        if offer and not re.search(case.get("words", ""), offer.query, re.I):
+            wrong.append(f"offered to search {offer.query!r}")
+        if offer and "never" in case and re.search(case["never"], offer.query, re.I):
+            wrong.append(f"private words in the search {offer.query!r}")
+        if result and "found" in case and result.found != case["found"]:
+            wrong.append(f"found {result.found}, expected {case['found']}")
+        if result and result.found:
+            wrong += [f"used {s.url}" for s in result.sources if not official(s.url)]
+            wrong += [
+                f"missing /{p}/" for p in case.get("must", []) if not re.search(p, result.text)
+            ]
+        shown = {
+            "offer": offer and offer.model_dump(mode="json"),
+            "result": result and result.model_dump(mode="json"),
+        }
+        return row(case["q"], seconds, [Problem(text, certain=True) for text in wrong], shown)
+
+    cases = yaml.safe_load((HERE / "web.yaml").read_text())
+    return await asyncio.gather(*(one(case) for case in cases))
 
 
 def row(name: str, seconds: float, problems: list[Problem], answer) -> dict:
@@ -186,6 +355,44 @@ async def judge(client, settings) -> list[dict]:
     return [first, *await asyncio.gather(*(one(case) for case in cases[1:]))]
 
 
+async def support(client, settings) -> list[dict]:
+    """Does the sentence check accept what the handbook says, and catch its wrong twin?"""
+    handbook = load_handbook(settings)
+    checker = SupportChecker(
+        client, handbook, settings.model_copy(update={"support_timeout_s": 30})
+    )
+    gate = asyncio.Semaphore(AT_ONCE)
+
+    async def one(case: dict, twin: str) -> dict:
+        """Check one sentence on its own, against the page it cites."""
+        page = handbook.find_quote(case["quote"], near=case["page"])
+        cited = Citation(
+            page=page.printed_page,
+            pdf_page=page.pdf_page,
+            section=page.section,
+            quote=case["quote"],
+        )
+        # `strict` makes a check that could not run count as a failure instead of a pass.
+        found, seconds = await timed(
+            gate, lambda: checker.doubts(f"{case[twin]}[1]", [cited], strict=True)
+        )
+        name = f"{'held out' if case.get('held_out') else 'tuning'} / {twin}: {case[twin]}"
+        if isinstance(found, Exception):
+            return row(name, seconds, [Problem(repr(found), certain=True)], None)
+        problems = []
+        if twin == "right" and found:
+            problems = [Problem(f"doubted a right sentence: {found[0]}", certain=True)]
+        elif twin == "wrong" and not found:
+            problems = [Problem("missed a wrong sentence", certain=True)]
+        elif twin == "wrong" and not found[0].serious:
+            # Still caught and sent back once, but it would be shown if it came again.
+            problems = [Problem("caught, but only as not stated", certain=True)]
+        return row(name, seconds, problems, [str(d) for d in found])
+
+    cases = yaml.safe_load((HERE / "support.yaml").read_text())
+    return await asyncio.gather(*(one(c, twin) for c in cases for twin in ("right", "wrong")))
+
+
 async def letters(client, settings) -> list[dict]:
     """Read made-up letters of every kind, each clean, photographed and by webcam."""
     reader = LetterReader(client, settings)
@@ -198,6 +405,7 @@ async def letters(client, settings) -> list[dict]:
     gate = asyncio.Semaphore(AT_ONCE)
 
     def work(kind, difficulty, day, seed):
+        """The reading of one made-up photo, ready to start."""
         page = draw(kind, day, date(2026, 9, 23))
         return lambda: reader.read(jpeg(photograph(page, difficulty, seed)))
 
@@ -255,7 +463,16 @@ async def main() -> int:
         return 2
     # With NORA_TRACING=true, each run can be explored in Phoenix under "nora-evals".
     tracing.start(settings, project="nora-evals")
-    suites = {"questions": questions, "held_out": held_out, "letters": letters, "judge": judge}
+    suites = {
+        "questions": questions,
+        "held_out": held_out,
+        "proactive": proactive,
+        "proactive_held_out": proactive_held_out,
+        "web": web,
+        "letters": letters,
+        "judge": judge,
+        "support": support,
+    }
     chosen = sys.argv[1:] or list(suites)
     if unknown := set(chosen) - suites.keys():
         print(f"No suite called {', '.join(unknown)}. Choose from {', '.join(suites)}.")

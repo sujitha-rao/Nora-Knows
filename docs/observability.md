@@ -32,6 +32,24 @@ Open **Tracing**, then **nora-knows**.
 | Anything that failed | Filter by `status_code == 'ERROR'` |
 | The log line for a step | Match `nora.request_id` with `id=` in Nora's log |
 
+### A simple question
+
+One model call, then code's check, then a small model's check of each sentence. The question here was made up, so its words were recorded.
+
+![A trace of one question: draft an answer, check quotes and details, then check each sentence against its quote, in 3.7 seconds for under a cent](images/phoenix-answer.png)
+
+### An appeal, with its pause
+
+The agent decided on each step. **Go on after the member's reply** is where it had stopped and waited for the member to press Yes. Only then was the letter written. The job made several calls and cost about 2 cents. The red cross at the end is the check of each sentence, which doubted one.
+
+![A trace of an appeal: the agent decides on steps, works out due dates, waits for the member's reply, then writes the letter and checks the quotes](images/phoenix-appeal.png)
+
+### A check of official websites
+
+![A trace of a web search for the words Illinois Medicaid acupuncture coverage, taking 4.4 seconds](images/phoenix-web.png)
+
+These pictures were taken on December 24, 2026, from the same version of Nora as the scores in the README. Every word in them is made up.
+
 ## What is recorded
 
 | Step | What it shows |
@@ -39,9 +57,14 @@ Open **Tracing**, then **nora-knows**.
 | Answer a question | Outcome, number of tries, citations, whether it was withheld |
 | Draft an answer, Fix the draft | Model, tokens, cached tokens, cost |
 | Check quotes and details | How many problems the check found. Red if any |
+| Check each sentence against its quote | How many sentences it read and doubted, and whether it was skipped. Red if any were doubted |
+| Compare sentences and quotes | Model, tokens, cost |
 | Read a letter, Read the photo | Whether it was readable, the kind of letter, and whether the member won |
 | Work out due dates | Time only |
 | Write an appeal letter | Whether the member's own words were kept because the rewrite added a number, and whether they may be in danger |
+| Do a job, Go on after the member's reply | Which kind of job, how far it got and how many turns it took |
+| Decide the next step | Model, tokens, cost |
+| Check official websites, Search the web | Whether anything was found. Never the words searched for. The cost leaves out OpenAI's 1 cent search fee |
 | Voice call | Length, camera time, how it ended, tools used, estimated voice cost |
 
 Voice and camera go straight from the browser to OpenAI, so Nora's server can't see inside a call. When a call ends, the browser sends the numbers above and nothing that was said. If the browser crashes, that report is lost.
@@ -64,6 +87,16 @@ NORA_TRACING=true NORA_TRACE_CONTENT=true .venv/bin/python evals/run.py
 ```
 
 When a case fails, its **Judge a failed case** step shows the AI judge's ruling and reason.
+
+## See the scores in Phoenix
+
+This sends the newest results to Phoenix, which must be running on the same computer:
+
+```bash
+.venv/bin/python evals/to_phoenix.py
+```
+
+Open **Datasets & Experiments**. Each suite is a dataset, and each run is an experiment, so two runs can be compared. Failures come first. Every case shows **code check** (pass or fail, and why), and **AI judge** if the judge had to look. The judge's average covers only those cases. `evals/run.py` works without Phoenix and stays the source of truth.
 
 ## Add a step
 

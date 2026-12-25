@@ -9,8 +9,10 @@ docker build -t nora .
 ```
 
 ```bash
-docker run -p 8000:8000 --env-file .env -v "$PWD/data/handbook.pdf:/app/data/handbook.pdf:ro" nora
+docker run -p 8000:8000 --env-file .env -v "$PWD/data/handbook.pdf:/app/data/handbook.pdf:ro" -v nora-users:/app/users nora
 ```
+
+The `nora-users` volume keeps who may sign in when the container is replaced.
 
 The Dockerfile has not been built yet: Docker was not available where this was written.
 
@@ -20,8 +22,20 @@ On a public host:
 - **Set `NORA_ALLOWED_ORIGINS`** to your site, for example `["https://nora.example.com"]`. Other origins are refused.
 - **Put the key in the host's secret store** as `OPENAI_API_KEY`, never in the image.
 - **Set a spending limit** on the OpenAI project. Nora's own daily cap resets when she restarts, so it is not enough alone.
-- **Set `NORA_ACCESS_CODE`** to a long random code. Without one, anyone who finds the site can use it. Each visitor gets five tries a minute. Everyone shares the code, so change it and restart to shut someone out. Sign-ins last 12 hours, are held in memory, and end when Nora restarts.
+- **Close the demo account.** Its password is public, so anyone who finds the site could use it and spend your credit. Set `NORA_DEMO_ACCOUNT=false`, or set `NORA_ACCESS_CODE` to a long random code that everyone must also type. The log warns `anyone_can_sign_in` when a hosted copy has neither.
+- **Know the sign-in limits.** Each visitor gets five tries a minute, and so does each name. Nobody is locked out for longer than that. Sign-ins last 12 hours, are held in memory, and end when Nora restarts.
+- **Run one worker.** Sign-ins and jobs waiting for a yes are held in memory, so a second worker wouldn't know about them.
 - **Know the rate limits.** They are per IP address and held in memory, so they reset on restart and don't span several workers. Behind a proxy, start uvicorn with `--proxy-headers` and `--forwarded-allow-ips` set to the proxy's address.
+
+### Who may sign in
+
+```bash
+.venv/bin/python -m nora.users add NAME
+```
+
+It asks for the password without showing it. `password NAME`, `remove NAME` and `list` work the same way. Changes count at once, and end the sessions of anyone removed or given a new password. In Docker, run it inside the container with `docker exec -it CONTAINER python -m nora.users add NAME`.
+
+The names and salted scrypt hashes are in `data/users.json`, or wherever `NORA_USERS_FILE` says. Back it up privately, and never commit it. If it is lost, Nora makes a new one with only the demo account. If it is damaged, nobody can sign in until it is repaired or removed.
 
 Use `GET /api/health` as the health check. `ready` is false when the key is missing.
 
@@ -32,6 +46,9 @@ OpenAI prices on December 23, 2026:
 | Part | Price |
 | --- | --- |
 | Typed answer | Under 1 cent when the handbook is cached, about 6 cents when it isn't |
+| Comparing its sentences with their quotes | Under a tenth of a cent |
+| Appeal or appointment job | About 2 cents, for several calls |
+| Checking official websites | About 3 cents, including OpenAI's 1 cent search fee |
 | Voice | $0.05 a minute, or $0.07 with the camera on |
 
 Live sessions end after five minutes, enforced by the server. Change this with `NORA_LIVE_MAX_SECONDS`.
@@ -43,7 +60,7 @@ Nora stops calling OpenAI once the day's estimated spending reaches **$5** for e
 Tests compare the deadline rules in `deadlines.py` and the appeal address in `appeals.py` with the handbook, and fail if a new edition changes them.
 
 1. Save the new PDF as `data/handbook.pdf` yourself, because the download accepts only the edition it knows. Then run `python -m nora.handbook.ingest`.
-2. If it stops at a picture page, re-check `data/chart_transcripts.json` against the new PDF by eye, including `rows`, which says where each age is on the chart. Then update its `handbook_sha256`.
+2. If it stops at a picture page, re-check `data/chart_transcripts.json` against the new PDF by eye, including `rows`, which says where each age is on the chart. `pictures` says where each picture is, and `lines` must hold only words printed in it, because members can be shown them as quotes. Then update its `handbook_sha256`.
 3. Run `pytest`. A failing deadline test means a rule or its wording moved. Read the new page before editing `deadlines.py`.
 4. Run `python evals/run.py` and update expected answers that really changed.
 
@@ -58,14 +75,32 @@ Every reply carries an `X-Request-ID` header that matches a log line. Logs hold 
 | `option_left_out` | The model doesn't support an option such as reasoning effort, so Nora goes on without it |
 | `crisis_help_without_model` | Someone may have been in danger while OpenAI couldn't answer. They were shown 911 and 988 |
 | `openai_error ... type=RateLimitError` | Out of credit or over a rate limit |
+| `users_file_unreadable` | `data/users.json` is damaged or can't be written, so nobody can sign in |
+| `anyone_can_sign_in` | A hosted copy has the public demo account open and no access code |
+| `job_failed`, `job_crashed` | The agent stopped because of an error. The member was asked to try again |
+| `job_retry`, `job_answer_rejected` | The agent's reply failed the checks once, or twice and was withheld |
+| `web_search_dropped` | OpenAI searched other words than the member approved, so the result was thrown away |
+| "no longer waiting" in a message | More than 15 minutes passed before the member said yes, or Nora restarted |
 | `answer_retry` | A draft failed the quote check once |
 | `answer_rejected` | It failed twice and was withheld |
+| `support_check wrong=1` | The small model found a sentence that its quote doesn't back up, so the draft was sent back |
+| `rewrite_dropped_a_fact` | A second try fixed a small doubt but lost a date, amount or time limit, so the first draft was shown |
+| `disputed_items_left_out` | One line of a list was still wrong after the second try. That line was left out and the rest was shown |
+| `support_check_skipped` | The small model failed or took over 6 seconds. The answer had passed code's checks and was shown |
 | `Nora has reached` in a message | The daily cap is spent. It clears at midnight Chicago time |
 | An answer that takes over 30 seconds | It is stopped, and the member is asked to try again. Change with `NORA_OPENAI_TIMEOUT_S` |
 | `appeal_words_kept_as_written` | The rewrite of a member's reason added something, so their own words were used, or left out if they may be in danger |
 | `cached=0` on most answers | The prompt start is changing between requests, which raises cost |
 
 To see where time and money go, or which answers were withheld, use the [Phoenix dashboard](observability.md).
+
+## Changing what Nora does unasked
+
+Heads-ups are rows in `headsups.py`, and appointment dates are rows in `appointments.py`. Each has its page and exact quote, and a test fails if a quote isn't on that page. Add a case to `evals/proactive.yaml` for a new one. To stop offering web searches, set `NORA_WEB_SEARCH=false`. To change the sites, edit `websearch.py` and the list in `WebCheck.tsx` together.
+
+## The check of each sentence
+
+`answers/support.py` asks a small model whether the cited pages back up each sentence. Change the model with `NORA_SUPPORT_MODEL`, or switch the check off with `NORA_SUPPORT_CHECK=false`. After changing its prompt or model, run `.venv/bin/python evals/run.py support`. It tries right sentences and their wrong twins from `evals/support.yaml`. When you see a mistake that got through, add it there with its right twin.
 
 ## Changing Nora's fixed sentences
 

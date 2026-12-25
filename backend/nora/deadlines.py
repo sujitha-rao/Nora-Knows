@@ -107,6 +107,9 @@ RULES: tuple[Rule, ...] = (
     ),
 )
 
+# The steps that keep a service going, and may leave the member with the bill.
+KEEP_SERVICES = frozenset({"appeal_keep_services", "hearing_keep_services"})
+
 CAUTION = (
     "Counted in calendar days from the date printed on the letter. Your letter controls if it "
     "gives a different date. Call Member Services at 1-866-329-4701 (TTY: 711) to confirm."
@@ -206,9 +209,18 @@ def calculate(
     )
 
 
+def too_late_to_keep(card: DeadlineCard | None) -> bool:
+    """Have the 10 days to keep a service during the appeal or hearing passed?"""
+    return card is not None and any(
+        d.key in KEEP_SERVICES and d.status == "passed" for d in card.deadlines
+    )
+
+
 def in_words(card: DeadlineCard) -> str:
     """The due dates as text for a model, which must say so when one has passed."""
     states = {"open": "due", "today": "due TODAY,", "passed": "PASSED on"}
     return "\n".join(
-        f"- {d.title} ({d.rule_days} days): {states[d.status]} {d.due_text}" for d in card.deadlines
+        f"- {d.title} ({d.rule_days} days): {states[d.status]} {d.due_text}"
+        + (f". {d.note}" if d.key in KEEP_SERVICES and d.status != "passed" else "")
+        for d in card.deadlines
     )

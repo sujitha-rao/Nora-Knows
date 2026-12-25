@@ -80,37 +80,39 @@ async def review(
 ) -> Verdict:
     """Ask the judge about one failed case, and record its verdict in Phoenix."""
     with step("Judge a failed case", "EVALUATOR") as trace:
-        trace.model(settings.judge_model)
         material = _material(case, answer, problems)
         trace.content(given=material)
-        response = await ask_model(
-            client,
-            settings.model_copy(update={"openai_timeout_s": 120}),  # nobody is waiting for this
-            None,
-            "judge answers",
-            model=settings.judge_model,
-            input=[
-                {
-                    "role": "developer",
-                    "content": [
-                        {
-                            "type": "input_text",
-                            "text": handbook.as_prompt(),
-                            "prompt_cache_breakpoint": {"mode": "explicit"},
-                        }
-                    ],
-                },
-                {"role": "developer", "content": PROMPT},
-                {"role": "user", "content": material},
-            ],
-            text_format=Verdict,
-            reasoning={"effort": "medium"},
-            max_output_tokens=4000,
-            prompt_cache_options={"mode": "explicit"},
-            store=False,
-        )
+        # A step of its own, because Phoenix works out a cost only for model steps.
+        with step("Compare with the handbook", "LLM") as thinking:
+            thinking.model(settings.judge_model)
+            response = await ask_model(
+                client,
+                settings.model_copy(update={"openai_timeout_s": 120}),  # nobody is waiting for this
+                None,
+                "judge answers",
+                model=settings.judge_model,
+                input=[
+                    {
+                        "role": "developer",
+                        "content": [
+                            {
+                                "type": "input_text",
+                                "text": handbook.as_prompt(),
+                                "prompt_cache_breakpoint": {"mode": "explicit"},
+                            }
+                        ],
+                    },
+                    {"role": "developer", "content": PROMPT},
+                    {"role": "user", "content": material},
+                ],
+                text_format=Verdict,
+                reasoning={"effort": "medium"},
+                max_output_tokens=4000,
+                prompt_cache_options={"mode": "explicit"},
+                store=False,
+            )
+            thinking.model(settings.judge_model, response.usage)
         verdict = response.output_parsed
-        trace.model(settings.judge_model, response.usage)
         trace.note(ruling=verdict.ruling.value)
         trace.content(gave=verdict.model_dump_json())
         return verdict

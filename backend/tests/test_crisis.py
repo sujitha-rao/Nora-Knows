@@ -10,7 +10,7 @@ from nora.crisis import _PHRASES, HELP, language_of_crisis
 from nora.handbook.ingest import ingest
 from nora.main import create_app
 
-from tests.conftest import draft
+from tests.conftest import draft, sign_in
 
 
 @pytest.mark.parametrize(
@@ -49,6 +49,7 @@ def test_help_is_shown_at_the_spending_limit(settings, fake_openai, monkeypatch)
     monkeypatch.setattr("nora.main.ingest", lambda pdf, _: ingest(pdf))
     settings = settings.model_copy(update={"daily_budget_usd": 0.01})
     with TestClient(create_app(settings, fake_openai)) as api:
+        sign_in(api)
         api.app.state.engine._budget.add_call()  # more than the limit
         assert api.post("/api/ask", json={"question": "Rides?"}).status_code == 503
         reply = api.post("/api/ask", json={"question": "I want to kill myself"}).json()
@@ -63,6 +64,7 @@ def test_help_does_not_wait_for_a_slow_reply(api, fake_openai, monkeypatch):
     monkeypatch.setattr(engine_module, "CRISIS_WAIT_S", 0.05)
 
     async def never(**_):
+        """A model that never replies."""
         await asyncio.sleep(60)
 
     fake_openai.responses.parse = never

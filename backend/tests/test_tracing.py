@@ -15,7 +15,7 @@ from nora.letters.reader import ModelLetter
 from nora.main import create_app
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from tests.conftest import draft
+from tests.conftest import draft, sign_in
 from tests.test_api import photo
 
 SECRET = "zebra-secret"  # stands for anything a member says
@@ -33,13 +33,16 @@ def traced(settings, fake_openai, monkeypatch):
     opened = []
 
     def start(**changes):
+        """Start the app with tracing on, and sign in."""
         client = TestClient(
             create_app(settings.model_copy(update={"tracing": True, **changes}), fake_openai)
         )
         client.headers["X-Nora-Conversation"] = CHAT
         opened.append(client.__enter__())
+        sign_in(client)
 
         def steps() -> list:
+            """Every step recorded so far."""
             tracing._provider.force_flush()
             return list(exporter.get_finished_spans())
 
@@ -140,6 +143,7 @@ def test_model_steps_carry_token_counts(traced, fake_openai, monkeypatch):
     )
 
     async def parse(**_):
+        """A good answer, with its token counts."""
         return SimpleNamespace(output_parsed=draft(), usage=usage, status="completed")
 
     monkeypatch.setattr(fake_openai.responses, "parse", parse)
