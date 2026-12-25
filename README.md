@@ -29,13 +29,13 @@ Mention an appointment, and she tells you what you didn't think to ask:
 
 ![An answer about specialists with a heads-up below it: call by January 8 to book a free ride](docs/images/heads-up.png)
 
-Sign in with the demo account (username `demo`, password `demo`), or press **Try the demo**. Please don't type a real Aetna password: this is not Aetna's website.
+Sign in with the demo account (username `demo`, password `demo`), or press **Try the demo**. The first page asks what you want to ask about, the handbook or a PDF of your own, and signing in is the same for both. Please don't type a real Aetna password: this is not Aetna's website.
 
 She can also answer from a PDF of your own, such as a lease, in a separate chat that never mixes with the handbook:
 
 ![A question about the rent in an uploaded lease. The answer has a numbered marker, and the same line is highlighted in the lease beside it](docs/images/upload.png)
 
-<img src="docs/images/sign-in.png" alt="The Nora Knows sign-in page, which says who Nora is, with a username, a password, a Try the demo button and a line saying it is not Aetna's website" width="600">
+<img src="docs/images/sign-in.png" alt="The Nora Knows sign-in page, which says who Nora is, with a choice between the Aetna handbook and a PDF of your own, a username, a password, a Try the demo button and a line saying it is not Aetna's website" width="600">
 
 ## What makes it different
 
@@ -77,7 +77,7 @@ Then show her a letter. Save this [made-up denial letter](docs/images/sample-den
 
 After that, ask "Can I keep my therapy while I appeal?", correct the date on the card, or say "Help me fight this".
 
-To try a PDF of your own, press **New chat**, then **Upload your own PDF**. It can have up to 100 pages, about 100,000 tokens of text and 20 MB, and its words must be real text, not a scan. Don't use private records: the words go to OpenAI.
+To try a PDF of your own, choose **Upload your own PDF** before you sign in, or press **New chat** and choose it there. It can have up to 100 pages, about 100,000 tokens of text and 20 MB, and its words must be real text, not a scan. Don't use private records: the words go to OpenAI.
 
 ## Design decisions
 

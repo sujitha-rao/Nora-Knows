@@ -86,13 +86,19 @@ const pageOf = (messages: Message[]): PageTarget => {
 const unmarked = (page: PageTarget): PageTarget =>
   page.cited || page.quote || page.word ? { pdfPage: page.pdfPage, stay: true } : page;
 
+interface Props {
+  onSignOut: () => void;
+  /** Open with the page for a PDF, as chosen on the sign-in page. */
+  startUploading: boolean;
+}
+
 /** Connects typing, voice, camera and handbook to the chat on screen. */
-export default function App({ onSignOut }: { onSignOut: () => void }) {
+export default function App({ onSignOut, startUploading }: Props) {
   const member = useContext(MemberContext);
   const { chats, active, activeNow, find, change, edit, show, start, remove, keeping, keep, full } = useChats(member);
   const { messages, doing: busy } = active;
   const empty = messages.length === 0;
-  const [uploading, setUploading] = useState(false); // the empty chat asks for a PDF instead of a question
+  const [uploading, setUploading] = useState(startUploading); // the empty chat asks for a PDF instead of a question
   const choosing = empty && uploading;
   const [page, setPage] = useState<PageTarget>(FIRST_PAGE);
   const marked = markedBy(messages, page); // the message whose quotes are marked in the handbook

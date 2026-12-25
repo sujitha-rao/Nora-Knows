@@ -7,21 +7,22 @@ import { MemberContext } from "../lib/member";
 import { hush } from "../lib/speech";
 import { SignIn } from "./SignIn";
 
-type State = { at: "checking" } | { at: "door" | "in"; session: SessionState; notice: string };
+type State = { at: "checking" } | { at: "door" | "in"; session: SessionState; notice: string; uploading?: boolean };
 
 /** What the first page shows until the server has said more. */
 const UNKNOWN: SessionState = {
-  signed_in: false, needs_code: false, demo_account: true, member: "", member_id: "", shared_account: false, uploads: false,
+  signed_in: false, needs_code: false, demo_account: true, member: "", member_id: "", shared_account: false,
+  uploads: false, uploads_offered: false, demo_uploads: false,
 };
 
 /** Leaving the app removes it from the page, which ends any call and forgets the conversation. */
 export function Gate() {
   const [state, setState] = useState<State>({ at: "checking" });
 
-  /** Ask the server who is here. */
-  const look = (notice = "") =>
+  /** Ask the server who is here. `uploading` opens the page for a PDF first. */
+  const look = (notice = "", uploading = false) =>
     api.session().then(
-      (session) => setState({ at: session.signed_in ? "in" : "door", session, notice }),
+      (session) => setState({ at: session.signed_in ? "in" : "door", session, notice, uploading }),
       (error) => setState({ at: "door", session: UNKNOWN, notice: error.message }),
     );
   useEffect(() => {
@@ -57,7 +58,7 @@ export function Gate() {
   if (state.at === "in") {
     return (
       <MemberContext value={{ id: session.member_id, name: session.member, shared: session.shared_account, uploads: session.uploads }}>
-        <App onSignOut={signOut} />
+        <App onSignOut={signOut} startUploading={!!state.uploading && session.uploads} />
       </MemberContext>
     );
   }
@@ -67,8 +68,10 @@ export function Gate() {
       key={notice}
       needsCode={session.needs_code}
       demoAccount={session.demo_account}
+      uploads={session.uploads_offered}
+      demoUploads={session.demo_uploads}
       notice={notice}
-      onSignedIn={() => void look()}
+      onSignedIn={(uploading) => void look("", uploading)}
     />
   );
 }

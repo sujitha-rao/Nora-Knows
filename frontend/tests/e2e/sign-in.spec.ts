@@ -234,3 +234,50 @@ for (const [device, width, height] of [["laptop", 1280, 640], ["phone", 390, 664
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+
+test("choosing one's own PDF first opens the upload screen, and signing out starts afresh", async ({ page }) => {
+  await page.goto("/");
+  const choice = (name: string) => page.getByRole("button", { name });
+  await expect(choice("Ask about the Aetna handbook")).toHaveAttribute("aria-pressed", "true");
+  await choice("Upload your own PDF").click();
+  await expect(page.getByText("a PDF you choose")).toBeVisible();
+  await signInAsSam(page); // the same sign-in, sent with the Enter key
+  await expect(page.getByRole("heading", { name: "Ask about your own PDF" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose a PDF" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(choice("Ask about the Aetna handbook")).toHaveAttribute("aria-pressed", "true");
+  await enter(page).click();
+  await expect(page.locator(".lead")).toContainText("what would you like to know?");
+});
+
+test("the demo account opens the upload screen too, where it may upload", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Upload your own PDF" }).click();
+  await enter(page).click();
+  await expect(page.getByRole("button", { name: "Choose a PDF" })).toBeVisible();
+});
+
+/** Change what the server says about uploads, as a hosted copy would. */
+async function sessionSays(page: Page, changes: object) {
+  await page.route("**/api/session", async (route) => {
+    const reply = await route.fetch();
+    await route.fulfill({ response: reply, json: { ...(await reply.json()), ...changes } });
+  });
+}
+
+test("where the demo account can't upload, the page says so before anyone tries", async ({ page }) => {
+  await sessionSays(page, { demo_uploads: false, uploads: false });
+  await page.goto("/");
+  await expect(page.getByText("can't upload PDFs here")).toHaveCount(0);
+  await page.getByRole("button", { name: "Upload your own PDF" }).click();
+  await expect(page.getByRole("status")).toContainText("The demo account can't upload PDFs here. Sign in with your own");
+  await page.getByRole("button", { name: "Try the demo with the handbook" }).click();
+  await expect(page.locator(".lead")).toContainText("what would you like to know?");
+});
+
+test("with uploads switched off, there is nothing to choose", async ({ page }) => {
+  await sessionSays(page, { uploads_offered: false, demo_uploads: false, uploads: false });
+  await page.goto("/");
+  await expect(enter(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload your own PDF" })).toHaveCount(0);
+});

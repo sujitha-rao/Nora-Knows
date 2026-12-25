@@ -404,8 +404,10 @@ test("a long answer opens at its first line", async ({ page }) => {
 
 test("the welcome is shown from its first line on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
+  const welcome = page.locator(".lead", { hasText: "what would you like to know?" });
+  await expect(welcome).toBeVisible(); // signed in, so the reload doesn't show the first page
   await page.reload();
-  await expect(page.locator(".lead")).toBeInViewport({ ratio: 1 });
+  await expect(welcome).toBeInViewport({ ratio: 1 });
 });
 
 test("a slow answer can be cancelled, and nothing is said about it", async ({ page }) => {

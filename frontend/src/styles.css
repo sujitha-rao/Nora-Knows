@@ -1851,6 +1851,31 @@ dialog.enlarged {
 .sign-in button {
   min-height: 48px;
 }
+/* The same two choices as inside, side by side and equally wide */
+.sign-in .modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  margin: 0;
+}
+.sign-in .modes button {
+  justify-content: start;
+  padding-inline: 0.7rem;
+  text-align: start;
+  line-height: 1.25;
+}
+@media (max-width: 480px) {
+  .sign-in .modes button {
+    padding-inline: 0.55rem;
+    font-size: 0.875rem;
+  }
+}
+/* On a short phone the two choices say what this is, so the headline makes way for the buttons below. */
+@media (max-width: 480px) and (max-height: 700px) {
+  .sign-in .modes + .lead {
+    display: none;
+  }
+}
 /* Beside the form: the picture, and what Nora can do */
 .showcase {
   display: grid;
