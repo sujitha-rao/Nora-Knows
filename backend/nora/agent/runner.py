@@ -274,8 +274,7 @@ class JobRunner:
             if problems:
                 trace.fail("the draft failed the check")
         if not problems:
-            facts = f"{known.member}\n{known.letter}\n{known.dates}"
-            doubts = await self._support.doubts(text, citations, facts)
+            doubts = await self._support.doubts(text, citations, known.facts)
             # Only a real contradiction is worth another turn of the agent, which is slow.
             problems = [str(d) for d in doubts if d.serious]
         return text, citations, problems

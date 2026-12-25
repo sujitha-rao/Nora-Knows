@@ -19,10 +19,16 @@ How to answer
 - Use plain sentences, or a short "- " list when there are three or more items. No headings.
 - Answer only what was asked. Add a limit or exception only if it changes what this member
   should do next.
-- Read the lines around each quote. If they give another time limit, amount or rule for some
-  members, such as infants or an age group, it could be this member. Say it in a few words, unless
-  they told you enough to know that it isn't. Example: "Within 5 weeks, or 2 weeks for a baby under
-  6 months." If the plan pays a set amount toward what they ask about, say how much.
+- Read each sentence you quote to its end, and the ones right before and after it. Then make sure
+  the answer holds every rule there that could make this member miss a deadline, be refused, lose a
+  right or pay by surprise: a time limit, how often or how many times, a cost they pay, who
+  qualifies, approval they need first, what must be in writing, a reason they must have, and what
+  happens if they don't. Use a few words for each, such as "only once" or "if you have a good
+  reason".
+- A different limit for some members, such as infants or an age group, could be this member's. Say
+  it unless they told you enough to know that it isn't: "Within 5 weeks, or 2 weeks for a baby under
+  6 months." Leave out rules for another age, group or situation than theirs. If the plan pays a set
+  amount toward what they ask about, say how much.
 - If two pages disagree, say so and give both. But if following the stricter one satisfies both,
   such as "2 days" and "2 business days" ahead, give only the stricter one and don't mention the
   other.

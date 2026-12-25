@@ -84,6 +84,7 @@ Every reply carries an `X-Request-ID` header that matches a log line. Logs hold 
 | `answer_retry` | A draft failed the quote check once |
 | `answer_rejected` | It failed twice and was withheld |
 | `support_check wrong=1` | The small model found a sentence that its quote doesn't back up, so the draft was sent back |
+| `first_draft_kept` | A second try said something wrong, but the first draft only had a small doubt, so the first was shown |
 | `rewrite_dropped_a_fact` | A second try fixed a small doubt but lost a date, amount or time limit, so the first draft was shown |
 | `disputed_items_left_out` | One line of a list was still wrong after the second try. That line was left out and the rest was shown |
 | `support_check_skipped` | The small model failed or took over 6 seconds. The answer had passed code's checks and was shown |
@@ -101,6 +102,12 @@ Heads-ups are rows in `headsups.py`, and appointment dates are rows in `appointm
 ## The check of each sentence
 
 `answers/support.py` asks a small model whether the cited pages back up each sentence. Change the model with `NORA_SUPPORT_MODEL`, or switch the check off with `NORA_SUPPORT_CHECK=false`. After changing its prompt or model, run `.venv/bin/python evals/run.py support`. It tries right sentences and their wrong twins from `evals/support.yaml`. When you see a mistake that got through, add it there with its right twin.
+
+The check starts as soon as the answer is written, while the model still writes its follow-up questions (`answers/early.py`). An early result counts only if the final answer, quotes and facts are exactly the same. If not, the check runs again. To always wait for the whole reply, set `NORA_EARLY_CHECK=false`.
+
+## What answers leave out
+
+No check in code can tell that a fact is missing, so the prompt asks for it and `evals/completeness.py` measures it. After changing the answer prompt or model, run `.venv/bin/python evals/completeness.py tuning 3`. Its answers cost about 40 cents, and grading them a little more. Use `held_out` only for a final result, and never change the prompt because of a question there.
 
 ## Changing Nora's fixed sentences
 

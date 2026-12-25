@@ -11,6 +11,7 @@ from openai import AsyncOpenAI
 
 from nora import headsups
 from nora.answers import prompts
+from nora.answers.early import EarlyCheck
 from nora.answers.keeping import with_warning
 from nora.answers.schemas import (
     CODES,
@@ -116,20 +117,27 @@ class AnswerEngine:
             )
             trace.content(given=asked)
             danger = language_of_crisis(question)
+            early = EarlyCheck(
+                self._support,
+                lambda draft, known: check(draft, self._handbook, known),
+                pages_about(passage, self._handbook),
+                enabled=check_support and self._settings.early_check,
+            )
             try:
                 # Someone in danger must not be kept waiting for a slow reply.
                 async with asyncio.timeout(CRISIS_WAIT_S if danger else None):
-                    answer = await self._answer(
-                        asked,
-                        history,
-                        language,
-                        letter,
-                        trace,
-                        shown,
-                        plain,
-                        check_support,
-                        pages_about(passage, self._handbook),
-                    )
+                    with early:
+                        answer = await self._answer(
+                            asked,
+                            history,
+                            language,
+                            letter,
+                            trace,
+                            shown,
+                            plain,
+                            check_support,
+                            early,
+                        )
             except (AssistantError, TimeoutError):
                 if not danger:
                     raise
@@ -163,7 +171,7 @@ class AnswerEngine:
         shown: Collection[str],
         plain: bool,
         check_support: bool,
-        about: list[int],
+        early: EarlyCheck,
     ) -> Answer:
         """Draft, add due dates if they change the wording, check, and allow one correction."""
         today = today_in(self._settings.timezone)
@@ -175,8 +183,9 @@ class AnswerEngine:
             *prompts.reply_in(language),
             {"role": "user", "content": prompts.about_letter(letter, told) + asked},
         ]
+        early.known = _known(asked, history, letter, today, told)
         trace.note(attempts=1)
-        draft = await self._draft(conversation)
+        draft = await self._draft(conversation, early)
 
         if draft.job and not plain and draft.status != Status.EMERGENCY:
             # Several steps are needed, so the agent takes over and this draft is dropped.
@@ -205,25 +214,15 @@ class AnswerEngine:
                 {"role": "assistant", "content": draft.model_dump_json()},
                 {"role": "developer", "content": prompts.dates_note(card)},
             ]
-            draft = await self._draft(conversation, "Add the due dates")
+            draft = await self._draft(conversation, early, "Add the due dates")
 
-        known = Known(
-            member=" ".join([asked, *(turn.text for turn in history if turn.role == "user")]),
-            letter=letter.reading if letter else "",
-            dates=" ".join(
-                [long_date(today)]
-                + [f"{c.letter_date_text} {in_words(c)}" for c in (told, card) if c]
-                # An approval has no due dates, but its own date is still real.
-                + ([long_date(letter.letter_date)] if letter and letter.letter_date else [])
-            ),
-            too_late_to_keep=too_late_to_keep(card or told),
-        )
+        known = early.known = _known(asked, history, letter, today, told, card)
         self._fit_to_letter(draft, letter)
         text, citations, problems = self._check(draft, known)
         retried = False
         if to_fix := problems + too_long(draft):
             retried = True
-            draft = await self._fix(conversation, draft, to_fix, trace, letter)
+            draft = await self._fix(conversation, draft, to_fix, trace, letter, early)
             text, citations, problems = self._check(draft, known)
         if not problems and check_support:
             draft, text, citations, problems = await self._compare(
@@ -234,7 +233,7 @@ class AnswerEngine:
                 known,
                 trace,
                 letter,
-                about,
+                early,
                 may_fix=not retried,
             )
         # Advice to call 911 is always shown, even if a quote with it could not be confirmed.
@@ -281,6 +280,7 @@ class AnswerEngine:
         problems: list[str],
         trace: Step,
         letter: MemberLetter | None,
+        early: EarlyCheck,
     ) -> ModelAnswer:
         """Show the model exactly what failed, and let it write the answer once more."""
         log.warning("answer_retry problems=%d", len(problems))
@@ -289,7 +289,7 @@ class AnswerEngine:
             {"role": "developer", "content": prompts.fix_request(problems)},
         ]
         trace.note(attempts=2)
-        fixed = await self._draft(conversation, "Fix the draft")
+        fixed = await self._draft(conversation, early, "Fix the draft")
         self._fit_to_letter(fixed, letter)
         return fixed
 
@@ -302,7 +302,7 @@ class AnswerEngine:
         known: Known,
         trace: Step,
         letter: MemberLetter | None,
-        about: list[int],
+        early: EarlyCheck,
         may_fix: bool,
     ) -> tuple[ModelAnswer, str, list[Citation], list[str]]:
         """Compare each sentence with its quotes, and fix the draft once if some go too far.
@@ -312,16 +312,17 @@ class AnswerEngine:
         """
         if draft.status != Status.ANSWERED:
             return draft, text, citations, []
-        facts = f"{known.member}\n{known.letter}\n{known.dates}"
-        doubts = await self._support.doubts(text, citations, facts, also=about)
+        doubts = await early.doubts(text, citations)
         if doubts and may_fix:
-            fixed = await self._fix(conversation, draft, [str(d) for d in doubts], trace, letter)
+            fixed = await self._fix(
+                conversation, draft, [str(d) for d in doubts], trace, letter, early
+            )
             new_text, new_citations, problems = self._check(fixed, known)
             serious = any(d.serious for d in doubts)
             if not problems and not serious and loses_facts(text, new_text, doubts):
                 log.info("rewrite_dropped_a_fact")  # the first draft is better
             elif not problems:
-                return await self._compare(
+                second = await self._compare(
                     conversation,
                     fixed,
                     new_text,
@@ -329,9 +330,12 @@ class AnswerEngine:
                     known,
                     trace,
                     letter,
-                    about,
+                    early,
                     may_fix=False,
                 )
+                if serious or not second[3]:
+                    return second
+                log.info("first_draft_kept")
             # The new draft is worse. The first one will do, unless it said something untrue.
         problems = [str(d) for d in doubts if d.serious]
         if problems and (rest := without_disputed_items(text, citations, doubts)):
@@ -353,7 +357,9 @@ class AnswerEngine:
                 trace.fail("the draft failed the check")
             return text, citations, problems
 
-    async def _draft(self, conversation: list[dict], name: str = "Draft an answer") -> ModelAnswer:
+    async def _draft(
+        self, conversation: list[dict], early: EarlyCheck, name: str = "Draft an answer"
+    ) -> ModelAnswer:
         """Make one call to the model. The reply always has the shape of ModelAnswer."""
         started = time.perf_counter()
         with step(name, "LLM") as trace:
@@ -365,6 +371,7 @@ class AnswerEngine:
                 self._settings,
                 self._budget,
                 "answer questions",
+                on_text=early.watch(),
                 model=self._settings.answer_model,
                 input=conversation,
                 text_format=ModelAnswer,
@@ -390,6 +397,27 @@ class AnswerEngine:
             log.error("answer_empty status=%s", response.status)
             raise AssistantError("Nora could not finish that answer. Please rephrase it.")
         return response.output_parsed
+
+
+def _known(
+    asked: str,
+    history: list[Turn],
+    letter: MemberLetter | None,
+    today: date,
+    *cards: DeadlineCard | None,
+) -> Known:
+    """What besides the handbook may back up a detail. The last due dates given count."""
+    given = [card for card in cards if card]
+    dates = [long_date(today), *(f"{c.letter_date_text} {in_words(c)}" for c in given)]
+    if letter and letter.letter_date:
+        # An approval has no due dates, but its own date is still real.
+        dates.append(long_date(letter.letter_date))
+    return Known(
+        member=" ".join([asked, *(turn.text for turn in history if turn.role == "user")]),
+        letter=letter.reading if letter else "",
+        dates=" ".join(dates),
+        too_late_to_keep=too_late_to_keep(given[-1] if given else None),
+    )
 
 
 def get_help(danger: str, language: Language | None) -> Answer:

@@ -243,22 +243,31 @@ Results of one run on December 24, 2026. These are small samples, and answers va
 
 | Suite | What it is | Code's checks | With the AI judge |
 | --- | --- | --- | --- |
-| `held_out` | 15 questions written before Nora was asked any of them, and never used for tuning | 15 of 15 | 15 of 15 |
+| `held_out` | 15 questions written before Nora was asked any of them, and never used for tuning | 14 of 15 | 15 of 15 |
 | `proactive_held_out` | 9 heads-up and agent cases, kept apart in the same way | 9 of 9 | 9 of 9 |
 | `questions` | 84 questions also used to tune the prompt, so this only shows that nothing broke | 83 of 84 | 84 of 84 |
 | `proactive` | 14 heads-up and agent cases used for tuning | 14 of 14 | 14 of 14 |
 | `web` | 5 questions for official websites, also used for tuning | 5 of 5 | 5 of 5 |
 | `letters` | 21 photos of made-up letters of seven kinds | 21 of 21 | 21 of 21 |
-| `support` | 31 right sentences and their 31 wrong twins, for the check of each sentence. 24 of the 62 were never used for tuning | 59 of 62 | Not used |
+| `support` | 31 right sentences and their 31 wrong twins, for the check of each sentence. 24 of the 62 were never used for tuning | 60 of 62 | Not used |
 | `judge` | 9 failures whose right ruling is known, to check the judge itself | 9 of 9 | Not used |
 
-The miss in `questions` was the page cited: Nora gave both appeal dates correctly but cited page 45 without page 44, and the judge accepted it. In `support`, the small model caught all 31 wrong sentences but doubted 3 right ones. A doubt costs a second try and rarely an answer.
+The miss in `questions` was the page cited: Nora gave both appeal dates correctly but cited page 45 without page 44. The one in `held_out` was a word: "online" instead of "digital". The judge accepted both. In `support`, the small model caught all 31 wrong sentences but doubted 2 right ones. A doubt costs a second try and rarely an answer.
 
-These suites were also run twice earlier that evening. The first run withheld a good answer about an approved appeal, which led to a fix. The second missed one held-out question, for not using the word "household". The third, shown here, is the finished version. To run one suite, add its name, such as `.venv/bin/python evals/run.py held_out`.
+These suites were also run three times earlier that evening, as Nora was being finished. The first run withheld a good answer about an approved appeal, which led to a fix. To run one suite, add its name, such as `.venv/bin/python evals/run.py held_out`.
 
-A single question took about 3.9 seconds at the median. About 1 second of that is the check of each sentence: the same 12 questions took 2.8 seconds without it. Jobs take longer, up to about 20 seconds, because the agent makes several calls.
+**What answers leave out.** `evals/completeness.py` asks 42 more questions, written with 72 facts that a member must not miss, such as a deadline, a cost or a condition. Half were kept apart until the prompt was final. Each half was asked three times, before and after Nora was told to check the lines around each quote:
 
-The same run in Arize Phoenix, with the miss first:
+| | Facts missed before | Facts missed after | Words in an answer |
+| --- | --- | --- | --- |
+| 21 questions kept apart | 14 of 99 | 3 of 99 | 38, then 46 |
+| 21 questions used for tuning | 10 of 117 | 1 of 113 | 39, then 45 |
+
+The 3 misses are one fact, three times: that a child's checkup is free. Sentences nobody needed went from 4 to 7 in the first half, all 7 in that same answer. An AI model does the grading, so take these as close estimates. One tuning question became an agent job once, which is why its total is lower.
+
+A single question took about 3.7 seconds at the median, over 12 questions asked twice. The check of each sentence starts while the rest of the reply is still arriving, which saves about half a second. Jobs take longer, up to about 20 seconds, because the agent makes several calls.
+
+An earlier run that evening in Arize Phoenix, with the miss first:
 
 ![The main questions in Phoenix. The first case shows code check: fail, and AI judge: acceptable. The averages are 0.98 for the code check and 1.00 for the judge](docs/images/phoenix-evals.png)
 
@@ -272,7 +281,7 @@ The judge's average covers only the cases that failed the code's check. [Observa
 
 - **One handbook, one edition.** Nora covers the 2026 handbook only. [Operations](docs/operations.md) explains how to change editions.
 - **A real quote can still be misread.** A small model compares each sentence with its quote and catches most mistakes, not all. A remark that only goes a little beyond the handbook gets one new try, and can still be shown. It also doubts a right sentence now and then, which costs a few seconds and, rarely, the answer.
-- **An answer can leave something out.** Nora is told to give a limit that differs for some members, such as babies. Tests of this passed, but nothing in code guarantees it.
+- **An answer can leave something out.** Nora is told to include every nearby limit, cost and condition that matters to the member. She still missed 3 of 99 such facts in questions kept apart for testing, down from 14, and nothing in code guarantees it.
 - **Speech can differ from the screen.** Nora may paraphrase aloud. What she said is kept under the answer so it can be compared.
 - **Machine translation.** No native speaker has checked the 14 translations. The menus, the welcome area and the sign-in page are in English.
 - **Chats don't follow you.** Kept chats are on one device, and aren't encrypted. Changes to a drafted appeal letter are lost on reload, even in a kept chat.

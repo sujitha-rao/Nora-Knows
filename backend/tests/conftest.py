@@ -122,6 +122,7 @@ def settings(small_pdf, tmp_path):
         chart_transcripts=tmp_path / "none.json",
         frontend_dist=tmp_path / "no-site",
         users_file=tmp_path / "users.json",
+        early_check=False,  # the stand-in replies all at once. test_early.py covers the rest
     )
 
 

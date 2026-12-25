@@ -49,6 +49,11 @@ class Known:
     dates: str = ""  # dates worked out by our own code
     too_late_to_keep: bool = False  # the 10 days to keep a service have passed
 
+    @property
+    def facts(self) -> str:
+        """All of it, for the model that compares each sentence with its quote."""
+        return f"{self.member}\n{self.letter}\n{self.dates}"
+
 
 def without_markers(text: str) -> str:
     """The answer as it is read aloud or copied, without [1] and the like."""

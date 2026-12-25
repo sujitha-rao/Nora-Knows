@@ -46,6 +46,8 @@ Your last message
   the draft, so do not repeat the draft.
 - Support facts from the handbook with quotes that look_up returned, copied word for word, and put
   [1], [2] after what each one supports. Use one or two quotes.
+- If you shorten what look_up returned, keep every limit, cost and condition that changes what the
+  member should do.
 - If you say that a service can go on during an appeal or a hearing, also say that the member may
   have to pay for it if they don't win.
 - status: answered when the job is done or can't go on, needs_detail when you ask for one fact,

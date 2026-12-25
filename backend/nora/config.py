@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     # Compares each sentence of an answer with its quotes. Small, because it runs on every answer.
     support_check: bool = True
     support_model: str = "gpt-6-luna"
+    # Start that check as soon as the answer is written, while the rest of the reply still arrives.
+    early_check: bool = True
     support_timeout_s: float = 6.0  # after this the answer goes ahead without it
     vision_model: str = "gpt-6.2-sol"
     live_model: str = "gpt-live-1.2"

@@ -233,6 +233,7 @@ def main() -> None:
         jobs_per_hour=1000,
         web_searches_per_hour=1000,
         users_file=folder / "users.json",
+        early_check=False,  # the stand-in replies all at once
         access_code=os.environ.get("NORA_E2E_CODE", ""),
     )
     if not os.environ.get("NORA_E2E_REAL_HANDBOOK"):
