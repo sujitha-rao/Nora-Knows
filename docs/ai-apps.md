@@ -8,7 +8,7 @@ Nora can answer other AI apps through the Model Context Protocol (MCP). The app 
 | `read_handbook_page` | Returns one page as text | No |
 | `appeal_due_dates` | Works out the due dates that follow from a letter's date | No |
 
-They only read and calculate. Set Nora up first, as in the [README](../README.md#set-up). She doesn't need to be running.
+They only read and calculate. Set Nora up first, as in the [setup guide](setup.md). She doesn't need to be running.
 
 In the examples, replace `/path/to/Nora-Knows` with your own folder.
 

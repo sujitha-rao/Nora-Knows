@@ -1,8 +1,8 @@
 # Checks by hand
 
-Two things no test here covers: a real phone, and a screen reader. Each takes about five minutes. Use the demo account and made-up letters only. The README has a [made-up letter](images/sample-denial-letter.jpg) to use.
+Two things no test here covers: a real phone, and a screen reader. Each takes about five minutes. Use the demo account and made-up letters only. There is a [made-up letter](images/sample-denial-letter.jpg) to use.
 
-Write down the device, the browser and anything that went wrong. When both have passed, update the **Not tested yet** line in the [README](../README.md#limitations-and-next-steps).
+Write down the device, the browser and anything that went wrong. When both have passed, update the **Not tested yet** line in the [limitations](limitations.md).
 
 ## VoiceOver on a Mac
 
