@@ -441,6 +441,9 @@ def test_the_demo_account_may_upload_only_at_home(
     code = changes.get("access_code", "")
     changed = settings.model_copy(update={**changes, "access_code": SecretStr(code)})
     with TestClient(create_app(changed, fake_openai, agent)) as client:
+        before = client.get("/api/session").json()  # the sign-in page warns before anyone tries
+        assert (before["demo_uploads"], before["uploads"]) == (allowed, False)
+        assert before["uploads_offered"] is changed.uploads
         assert sign_in(client, code=code)["uploads"] is allowed
         assert upload(client, uploads.lease()).status_code == (200 if allowed else 403)
 

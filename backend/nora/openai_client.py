@@ -93,7 +93,7 @@ async def _once(client, request: dict, on_text: Callable[[str], None] | None):
         return await events.get_final_response()
 
 
-async def _call(client, request: dict, on_text: Callable[[str], None] | None = None):
+async def call_model(client, request: dict, on_text: Callable[[str], None] | None = None):
     """Call the model, leaving out any option it turns out not to support."""
     refused = _refused.setdefault(request["model"], set())
     while True:
@@ -121,7 +121,7 @@ async def ask_model(
     with friendly_errors(action):
         # The library's own limit starts again on every retry, so this one covers them all.
         async with asyncio.timeout(settings.openai_timeout_s):
-            response = await _call(client, request, on_text)
+            response = await call_model(client, request, on_text)
     if budget:
         budget.add_tokens(request["model"], response.usage)
     return response

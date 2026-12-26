@@ -1,27 +1,43 @@
 /** Shows the sign-in page first, and the app once someone is signed in. */
 
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import App from "../App";
 import { api, onSignedOut, renewConversation, type SessionState } from "../lib/api";
 import { MemberContext } from "../lib/member";
 import { hush } from "../lib/speech";
 import { SignIn } from "./SignIn";
 
-type State = { at: "checking" } | { at: "door" | "in"; session: SessionState; notice: string };
+type State = { at: "checking" } | { at: "door" | "in"; session: SessionState; notice: string; uploading?: boolean };
 
 /** What the first page shows until the server has said more. */
 const UNKNOWN: SessionState = {
-  signed_in: false, needs_code: false, demo_account: true, member: "", member_id: "", shared_account: false, uploads: false,
+  signed_in: false, needs_code: false, demo_account: true, member: "", member_id: "", shared_account: false,
+  uploads: false, uploads_offered: false, demo_uploads: false,
 };
+
+/** Go from the first page into the app, with its picture growing into the handbook where the browser can. */
+function enter(change: () => void) {
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+  const page = document.documentElement;
+  page.classList.add("entering"); // the style sheet names the two panels only for this moment
+  const move = document.startViewTransition(() => flushSync(change));
+  move.ready.catch(() => undefined); // the browser may skip the movement, but never the change
+  void move.finished.finally(() => page.classList.remove("entering"));
+}
 
 /** Leaving the app removes it from the page, which ends any call and forgets the conversation. */
 export function Gate() {
   const [state, setState] = useState<State>({ at: "checking" });
 
-  /** Ask the server who is here. */
-  const look = (notice = "") =>
+  /** Ask the server who is here. `uploading` opens the page for a PDF first, `moving` shows the way in. */
+  const look = (notice = "", uploading = false, moving = false) =>
     api.session().then(
-      (session) => setState({ at: session.signed_in ? "in" : "door", session, notice }),
+      (session) => {
+        const show = () => setState({ at: session.signed_in ? "in" : "door", session, notice, uploading });
+        if (moving && session.signed_in) enter(show);
+        else show();
+      },
       (error) => setState({ at: "door", session: UNKNOWN, notice: error.message }),
     );
   useEffect(() => {
@@ -57,7 +73,7 @@ export function Gate() {
   if (state.at === "in") {
     return (
       <MemberContext value={{ id: session.member_id, name: session.member, shared: session.shared_account, uploads: session.uploads }}>
-        <App onSignOut={signOut} />
+        <App onSignOut={signOut} startUploading={!!state.uploading && session.uploads} />
       </MemberContext>
     );
   }
@@ -67,8 +83,10 @@ export function Gate() {
       key={notice}
       needsCode={session.needs_code}
       demoAccount={session.demo_account}
+      uploads={session.uploads_offered}
+      demoUploads={session.demo_uploads}
       notice={notice}
-      onSignedIn={() => void look()}
+      onSignedIn={(uploading) => void look("", uploading, true)}
     />
   );
 }

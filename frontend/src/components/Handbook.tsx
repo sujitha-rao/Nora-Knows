@@ -7,6 +7,7 @@ import { api, type Box, type Passage, type Picture, type Section } from "../lib/
 import type { OpenPdf } from "../lib/pdf";
 import { tidy } from "../lib/selection";
 import { FindBar } from "./FindBar";
+import { Icon } from "./Icon";
 import { PdfPage, place, type Highlight, type PageInfo, type PageTarget } from "./PdfPage";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -87,6 +88,15 @@ function highlightsOf({ pdfPage, quote, word, cited, active }: PageTarget): Map<
   return pages;
 }
 
+/** Slide a page in from the side it lies on, so a jump feels like leafing there. Nothing waits for it. */
+function slideIn(sheet: Element | null | undefined, down: boolean) {
+  if (!sheet || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  sheet.animate([{ opacity: 0.3, transform: `translateY(${down ? 56 : -56}px)` }, {}], {
+    duration: 380,
+    easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+  });
+}
+
 interface Props {
   /** The uploaded PDF to show. Without one, it is the handbook. */
   pdf?: OpenPdf;
@@ -94,6 +104,10 @@ interface Props {
   target: PageTarget;
   passage: Passage | null;
   busy: boolean;
+  /** The pane fills the window. */
+  large: boolean;
+  /** Maximize the pane, or bring the conversation back beside it. */
+  onResize: () => void;
   onHighlight: (passage: Passage | null) => void;
   /** Take every highlight off the page. */
   onClear: () => void;
@@ -108,7 +122,8 @@ interface Props {
 
 /** The handbook pane. The app owns the highlighted words; this owns where they are drawn. */
 export function Handbook(props: Props) {
-  const { pdf, target, passage, busy, onHighlight, onClear, onExplain, onAskOwn, onSummarize, translateTo, onTranslate } = props;
+  const { pdf, target, passage, busy, large, onResize, onHighlight, onClear } = props;
+  const { onExplain, onAskOwn, onSummarize, translateTo, onTranslate } = props;
   const covers = pdf ? 0 : COVERS;
   const file = pdf?.file;
   const desk = useRef<HTMLDivElement>(null); // the part that scrolls
@@ -163,8 +178,12 @@ export function Handbook(props: Props) {
   useLayoutEffect(() => {
     setFound(null);
     if (target.stay) return; // only the marks change
+    const from = spot.current.pdfPage;
     reveal({ pdfPage: target.pdfPage, at: 0, centred: false });
     setSectionNow(sectionAt(listed.current, target.pdfPage, PAGE_TOP));
+    if (from !== target.pdfPage) {
+      slideIn(desk.current?.querySelector(`[data-page="${target.pdfPage}"]`), target.pdfPage > from);
+    }
   }, [target, reveal]);
 
   // The PDF has just loaded. Go to the last spot asked for, which may be a section picked meanwhile.
@@ -391,7 +410,14 @@ export function Handbook(props: Props) {
             </option>
           ))}
         </select>
-        <h2>{printed ? `Page ${printed} of ${pages.length - covers}` : "Cover"}</h2>
+        <div className="page-now">
+          <h2>{printed ? `Page ${printed} of ${pages.length - covers}` : "Cover"}</h2>
+          {/* One button for both, so the keyboard's focus stays on it. */}
+          <button className="resize" title={large ? "Bring the chat back (Esc)" : "Fill the window with the PDF"} onClick={onResize}>
+            <Icon name={large ? "shrink" : "enlarge"} />
+            {large ? "Restore" : "Maximize"}
+          </button>
+        </div>
       </header>
       <div className="page-tools">
         <button disabled={busy || sectionNow < 0} onClick={summarize}>
@@ -420,6 +446,7 @@ export function Handbook(props: Props) {
             target={shown.pdfPage === page.pdfPage && !shown.stay ? shown : undefined}
             pictures={pictures.get(page.pdfPage)}
             scale={sheetWidth / page.width}
+            large={large}
             busy={busy}
             onFound={showQuote}
             onPick={capturePick}

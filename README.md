@@ -7,7 +7,9 @@ This is an independent demo. It is not run by Aetna, and it is not legal or medi
 <!-- DEMO VIDEO: replace the line below with [Watch the demo](your link) once it is recorded. -->
 **Demo video:** coming soon.
 
-![A question about a ride to the doctor, answered with two numbered markers. The same two sentences are highlighted on page 34 of the handbook beside it, and other chats are listed on the left](docs/images/chats.png)
+![Clip: the sign-in page plays a question, the page behind it and the answer. After Try the demo, someone asks how to get a ride to the doctor. Nora's answer appears with two numbered markers while the same sentences are highlighted on page 34 of the handbook beside it](docs/images/ask.gif)
+
+These clips show the real app with made-up details. Only the waiting is cut short: most answers take a few seconds, and an appeal can take about 20.
 
 | Numbered markers point to the exact lines | Charts that are pictures work too |
 | --- | --- |
@@ -17,25 +19,21 @@ Pictures in the handbook can be opened too. Click one to enlarge it, then ask No
 
 ![The sample member ID card from page 8, enlarged, with a button to ask Nora about it](docs/images/picture.png)
 
-Show her a denial letter, and she works out the due dates and opens the rule behind them:
+Show her a denial letter, and she works out the due dates and opens the rule behind them. Ask her to help fight it, and she stops for a yes before she drafts anything:
 
-![Nora reads a made-up denial letter, shows two due dates, and highlights the rule on page 44 of the handbook](docs/images/letter.png)
-
-Nora also does the next step, but asks first. Ask her to help fight a denial, and she reads the letter, checks the rules, works out the dates and stops for a yes before she drafts anything.
-
-![Nora asks the member to check the letter's date and the denied service, with buttons for yes, no and a change](docs/images/confirm.png)
+![Clip: Nora reads a made-up denial letter, shows two due dates and highlights the rule on page 44. Asked to help fight it, she asks the member to check the date and the denied service. After Yes, draft it, the appeal letter appears](docs/images/letter.gif)
 
 Mention an appointment, and she tells you what you didn't think to ask:
 
 ![An answer about specialists with a heads-up below it: call by January 8 to book a free ride](docs/images/heads-up.png)
 
-Sign in with the demo account (username `demo`, password `demo`), or press **Try the demo**. Please don't type a real Aetna password: this is not Aetna's website.
+Sign in with the demo account (username `demo`, password `demo`), or press **Try the demo**. The first page asks what you want to ask about, the handbook or a PDF of your own, and signing in is the same for both. Please don't type a real Aetna password: this is not Aetna's website.
 
 She can also answer from a PDF of your own, such as a lease, in a separate chat that never mixes with the handbook:
 
-![A question about the rent in an uploaded lease. The answer has a numbered marker, and the same line is highlighted in the lease beside it](docs/images/upload.png)
+![Clip: someone chooses Upload your own PDF, uploads a made-up lease and asks about the rent and paying late. The answer has two numbered markers, and the same lines are highlighted in the lease beside it](docs/images/upload.gif)
 
-<img src="docs/images/sign-in.png" alt="The Nora Knows sign-in page, which says who Nora is, with a username, a password, a Try the demo button and a line saying it is not Aetna's website" width="600">
+<img src="docs/images/sign-in.png" alt="The Nora Knows sign-in page, which says who Nora is, with a choice between the Aetna handbook and a PDF of your own, a username, a password, a Try the demo button and a line saying it is not Aetna's website" width="600">
 
 ## What makes it different
 
@@ -48,8 +46,8 @@ She can also answer from a PDF of your own, such as a lease, in a separate chat 
 - **She speaks up.** Mention an appointment, a new baby or a renewal letter, and Nora adds one useful thing from the handbook that you didn't ask about, with its page and date.
 - **Dates don't get lost.** Save any due date to your own calendar, or keep it on your device for the next time you sign in.
 - **She says when she doesn't know.** If the handbook has no answer, Nora says so. She can then check a few official websites, only if you ask, and shows you the exact words first.
-- **Point at the page.** Click a sentence or a picture, or drag across any words, and ask what they mean, by typing or by voice.
-- **Several chats at once.** Start a new chat without losing the old one. An answer still on its way lands in the chat that asked for it. Chats go when the tab closes, unless you choose to keep them on your device.
+- **Point at the page.** Click a sentence or a picture, or drag across any words, and ask what they mean, by typing or by voice. **Maximize** fills the window with the PDF when the print is small, and **Restore** or Esc brings the chat back.
+- **Several chats at once.** ([Picture](docs/images/chats.png)) Start a new chat without losing the old one. An answer still on its way lands in the chat that asked for it. Chats go when the tab closes, unless you choose to keep them on your device.
 - **Fifteen languages.** Members can write in any language, or pick one for every answer, due date and warning. Quotes stay in the handbook's English, so they can be checked.
 - **Your own PDF too.** Choose **Upload your own PDF** and ask about a lease, a report or a manual, with the same quotes, highlights and checks. It is a chat of its own: the handbook is never used there, and your PDF is never used anywhere else.
 - **Help first.** An emergency or a mention of suicide puts 911 and 988 on screen as buttons, even when it comes up by voice or in an appeal, and even when OpenAI can't be reached.
@@ -77,7 +75,7 @@ Then show her a letter. Save this [made-up denial letter](docs/images/sample-den
 
 After that, ask "Can I keep my therapy while I appeal?", correct the date on the card, or say "Help me fight this".
 
-To try a PDF of your own, press **New chat**, then **Upload your own PDF**. It can have up to 100 pages, about 100,000 tokens of text and 20 MB, and its words must be real text, not a scan. Don't use private records: the words go to OpenAI.
+To try a PDF of your own, choose **Upload your own PDF** before you sign in, or press **New chat** and choose it there. It can have up to 100 pages, about 100,000 tokens of text and 20 MB, and its words must be real text, not a scan. Don't use private records: the words go to OpenAI.
 
 ## Design decisions
 
@@ -85,8 +83,8 @@ To try a PDF of your own, press **New chat**, then **Upload your own PDF**. It c
 - **Uploaded PDFs work the same way, up to a size.** The whole PDF is read for every question, so one design serves both modes. At the largest size allowed, the first answer took 3 seconds and about 21 cents, and later ones 2 seconds and about 1 cent. If much longer PDFs were ever needed, a page search would go in one place, `choose_pages` in [`prompts.py`](backend/nora/documents/prompts.py).
 - **The two modes can't mix.** Uploads have their own routes, engine and prompt, which are never given the handbook. The handbook's engine is never given an upload. Tests check both by looking at what is sent to OpenAI.
 - **A stranger's PDF is not trusted.** Each is read in a process of its own that has no key and is stopped after 20 seconds, because a PDF of 364 bytes was enough to hang the PDF library. Its text is marked as material to read, print too small to see is dropped, and its links and phone numbers can't be tapped.
-- **One agent, only where the steps aren't known in advance.** A question always needs the same steps (draft, check, try once more), so plain code runs them in one call. Fighting a denial or planning for an appointment depends on what the member has and what they answer, so there an agent, built with the OpenAI Agents SDK, chooses the next step.
-- **The agent can't act alone.** Its tools only look up, calculate or draft. It stops before drafting until the member presses Yes, and it can't send, book or call. It has at most 8 turns, and its reply passes the same checks as any answer.
+- **One agent, only where the steps aren't known in advance.** A question always needs the same steps (draft, check, try once more), so plain code runs them in one call. Fighting a denial or planning for an appointment depends on what the member has and what they answer, so there an agent chooses the next step. It is a [LangGraph](docs/agent.md) graph: LangGraph suits work with steps, loops and a pause, and plain code suits the rest. Nora has no document search, so LangChain's tools for that aren't used.
+- **The agent can't act alone.** Its tools only look up, calculate or draft. The only path to a draft goes through a step that waits until the member presses Yes, and it can't send, book or call. It has at most 8 turns, and its reply passes the same checks as any answer.
 - **No team of agents.** There is one handbook and two jobs. More agents would add waiting, cost and places to go wrong, with nothing for a second one to know that the first doesn't.
 - **Code picks the heads-up, not the model.** The model only reports what happened, such as "appointment, January 12". A fixed table in [`headsups.py`](backend/nora/headsups.py) picks the message, and a test ties each one to its page. It adds no extra model call.
 - **The web stays separate.** A search runs only when the handbook has no answer and the member taps the button. It covers the plan's Illinois pages, HFS and ABE, is labeled "Not from your handbook", and never changes a due date.
@@ -94,7 +92,7 @@ To try a PDF of your own, press **New chat**, then **Upload your own PDF**. It c
 - **The model's quotes are not trusted.** Code looks up each one in the handbook before showing it.
 - **A second model reads, but code decides.** Code can prove that a quote is real, not that it backs up the sentence, so a small model judges that and nothing else. Fixed code rules decide whether to try again or withhold. If that model can't be reached after a second try, an answer about a deadline, a cost, coverage, who qualifies or an approval gives way to the handbook's own words, with their pages. Any other answer comes with a notice that it wasn't double-checked. The idea of comparing sentences comes from the [IncarnaMind](https://github.com/IncarnaMind/IncarnaMind) project. None of its code was copied.
 - **Chats stay out of the server.** They can hold health details, so they live in the browser tab. Keeping them on the device is off until the member turns it on, is never offered on the shared demo account, lasts 30 days, and is undone with one switch.
-- **Yellow means proof.** Apart from the logo, that color is used only for words taken from the handbook, so members learn what it stands for. All motion stops for anyone whose device asks for less.
+- **Yellow means proof.** Apart from the logo and the word "proof" on the first page, that color is used only for words taken from the handbook, so members learn what it stands for. Movement shows what Nora is doing, such as a highlighter crossing the quote. It never holds up an answer, and all of it stops for anyone whose device asks for less.
 - **The voice model only talks.** For facts it calls the same checked answers that typing uses, so both give the same result. The checked wording is what stays on screen.
 - **Fixed sentences are translated in advance.** Due dates and warnings must work even when OpenAI doesn't, so their translations are part of the code.
 - **Every step can be seen.** An optional [Arize Phoenix dashboard](docs/observability.md) shows the time, cost and result of each step, without recording what members say.
@@ -130,7 +128,7 @@ Checked on December 23, 2026 against the public pages of Adobe Acrobat AI Assist
 | Answers and letter photos | OpenAI GPT-6.2 Sol, through the Responses API with structured outputs |
 | Comparing each sentence with its quote | OpenAI GPT-6 Luna |
 | Answering other AI apps | Model Context Protocol (MCP), with its official Python SDK |
-| Appeal and appointment jobs | OpenAI Agents SDK 0.30, one agent, with its own tracing switched off |
+| Appeal and appointment jobs | LangGraph 1.3, one agent, calling OpenAI directly, with LangSmith tracing switched off |
 | Checking official websites | OpenAI web search, limited to three sites |
 | Live voice and camera | OpenAI GPT-Live-1.2 over WebRTC, with GPT-6 Luna choosing the tools |
 | Backend | Python 3.12, FastAPI, Uvicorn, Pydantic |
@@ -320,7 +318,7 @@ The judge's average covers only the cases that failed the code's check. [Observa
 | `backend/nora/live` | Voice and camera sessions |
 | `backend/nora/deadlines.py` | The six deadline rules |
 | `backend/nora/appeals.py` | The drafted appeal letter |
-| `backend/nora/agent` | The agent for appeals and appointments: tools, prompt, pause and limits |
+| `backend/nora/agent` | The agent for appeals and appointments: graph, tools, prompt, pause and limits |
 | `backend/nora/headsups.py` | The heads-up rules |
 | `backend/nora/appointments.py` | The dates before an appointment |
 | `backend/nora/websearch.py` | The limited web search and its checks |

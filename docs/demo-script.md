@@ -22,7 +22,7 @@ About 105 seconds. Every detail is made up.
 | 0:08 | Press **See the proof on the page**, then point at the yellow line | "She answers in plain words, and shows me the exact line in the handbook." |
 | 0:17 | Press **New chat**, then **Fight a denial letter** and choose `letter.jpg` | "A new chat, for a new problem. Here is a denial letter. Nora reads it and works out when I must act." |
 | 0:28 | Point at the due dates, then press **60-day rule, page 44** | "The dates come from code, not from AI. And here is the line in the handbook that proves it." |
-| 0:38 | Type **Help me fight this** | "Now I ask for help. This is an agent: it decides its own steps, and I can see them." |
+| 0:38 | Type **Help me fight this** | "Now I ask for help. This is an agent, built with LangGraph: it decides its own steps, and I can see them." |
 | 0:48 | Wait for the card, then press **Yes, draft it** | "It stops before writing anything. Is this the right date, and the right service? Yes." |
 | 1:00 | Scroll to the draft | "My appeal letter. I check it and send it myself. Nora never does." |
 | 1:06 | Press **Remind me** beside **File an appeal**, then **Save reminder** | "And the date goes in my own calendar, with nothing about my health in the title." |

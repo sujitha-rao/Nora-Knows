@@ -17,7 +17,7 @@ Nora is a demo. Use made-up letters. Handling real members' health information w
 | Reading aloud | Never passes through it | Not used. The browser speaks with voices stored on the device |
 | Username and password | Checked on Nora's server. The file holds names, a random id and salted scrypt hashes, readable only by its owner. Neither is ever logged or traced | Never sent |
 | Signing in | A random session cookie for 12 hours, held in memory. Scripts can't read it, and it names nobody | Never sent |
-| A job waiting for a yes | Held in memory for 15 minutes, tied to that sign-in. The browser gets only a random id | Each step is sent with `store: false`. The Agents SDK's own tracing is off, and a test proves it |
+| A job waiting for a yes | Held in memory for 15 minutes, tied to that sign-in. The browser gets only a random id | Each step is sent with `store: false`. LangGraph's tracing to LangSmith is off, whatever the computer's settings say, and a test proves it |
 | Checking official websites | The words are not stored or logged | Only the words the member approved are sent. Not the conversation, letter or highlight |
 | Calendar reminders | Never passes through it | Never sent. The file is made in the browser |
 | Dates saved on a device | Never sent to it | Never sent. The browser keeps only the kind of date and the day, under the person's random id |

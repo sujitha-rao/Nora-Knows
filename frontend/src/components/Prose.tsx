@@ -18,9 +18,15 @@ interface Props {
   fromPdf?: boolean;
 }
 
+/** Punctuation right after a marker, which must stay on the marker's line. */
+const TAIL = /^[.,;:!?)]+/;
+
 /** A line of text, with its markers as buttons and its phone numbers as links. */
 function Line({ text, citations = [], active, onOpen, fromLetter, fromPdf }: Props) {
-  return splitLine(text).map((part, i) => {
+  const parts = splitLine(text);
+  /** Is this part a marker with a citation behind it? */
+  const isMarker = (i: number) => parts[i]?.kind === "marker" && !!citations[Number(parts[i].text.slice(1, -1)) - 1];
+  return parts.map((part, i) => {
     if (part.kind === "phone") {
       if (fromPdf) return part.text;
       if (fromLetter && !isMemberServices(part.text)) return part.text;
@@ -32,13 +38,19 @@ function Line({ text, citations = [], active, onOpen, fromLetter, fromPdf }: Pro
     }
     const n = part.kind === "marker" ? Number(part.text.slice(1, -1)) : 0;
     const cited = citations[n - 1];
-    if (!cited) return part.text;
+    // The marker before this has already taken any punctuation at the start.
+    if (!cited) return isMarker(i - 1) ? part.text.replace(TAIL, "") : part.text;
+    const next = parts[i + 1];
+    const tail = next && next.kind !== "phone" && !isMarker(i + 1) ? (TAIL.exec(next.text)?.[0] ?? "") : "";
     // A screen reader hears the quote here, because it is not repeated below on a wide screen.
     const about = `${pageLabel(cited)}${cited.from_chart ? ", read from a picture" : ""}: "${cited.quote}"`;
     return (
-      <button key={i} className="marker" aria-current={active === n - 1 || undefined} aria-label={`Source ${n}. ${about}`} title={about} onClick={() => onOpen?.(n - 1)}>
-        {n}
-      </button>
+      <span key={i} className="cited">
+        <button className="marker" aria-current={active === n - 1 || undefined} aria-label={`Source ${n}. ${about}`} title={about} onClick={() => onOpen?.(n - 1)}>
+          {n}
+        </button>
+        {tail}
+      </span>
     );
   });
 }

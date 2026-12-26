@@ -3,28 +3,41 @@
 import itertools
 import json
 from collections.abc import Awaitable, Callable
+from types import SimpleNamespace
 
-from agents.items import ModelResponse
-from agents.models.interface import Model
-from agents.testing import assistant_message, function_call
-from agents.usage import Usage
+from openai.types.responses import (
+    ResponseFunctionToolCall,
+    ResponseOutputMessage,
+    ResponseOutputText,
+)
 
 _IDS = itertools.count()  # every call needs its own id, as from the real API
 
 
 def call(name: str, **arguments):
     """The model asks for one of the tools."""
-    return function_call(name, arguments, call_id=f"call_{next(_IDS)}")
+    return ResponseFunctionToolCall(
+        type="function_call",
+        call_id=f"call_{next(_IDS)}",
+        name=name,
+        arguments=json.dumps(arguments),
+    )
 
 
 def last_words(text: str, *quotes: tuple[int, str], status: str = "answered", language="en"):
     """The model's last message, in the shape the job runner expects."""
     citations = [{"page": page, "quote": quote, "ages": []} for page, quote in quotes]
     reply = {"status": status, "answer": text, "language": language, "citations": citations}
-    return assistant_message(json.dumps(reply))
+    return ResponseOutputMessage(
+        type="message",
+        id=f"msg_{next(_IDS)}",
+        role="assistant",
+        status="completed",
+        content=[ResponseOutputText(type="output_text", text=json.dumps(reply), annotations=[])],
+    )
 
 
-class ScriptedAgent(Model):
+class ScriptedAgent:
     """Gives queued steps, or asks `choose` for the next one. Records what it was sent."""
 
     def __init__(self, choose: Callable[[list], Awaitable] | None = None):
@@ -33,24 +46,18 @@ class ScriptedAgent(Model):
         self.requests: list[dict] = []
         self._choose = choose
 
-    async def get_response(self, system_instructions, input, model_settings, tools, *_, **more):
+    async def next_step(self, instructions: str, items: list[dict], tools: list[dict]):
         """Give the next step."""
-        given = input if isinstance(input, list) else [{"role": "user", "content": input}]
         self.requests.append(
             {
-                "instructions": system_instructions,
-                "input": list(given),
-                "settings": model_settings,
-                "tools": [tool.name for tool in tools],
+                "instructions": instructions,
+                "input": list(items),
+                "tools": [tool["name"] for tool in tools],
             }
         )
-        item = await self._choose(given) if self._choose else self.queue.pop(0)
+        item = await self._choose(items) if self._choose else self.queue.pop(0)
         if callable(item):
             item = await item()
         if isinstance(item, Exception):
             raise item
-        return ModelResponse(output=[item], usage=Usage(), response_id=None)
-
-    def stream_response(self, *_, **__):
-        """Not used."""
-        raise NotImplementedError
+        return SimpleNamespace(output=[item], usage=None)

@@ -1,7 +1,7 @@
 /** Types and calls for Nora's own API. The browser never talks to OpenAI over HTTP. */
 
 /** Raise this with API_VERSION in backend/nora/main.py whenever a request or reply changes. */
-export const API_VERSION = 10;
+export const API_VERSION = 11;
 
 /** How an answer turned out. */
 export type Status = "answered" | "from_letter" | "chat" | "not_in_handbook" | "needs_detail" | "emergency";
@@ -404,6 +404,10 @@ export interface SessionState {
   shared_account: boolean;
   /** This person may ask about a PDF of their own. */
   uploads: boolean;
+  /** Uploading is switched on here, for some accounts at least. */
+  uploads_offered: boolean;
+  /** The demo account may upload too. */
+  demo_uploads: boolean;
 }
 
 /** Asked for once, because the handbook and the word search both need it. */

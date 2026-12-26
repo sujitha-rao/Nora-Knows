@@ -1,23 +1,31 @@
 """The agent: its steps, its pause, its limits, and what it must never do."""
 
 import asyncio
+import gc
 import json
 import logging
 import socket
 import threading
 import time
+import weakref
 from datetime import timedelta
+from types import SimpleNamespace
 
 import httpx2
+import langsmith
 import openai
 import pytest
-from agents.tracing import get_trace_provider
 from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import START, StateGraph
 from nora.agent import runner as runner_module
+from nora.agent.graph import build
 from nora.agent.job import MAX_MODEL_CALLS, JobRequest
-from nora.agent.model import TOO_MANY_STEPS
+from nora.agent.model import TOO_MANY_STEPS, OpenAIStepModel
 from nora.agent.runner import GONE, STUCK
+from nora.agent.tools import make_tools
 from nora.appeals import ModelReason
+from nora.config import ROOT
 from nora.crisis import HELP
 from nora.deadlines import long_date, today_in
 from nora.main import create_app, stream
@@ -162,6 +170,44 @@ def test_the_agent_cannot_draft_again_after_a_yes(api, agent, fake_openai):
     done = answer_pause(api, waiting, "yes")["result"]
     assert "something else" not in done["appeal"]["text"]
     assert "already drafted" in str(agent.requests[-1]["input"])
+
+
+def test_waiting_does_not_write_a_letter(api, agent, fake_openai):
+    """LangGraph runs a paused step again from its start, so the writer must not be in it."""
+    waiting = paused(api, agent)
+    assert fake_openai.requests == []
+    agent.queue, fake_openai.queue = [END], [REASON, REASON]
+    assert answer_pause(api, waiting, "yes")["result"]["appeal"]
+    assert len(fake_openai.requests) == 1
+
+
+def test_a_correction_to_the_last_message_is_not_a_new_draft(api, agent, fake_openai):
+    """The member said no, so a failed check must not open the question again."""
+    waiting = paused(api, agent)
+    agent.queue = [last_words("Call 1-900-555-9999."), write()]
+    done = answer_pause(api, waiting, "no")["result"]
+    assert done["state"] == "done" and done["appeal"] is None
+    assert done["answer"]["verified"] is False and "900" not in done["answer"]["answer"]
+
+
+def test_a_paused_job_is_kept_in_memory_only(api, agent):
+    """The graph saves the conversation once, at the pause, and it goes when the job goes."""
+    paused(api, agent)
+    kept = [value for _, _, value in api.app.state.jobs._waiting._kept.values()]
+    saver = kept[0].run.checkpointer
+    assert type(saver) is InMemorySaver and len(list(saver.list(None))) == 1
+    held = weakref.ref(saver)
+    del saver, kept
+    api.delete("/api/job")
+    gc.collect()
+    assert held() is None
+
+
+def test_every_way_to_a_draft_is_guarded():
+    """The picture in docs/agent.md is drawn from the graph, so it can't be out of date."""
+    drawn = build(None, make_tools(None, None), None).compile().get_graph()
+    assert drawn.draw_mermaid().strip() in (ROOT / "docs" / "agent.md").read_text()
+    assert [e.source for e in drawn.edges if e.target == "draft_appeal"] == ["ask_member"]
 
 
 def test_a_paused_job_belongs_to_one_browser(api, agent, fake_openai):
@@ -380,8 +426,19 @@ def test_it_can_only_look_up_calculate_and_draft(api, agent):
         "appointment_dates",
         "draft_appeal",
     ]
-    assert sent["settings"].store is False
-    assert sent["settings"].parallel_tool_calls is False
+
+
+async def test_openai_keeps_no_copy(settings, fake_openai):
+    """And it is asked for one tool at a time, with every argument filled in."""
+    fake_openai.queue = [SimpleNamespace(output=[], usage=None)]
+    tools = [tool.offer(name) for name, tool in make_tools(None, None).items()]
+    await OpenAIStepModel(fake_openai, settings).next_step("Rules", [], tools)
+    sent = fake_openai.requests[0]
+    assert sent["store"] is False and sent["parallel_tool_calls"] is False
+    for tool in sent["tools"]:
+        shape = tool["parameters"]
+        assert tool["strict"] and shape["additionalProperties"] is False
+        assert shape["required"] == list(shape["properties"])
 
 
 def test_a_lookup_cannot_start_a_job_or_an_offer(api, agent, fake_openai):
@@ -394,24 +451,34 @@ def test_a_lookup_cannot_start_a_job_or_an_offer(api, agent, fake_openai):
     assert done["answer"]["job"] is None and done["answer"]["web"] is None
 
 
-def test_the_librarys_own_tracing_is_off(api, agent):
-    """It would send members' words to OpenAI's dashboard."""
+@pytest.fixture
+def langsmith_on(monkeypatch):
+    """A computer that is set up to send everything to LangSmith. Notes what would be sent."""
     seen = []
+    for name in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2"):
+        monkeypatch.setenv(name, "true")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "made-up")
+    for name in ("create_run", "update_run"):
+        monkeypatch.setattr(langsmith.Client, name, lambda *_, **__: seen.append("sent"))
+    langsmith.utils.get_env_var.cache_clear()  # it remembers the settings from before
+    yield seen
+    monkeypatch.undo()
+    langsmith.utils.get_env_var.cache_clear()
 
-    class Watcher:
-        """Notes everything the library would report."""
 
-        def __getattr__(self, name):
-            """Note the name of whatever the library calls."""
-            return lambda *_: seen.append(name)
+def test_nothing_goes_to_langsmith(api, agent, fake_openai, langsmith_on):
+    """Even where the computer's settings ask for it. It would hold members' words."""
+    waiting = paused(api, agent)
+    agent.queue, fake_openai.queue = [END], [REASON]
+    assert answer_pause(api, waiting, "yes")["result"]["appeal"]
+    assert langsmith_on == []
 
-    provider = get_trace_provider()
-    provider.register_processor(Watcher())
-    try:
-        paused(api, agent)
-    finally:
-        provider.set_processors([])
-    assert [name for name in seen if name.startswith("on_")] == []
+
+async def test_langsmith_would_see_a_graph_without_the_switch(langsmith_on):
+    """Shows that the test above can fail."""
+    graph = StateGraph(dict).add_node("a", lambda _: {}).add_edge(START, "a").compile()
+    await graph.ainvoke({})
+    assert langsmith_on
 
 
 def test_the_library_logs_no_words(api, agent, caplog):
