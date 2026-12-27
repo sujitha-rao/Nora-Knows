@@ -25,6 +25,7 @@ Results of the last full run on December 26, 2026. These are small samples, and 
 | `proactive` | 14 heads-up and agent cases used for tuning | 14 of 14 | 14 of 14 |
 | `web` | 5 questions for official websites, also used for tuning | 5 of 5 | 5 of 5 |
 | `letters` | 21 photos of made-up letters of seven kinds | 21 of 21 | 21 of 21 |
+| `letter_pdfs` | 23 made-up letters as PDFs, run on December 27: one page, five pages with older papers behind, and crooked scans. One PDF holds two letters and one has hidden orders | 23 of 23 | Not used |
 | `support` | 31 right sentences and their 31 wrong twins, for the check of each sentence. 24 of the 62 were never used for tuning | 61 of 62: 31 of 31 wrong ones caught, 30 of 31 right ones accepted | Not used |
 | `judge` | 9 failures whose right ruling is known, to check the judge itself | 9 of 9 | Not used |
 | `quote_judge` | 12 right sentences and their wrong twins, to check the judge of quotes | 20 of 24 | Not used |

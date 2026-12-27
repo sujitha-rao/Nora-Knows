@@ -305,6 +305,7 @@ def main() -> None:
         first_look_characters=5000,
         users_file=folder / "users.json",
         early_check=False,  # the stand-in replies all at once
+        load_early=False,  # there is no real model to get ready
         access_code=os.environ.get("NORA_E2E_CODE", ""),
     )
     if not os.environ.get("NORA_E2E_REAL_HANDBOOK"):

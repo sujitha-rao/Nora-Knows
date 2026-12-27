@@ -53,7 +53,11 @@ class BodyLimit:
             return await self._app(scope, receive, send)
         settings = self._settings
         limit, refusal = {
-            "/api/letter": (settings.max_image_bytes, TOO_LARGE),
+            # The most a PDF may have. The route itself holds a photo to its smaller limit.
+            "/api/letter": (
+                settings.max_letter_pdf_bytes,
+                TOO_BIG.format(n=settings.max_letter_pdf_bytes // 1024**2),
+            ),
             "/api/document": (
                 settings.max_pdf_bytes,
                 TOO_BIG.format(n=settings.max_pdf_bytes // 1024**2),

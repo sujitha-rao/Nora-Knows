@@ -36,6 +36,7 @@ from nora.documents.limits import GONE, NOT_ALLOWED, SWITCHED_OFF, Limits, Refus
 from nora.documents.reader import Reader
 from nora.documents.scans import ScanReader
 from nora.documents.store import Documents
+from nora.documents.worker import is_pdf
 from nora.handbook.ingest import ingest
 from nora.handbook.models import FORMAT, Handbook, Picture, Section
 from nora.letters.reader import LetterReader, LetterReading
@@ -50,7 +51,7 @@ log = logging.getLogger(__name__)
 
 # Raise this with API_VERSION in frontend/src/lib/api.ts whenever a request or reply changes.
 # The page refuses to work with a server of another version, instead of giving wrong answers.
-API_VERSION = 13
+API_VERSION = 14
 STEPS = "application/x-ndjson"  # one JSON object to a line, while the work goes on
 
 NO_KEY = "Nora needs an OpenAI key. Add OPENAI_API_KEY to the .env file, then restart."
@@ -229,6 +230,15 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
         )
     )
 
+    loading: set[asyncio.Task] = set()  # kept here, because Python may drop a task nobody holds
+
+    def load_early() -> None:
+        """Get the handbook ready while the member types. Nobody waits for this."""
+        if app.state.engine:
+            task = asyncio.create_task(app.state.engine.load_handbook())
+            loading.add(task)
+            task.add_done_callback(loading.discard)
+
     async def forget_unused() -> None:
         """Every minute, forget the PDFs nobody has asked about for a while."""
         while True:
@@ -280,6 +290,8 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
         forgetting = asyncio.create_task(forget_unused())
         yield
         forgetting.cancel()
+        for task in loading:
+            task.cancel()
         if checking:
             checking.cancel()
         if app.state.broker:
@@ -348,7 +360,10 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
     @app.get("/api/session")
     async def session(request: Request) -> SessionState:
         """Is this browser signed in, and does Nora need a code?"""
-        return sessions.state(sessions.user(request))
+        user = sessions.user(request)
+        if user:  # the page was opened again, perhaps after a long break
+            load_early()
+        return sessions.state(user)
 
     @app.post("/api/session", dependencies=[sign_in_limit])
     async def sign_in(body: SignIn, request: Request, response: Response) -> SessionState:
@@ -357,6 +372,7 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
         forget_waiting(request)
         forget_documents(request)
         sessions.start(user, request, response)
+        load_early()
         return sessions.state(user)
 
     @app.delete("/api/session")
@@ -482,11 +498,21 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
         reader: Annotated[LetterReader, service("reader")],
         language: Language = Language.ENGLISH,
     ) -> LetterResult:
-        """Read a photographed letter and work out its due dates."""
-        # The photo is the whole request, not a form, because forms write large files to the disk.
+        """Read a letter, from a photo or a PDF, and work out its due dates."""
+        # The file is the whole request, not a form, because forms write large files to the disk.
         data = await request.body()
         with tracing.step("Read a letter", "CHAIN"):
-            reading = await reader.read(data, language)
+            if is_pdf(data):
+                uploader(request)  # a PDF is riskier to open than a photo, so the same rule holds
+                try:
+                    drawings = await pdf_reader.draw(data, settings.max_letter_pages)
+                except Refused as problem:
+                    raise HTTPException(422, str(problem)) from problem
+                reading = await reader.read_pages(drawings, language)
+            elif len(data) > settings.max_image_bytes:
+                raise HTTPException(413, web.TOO_LARGE)
+            else:
+                reading = await reader.read(data, language)
             # These count from the day the letter arrived, which only the member knows.
             received = reading.letter_type in COUNTED_FROM_RECEIPT
             if not reading.letter_type or reading.favorable:

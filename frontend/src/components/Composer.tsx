@@ -1,4 +1,4 @@
-/** The question box, with the other ways to ask: talking, the camera and a photo. */
+/** The question box, with the other ways to ask: talking, the camera, and a photo or PDF. */
 
 import { useLayoutEffect, useRef, type FormEvent, type KeyboardEvent, type Ref } from "react";
 import type { Passage } from "../lib/api";
@@ -94,7 +94,7 @@ export function Composer(props: Props) {
             </button>
             <button type="button" onClick={onUpload} disabled={busy}>
               <Icon name="upload" />
-              Upload a photo
+              Upload a letter
             </button>
           </>
         )}

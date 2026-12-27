@@ -10,7 +10,10 @@ const PIXEL = Buffer.from(
 );
 /** Choose a photo of a letter. */
 const upload = (page: Page) =>
-  page.getByTestId("photo-input").setInputFiles({ name: "letter.png", mimeType: "image/png", buffer: PIXEL });
+  page.getByTestId("letter-input").setInputFiles({ name: "letter.png", mimeType: "image/png", buffer: PIXEL });
+
+/** The start of a PDF is enough here, because the test below answers in the server's place. */
+const PDF_LETTER = { name: "letter.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 a made-up letter") };
 
 /** Go through the first page. The scripted server has no access code. */
 const signIn = (page: Page) => page.getByRole("button", { name: "Try the demo" }).click();
@@ -45,13 +48,70 @@ test("a letter photo gives due dates that follow a corrected date", async ({ pag
   await expect(page.getByRole("heading", { name: "Page 47 of 51" })).toBeVisible();
 });
 
-test("the camera reads a letter", async ({ page }) => {
+test("a PDF letter is sent as it is, and gives due dates like a photo", async ({ page }) => {
+  const sent: string[] = [];
+  // Caught on its way and swapped for a photo, so the scripted server gives its usual letter.
+  await page.route("**/api/letter*", async (route) => {
+    sent.push(route.request().postDataBuffer()!.toString());
+    await route.continue({ postData: PIXEL });
+  });
+  await expect(page.getByRole("button", { name: "Upload a letter" })).toBeVisible();
+  await expect(page.getByTestId("letter-input")).toHaveAttribute("accept", /application\/pdf/);
+  await page.getByTestId("letter-input").setInputFiles(PDF_LETTER);
+  await expect(page.getByText("The plan stopped your physical therapy.")).toBeVisible();
+  await expect(page.getByText("2 days left", { exact: true })).toBeVisible();
+  expect(sent).toEqual(["%PDF-1.4 a made-up letter"]);
+});
+
+test("a PDF letter that can't be opened says why", async ({ page }) => {
+  await page.getByTestId("letter-input").setInputFiles(PDF_LETTER); // it stops after its first line
+  await expect(page.getByText("I couldn't open this PDF. It may be damaged.")).toBeVisible();
+  await page.getByTestId("letter-input").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await expect(page.getByText("That file isn't a photo or PDF that Nora can open.")).toBeVisible();
+});
+
+/** Turn the camera on, wait for its picture, and keep hold of its track to see when it stops. */
+async function showLetter(page: Page) {
   await page.getByRole("button", { name: "Show a letter" }).click();
   await page.waitForFunction(() => (document.querySelector("video")?.videoWidth ?? 0) > 0);
+  return page.evaluateHandle(() => (document.querySelector("video")!.srcObject as MediaStream).getVideoTracks()[0]!);
+}
+
+/** Answer as if the photo was too blurry to read. */
+const BLURRY = {
+  letter: {
+    readable: false, letter_type: null, letter_date: null, date_as_printed: null, decision: null, to_do: null,
+    favorable: null, waiver_services: false,
+  },
+  deadlines: null,
+  problem: null,
+};
+
+test("the camera reads a letter, turns off, and can be turned on again", async ({ page }) => {
+  const track = await showLetter(page);
   await page.getByRole("button", { name: "Read this letter" }).click();
   await expect(page.getByText("File an appeal", { exact: true })).toBeVisible();
+  await expect(page.locator("video")).toHaveCount(0);
+  expect(await track.evaluate((t) => t.readyState)).toBe("ended");
+  // Another page can be shown, and the button still turns the camera off by hand.
+  await showLetter(page);
   await page.getByRole("button", { name: "Turn off camera" }).click();
   await expect(page.locator("video")).toHaveCount(0);
+});
+
+test("the camera stays on when a letter could not be read", async ({ page }) => {
+  const track = await showLetter(page);
+  const read = page.getByRole("button", { name: "Read this letter" });
+  // First the server fails, then the photo is too blurry.
+  await page.route("**/api/letter*", (route) => route.fulfill({ status: 502, json: { detail: "Please try again." } }));
+  await read.click();
+  await expect(page.locator(".bubble.nora")).toHaveCount(1);
+  await expect(read).toBeEnabled();
+  await page.route("**/api/letter*", (route) => route.fulfill({ json: BLURRY }));
+  await read.click();
+  await expect(page.locator(".bubble.nora")).toHaveCount(2);
+  await expect(read).toBeEnabled();
+  expect(await track.evaluate((t) => t.readyState)).toBe("live");
 });
 
 test("a blocked camera points to photo upload", async ({ page }) => {
@@ -59,7 +119,7 @@ test("a blocked camera points to photo upload", async ({ page }) => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError"));
   });
   await page.getByRole("button", { name: "Show a letter" }).click();
-  await expect(page.getByText("You can upload a photo instead.")).toBeVisible();
+  await expect(page.getByText("You can upload a photo or PDF instead.")).toBeVisible();
 });
 
 test("an emergency stands out", async ({ page }) => {
@@ -107,7 +167,7 @@ test("talking and showing a letter share one conversation", async ({ page }) => 
   await playOpenAI(page);
   await page.getByRole("button", { name: "Talk" }).click();
   await expect(page.getByText("Listening")).toBeVisible(CONNECTING);
-  await page.getByRole("button", { name: "Show a letter" }).click();
+  const track = await showLetter(page);
   await expect.poll(() => page.evaluate(() => (window as any).openai.video)).toBe(true);
 
   await page.evaluate(() => {
@@ -126,14 +186,41 @@ test("talking and showing a letter share one conversation", async ({ page }) => 
   await expect(page.locator(".bubble").getByText("What does this letter mean?")).toBeVisible();
   await expect(page.getByText("2 days left", { exact: true })).toBeVisible();
   await expect
-    .poll(() => page.evaluate(() => (window as any).openai.sent.map((e: any) => e.type)))
-    .toEqual(["session.thinking.append", "response.item.create", "response.create"]);
-  const output = await page.evaluate(() => (window as any).openai.sent[1].item);
+    .poll(() => page.evaluate(() => (window as any).openai.sent.map((e: any) => e.type).sort()))
+    .toEqual(["response.create", "response.item.create", "session.thinking.append", "session.thinking.append"]);
+  const sent = await page.evaluate(() => (window as any).openai.sent);
+  const output = sent.find((e: any) => e.type === "response.item.create").item;
   expect(output.call_id).toBe("call_1");
   expect(output.output).toContain("File an appeal");
+  // The letter has been read, so the camera is off, Nora knows it, and the call goes on.
+  await expect(page.locator("video")).toHaveCount(0);
+  expect(await track.evaluate((t) => t.readyState)).toBe("ended");
+  const told = sent.filter((e: any) => e.type === "session.thinking.append").map((e: any) => e.content);
+  expect(told[0]).toContain("The camera is now on.");
+  expect(told[1]).toContain("The camera is now off.");
+  await expect(page.getByText("Listening")).toBeVisible();
 
+  // Hanging up turns off a camera that was turned on again.
+  const again = await showLetter(page);
   await page.getByRole("button", { name: "End", exact: true }).click();
   await expect(page.getByText("Listening")).toHaveCount(0);
+  await expect(page.locator("video")).toHaveCount(0);
+  expect(await again.evaluate((t) => t.readyState)).toBe("ended");
+});
+
+test("in a call, the camera stays on when the letter could not be read", async ({ page }) => {
+  await playOpenAI(page);
+  await page.route("**/api/letter*", (route) => route.fulfill({ json: BLURRY }));
+  await page.getByRole("button", { name: "Talk" }).click();
+  await expect(page.getByText("Listening")).toBeVisible(CONNECTING);
+  const track = await showLetter(page);
+  await page.evaluate(() => {
+    const item = { type: "function_call", call_id: "call_1", name: "read_letter", arguments: "{}" };
+    (window as any).openai.send({ type: "response.event", event: { type: "response.output_item.done", item } });
+  });
+  await expect(page.getByText("I can't read that clearly.")).toBeVisible();
+  await expect(page.locator("video")).toBeVisible();
+  expect(await track.evaluate((t) => t.readyState)).toBe("live");
 });
 
 test("small screens switch between conversation and handbook", async ({ page }) => {

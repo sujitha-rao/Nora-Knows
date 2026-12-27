@@ -110,6 +110,16 @@ def test_content_can_be_kept_for_made_up_data_but_photos_never(traced, fake_open
     assert "base64" not in everything
 
 
+def test_a_pdf_letter_is_traced_without_its_pages(traced, fake_openai):
+    """How many pages it has is kept, and no picture of them."""
+    client, steps = traced(trace_content=True)
+    fake_openai.queue = [ValueError(SECRET)]
+    client.post("/api/letter", content=uploads.lease())
+    found = {s.name: s.to_json() for s in steps()}
+    assert "Read the pages" in found and '"nora.pages": 2' in found["Read the pages"]
+    assert "base64" not in " ".join(found.values())
+
+
 def test_an_uploaded_pdf_is_never_recorded(traced, fake_openai):
     """Someone's own document stays out of the traces, even when content is kept."""
     client, steps = traced(trace_content=True)

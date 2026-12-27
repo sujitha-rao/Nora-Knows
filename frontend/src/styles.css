@@ -210,7 +210,8 @@ mark {
 /* The page: chats, the conversation and the handbook */
 .app {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 0.92fr);
+  /* The two parts are set by PdfEdge in WidthHandle.tsx. */
+  grid-template-columns: auto minmax(0, var(--chat-part, 1fr)) minmax(0, var(--pdf-part, 0.92fr));
   grid-template-rows: minmax(0, 1fr);
   height: 100dvh;
   overflow: clip; /* only the panes scroll */
@@ -264,13 +265,61 @@ aside {
   background: var(--deep);
   transition: width 0.32s var(--glide), transform 0.32s var(--glide), visibility 0.32s;
 }
+/* --list-width is set by useListWidth in WidthHandle.tsx */
 .sidebar.open .panel {
-  width: 17.5rem;
+  width: var(--list-width);
 }
 @media (min-width: 1200px) {
   .sidebar.open {
-    width: 17.5rem;
+    width: var(--list-width);
   }
+}
+/* An edge to drag. It reaches a little to both sides, so it is easy to catch. */
+.width-handle {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--list-width) - 0.25rem);
+  z-index: 1;
+  width: 0.75rem;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* The one between the conversation and the PDF fills the gap there. */
+.conversation > .width-handle {
+  left: auto;
+  right: -0.7rem;
+  width: 0.75rem;
+  margin: 0;
+  padding: 0;
+}
+.conversation > .width-handle::before {
+  left: 0.2rem;
+}
+/* The line that shows it can be dragged */
+.width-handle::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0.125rem;
+  width: 0.25rem;
+  border-radius: 999px;
+  background: var(--marker);
+  opacity: 0;
+  transition: opacity 0.16s;
+}
+.width-handle:is(:hover, :active, :focus-visible)::before {
+  opacity: 1;
+}
+.width-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+/* While it is dragged, the panel follows the pointer without a delay. */
+.sidebar:has(.width-handle:active),
+.sidebar:has(.width-handle:active) .panel {
+  transition: none;
 }
 .sidebar:not(.open) .wide {
   display: none;
@@ -1142,7 +1191,7 @@ button.remind {
   border-bottom: 1px solid var(--line);
 }
 .letter-facts label {
-  flex: 1 1 11rem;
+  flex: 1 1 9rem;
   display: grid;
   gap: 0.2rem;
   font-size: 0.85rem;
@@ -1565,6 +1614,7 @@ aside {
 .handbook {
   display: flex;
   flex-direction: column;
+  position: relative; /* for the button that floats over the pages */
   height: 100%;
   container-type: inline-size;
 }
@@ -1573,9 +1623,6 @@ aside {
   align-items: center;
   gap: 0.6rem;
   padding: 0.9rem 1.25rem 0.5rem;
-}
-.handbook header label {
-  font-weight: 600;
 }
 .handbook select {
   flex: 1;
@@ -1592,12 +1639,13 @@ aside {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.page-now {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
+/* A round button with a drawing in place of words. Its name is in its label and its tooltip. */
+.icon-only {
+  flex: none;
+  width: 40px;
+  padding: 0;
 }
-.page-now button {
+.handbook header button {
   border-color: transparent;
 }
 .page-tools,
@@ -1614,12 +1662,13 @@ aside {
   border-color: transparent;
 }
 .find {
-  flex: 1 1 15rem;
+  flex: 1 1 9rem;
+  min-width: 0; /* a search box asks for more room than it needs */
 }
 .find input {
   flex: 1;
   width: auto;
-  min-width: 7rem;
+  min-width: 5rem;
   border-color: transparent;
 }
 .find span {
@@ -1628,21 +1677,20 @@ aside {
 .find span:empty {
   display: none;
 }
+/* The tip goes away once someone has asked from the page. */
 .hint {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-height: 2.4rem; /* so the page doesn't jump when the button comes and goes */
-  padding: 0 1.25rem 0.4rem;
+  padding: 0 1.25rem 0.5rem;
   font-size: 0.88rem;
   color: var(--ink-soft);
 }
-.hint button {
-  flex: none;
-  min-height: 32px;
-  padding: 0.15rem 0.8rem;
-  border-color: transparent;
+.clear-marks {
+  position: absolute;
+  right: 1.75rem;
+  bottom: 1rem;
+  z-index: 2;
+  min-height: 36px;
+  padding: 0.2rem 0.9rem;
+  box-shadow: 0 2px 10px rgb(74 37 96 / 0.25);
   font-size: 0.85rem;
   animation: fade 0.25s;
 }
@@ -1861,15 +1909,14 @@ dialog.enlarged {
   box-shadow: 0 2px 6px rgb(74 37 96 / 0.18), 0 14px 34px rgb(74 37 96 / 0.22);
   animation: rise 0.22s var(--glide);
 }
-/* A narrow pane puts the page number and its button above the list of sections. */
-@container (max-width: 600px) {
-  .handbook header {
-    flex-wrap: wrap;
-  }
-  .page-now {
-    order: -1;
-    flex-basis: 100%;
-    justify-content: space-between;
+/* A narrow pane has room for "Summarize" only. The other words stay for screen readers. */
+@container (max-width: 480px) {
+  .page-tools .rest {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 /* Maximized, the pane lies over everything else, which stays as it was underneath. */
@@ -2150,6 +2197,10 @@ dialog.enlarged {
   .sidebar.open .panel {
     width: min(18.5rem, 86vw);
   }
+  /* On a phone nothing lies side by side. */
+  .width-handle {
+    display: none;
+  }
   .sidebar:not(.open) .panel {
     visibility: hidden;
     transform: translateX(-105%);
@@ -2194,7 +2245,7 @@ dialog.enlarged {
     margin-left: auto;
   }
   /* The pane already fills a small screen. */
-  .page-now button {
+  .handbook header .resize {
     display: none;
   }
   .close-page {

@@ -27,6 +27,7 @@ SUITES = {
     "proactive": "Heads-ups and jobs also used for tuning",
     "web": "Questions for official websites",
     "letters": "Photos of made-up letters",
+    "letter_pdfs": "Made-up letters as PDFs",
     "support": "Right sentences and their wrong twins, for the sentence check",
     "judge": "Failures with a known ruling, for the AI judge",
     "quote_judge": "Right sentences and their wrong twins, for the AI judge of quotes",

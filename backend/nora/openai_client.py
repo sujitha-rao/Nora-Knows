@@ -18,7 +18,7 @@ TOO_SLOW = "OpenAI is taking too long to reply. Please try again."
 CUT_SHORT = "That answer was cut short. Please ask about one part of it at a time."
 
 # Options that make newer models quicker or cheaper. Older ones refuse some, and can do without.
-OPTIONAL = ("reasoning", "text", "prompt_cache_options", "prompt_cache_breakpoint")
+OPTIONAL = ("reasoning", "text", "prompt_cache_options", "prompt_cache_breakpoint", "service_tier")
 _refused: dict[str, set[str]] = {}  # which of them each model has refused, learned as we go
 
 
@@ -69,6 +69,11 @@ async def check_models(client: openai.AsyncOpenAI, settings: Settings) -> list[s
 
     found = await asyncio.gather(*(problem(*use) for use in uses))
     return [text for text in found if text]
+
+
+def speed(settings: Settings) -> dict:
+    """What to add to a request for Fast mode. Nothing while it is off."""
+    return {"service_tier": "fast"} if settings.fast_mode else {}
 
 
 def _without(request: dict, refused: set[str]) -> dict:
@@ -125,8 +130,29 @@ async def ask_model(
         async with asyncio.timeout(settings.openai_timeout_s):
             response = await call_model(client, request, on_text)
     if budget:
-        budget.add_tokens(request["model"], response.usage)
+        # OpenAI says how it really ran the request, which decides the price.
+        tier = getattr(response, "service_tier", None)
+        budget.add_tokens(request["model"], response.usage, tier)
     return response
+
+
+async def load_prompt(client, settings: Settings, budget, **request) -> bool:
+    """Have OpenAI save the start of a prompt for later requests, without writing a reply.
+
+    Returns whether it worked. Nobody is waiting for this, so a failure is only logged. Options
+    are never dropped here: without them, the model would write an answer to no question.
+    """
+    if _refused.get(request["model"]):
+        return False  # an older model, whose real requests look different from this one
+    try:
+        budget.check()
+        async with asyncio.timeout(settings.openai_timeout_s):
+            response = await client.responses.parse(**request)
+    except (AssistantError, openai.APIError, TimeoutError) as error:
+        log.warning("prompt_not_loaded type=%s", type(error).__name__)
+        return False
+    budget.add_tokens(request["model"], response.usage, getattr(response, "service_tier", None))
+    return True
 
 
 async def embed(client, settings: Settings, budget, texts: list[str], numbers: int) -> list[array]:

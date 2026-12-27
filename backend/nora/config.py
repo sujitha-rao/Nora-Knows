@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     early_check: bool = True
     # For each of its two tries. After that, a risky answer gives way to its quotes.
     support_timeout_s: float = 6.0
+    # OpenAI's Fast mode for answers and that check. Twice the price, and it saved only about
+    # 0.3 seconds an answer when measured (docs/operations.md), so it is off.
+    fast_mode: bool = False
+    # Have OpenAI load the handbook when someone signs in, so the first answer needn't wait for it.
+    load_early: bool = True
     vision_model: str = "gpt-6.2-sol"
     search_model: str = "text-embedding-3-small"  # finds the right pages of a very long PDF
     live_model: str = "gpt-live-1.2"
@@ -54,6 +59,9 @@ class Settings(BaseSettings):
     letters_per_minute: int = 6
     live_starts_per_hour: int = 12
     max_image_bytes: int = 8 * 1024 * 1024
+    # A letter that is a PDF. All its pages are looked at together, at about a cent each.
+    max_letter_pdf_bytes: int = 20 * 1024 * 1024
+    max_letter_pages: int = 12
     max_json_bytes: int = 256 * 1024
 
     # Questions about a PDF someone uploads.

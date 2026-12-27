@@ -152,6 +152,7 @@ def settings(small_pdf, tmp_path):
         frontend_dist=tmp_path / "no-site",
         users_file=tmp_path / "users.json",
         early_check=False,  # the stand-in replies all at once. test_early.py covers the rest
+        load_early=False,  # it would use up a queued reply. test_speed.py covers it
     )
 
 

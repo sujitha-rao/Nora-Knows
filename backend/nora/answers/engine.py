@@ -51,7 +51,7 @@ from nora.deadlines import (
     too_late_to_keep,
 )
 from nora.handbook.models import Handbook
-from nora.openai_client import AssistantError, ask_model
+from nora.openai_client import AssistantError, ask_model, load_prompt, speed
 from nora.spending import Budget
 from nora.tracing import Step, step
 
@@ -61,6 +61,8 @@ UNVERIFIED = (
     "I couldn't confirm an answer to that in the handbook, so I won't guess. "
     "Member Services can help at 1-866-329-4701 (TTY: 711)."
 )
+# OpenAI keeps the handbook for at least 30 minutes after each use. This leaves some room.
+LOADED_FOR_S = 25 * 60
 CRISIS_WAIT_S = 12  # longer than almost every answer takes
 ASK_DATE = "What date is printed on the letter? Please give the month and the day."
 ASK_RECEIVED = "What day did you get the Dismissal Notice? Please give the month and the day."
@@ -82,6 +84,7 @@ class AnswerEngine:
         self._settings = settings
         self._budget = budget
         self._support = SupportChecker(client, handbook, settings, budget)
+        self._loaded_until = 0.0  # when OpenAI may have forgotten the handbook
         self._prefix = {
             "role": "developer",
             "content": [
@@ -92,6 +95,41 @@ class AnswerEngine:
                     "prompt_cache_breakpoint": {"mode": "explicit"},
                 }
             ],
+        }
+
+    async def load_handbook(self) -> None:
+        """Have OpenAI load the handbook now, so that the next question needn't wait for it.
+
+        The next question would have paid for the load anyway. Nothing is sent if the handbook was
+        used a short while ago, so many sign-ins or reloads cost no more than one.
+        """
+        if not self._settings.load_early or time.monotonic() < self._loaded_until:
+            return
+        self._used_handbook()  # at once, so that two sign-ins together don't both load it
+        request = self._request([self._prefix])
+        request["prompt_cache_options"] = {**request["prompt_cache_options"], "prewarm": True}
+        started = time.perf_counter()
+        if await load_prompt(self._client, self._settings, self._budget, **request):
+            log.info("handbook_loaded ms=%d", (time.perf_counter() - started) * 1000)
+        else:
+            self._loaded_until = 0.0  # the next sign-in may try again
+
+    def _used_handbook(self) -> None:
+        """Note that OpenAI has just read the handbook, which it then keeps for a while."""
+        self._loaded_until = time.monotonic() + LOADED_FOR_S
+
+    def _request(self, conversation: list[dict]) -> dict:
+        """A request for an answer. All of this must match for OpenAI to reuse the handbook."""
+        return {
+            "model": self._settings.answer_model,
+            "input": conversation,
+            "text_format": ModelAnswer,
+            "reasoning": {"effort": self._settings.reasoning_effort},
+            "text": {"verbosity": "low"},
+            "max_output_tokens": self._settings.max_output_tokens,
+            "prompt_cache_options": {"mode": "explicit"},
+            "store": False,  # OpenAI keeps no copy of the conversation
+            **speed(self._settings),  # the two speeds don't share what they have loaded
         }
 
     async def ask(
@@ -387,15 +425,9 @@ class AnswerEngine:
                 self._budget,
                 "answer questions",
                 on_text=early.watch(),
-                model=self._settings.answer_model,
-                input=conversation,
-                text_format=ModelAnswer,
-                reasoning={"effort": self._settings.reasoning_effort},
-                text={"verbosity": "low"},
-                max_output_tokens=self._settings.max_output_tokens,
-                prompt_cache_options={"mode": "explicit"},
-                store=False,  # OpenAI keeps no copy of the conversation
+                **self._request(conversation),
             )
+            self._used_handbook()
             trace.model(self._settings.answer_model, response.usage)
             if response.output_parsed:
                 trace.content(gave=response.output_parsed.model_dump_json())

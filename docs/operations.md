@@ -67,15 +67,31 @@ OpenAI prices on December 23, 2026:
 | Typed answer | Under 1 cent when the handbook is cached, about 6 cents when it isn't |
 | Question about an uploaded PDF | About a quarter of a cent for a few pages. Just under 100,000 tokens, 21 cents for the first and 1 cent for each one soon after. Above that, about 4 cents, and up to 20 when she looks twice |
 | Getting a very long PDF ready to search, once | About 1 cent for 500 pages |
+| Reading a letter | About 1 cent for a photo or a page of a PDF. A PDF of 12 pages cost 8 cents and took 4 seconds |
 | Reading a scanned or jumbled page of an upload, once | 1 to 3 cents |
 | Comparing its sentences with their quotes | Under a tenth of a cent |
 | Appeal or appointment job | About 2 cents, for several calls |
 | Checking official websites | About 3 cents, including OpenAI's 1 cent search fee |
 | Voice | $0.05 a minute, or $0.07 with the camera on |
 
+Loading the handbook costs about 7 cents. It happens at sign-in, or when a signed-in page is opened again, if nobody has used the handbook for 25 minutes. The first question then costs under 1 cent instead of paying for the load itself, so the 7 cents are extra only when nobody asks anything. `NORA_LOAD_EARLY=false` turns it off.
+
 Live sessions end after five minutes, enforced by the server. Change this with `NORA_LIVE_MAX_SECONDS`.
 
 Nora stops calling OpenAI once the day's estimated spending reaches **$5** for everyone together. Change it with `NORA_DAILY_BUDGET_USD`, or use 0 for no cap. Each voice call counts as a full five minutes with the camera on ($0.35), because its real length isn't known until it ends.
+
+## Speed
+
+Measured on December 27, 2026, on a busy computer, with the versions compared taking turns:
+
+| | Without | With |
+| --- | --- | --- |
+| Handbook loaded early: wait for the first word of a first question, 10 pairs | 0.6 to 2.9 seconds. 4 of 10 took over 1.7 | 0.5 to 0.8 seconds |
+| Fast mode: whole answer, 72 pairs | 4.0 seconds for half of them, 0.8 cents each | 3.4 seconds for half of them, 1.5 to 1.9 cents each |
+
+- **Loading early is on.** It removes a wait of 1 to 2 seconds that some first questions have. Later questions are as fast as before.
+- **Fast mode is off.** It is OpenAI's quicker service at twice the price. Compared question by question it saved 0.3 seconds on average, give or take 0.3, and the slowest answers stayed slow. `NORA_FAST_MODE=true` turns it on for typed answers and the check of each sentence. The daily limit counts the higher price, but Phoenix doesn't.
+- **OpenAI can keep the handbook for 12 hours** instead of 30 minutes, for twice the price of a load. Nora doesn't use that, because loading at sign-in gives the same first answer for less. A question after a break of more than 30 minutes on an open page may wait for a new load.
 
 ## Updating packages
 
@@ -99,6 +115,8 @@ Every reply carries an `X-Request-ID` header that matches a log line. Logs hold 
 | `openai_error ... code=incorrect_hostname` | The key needs a regional `OPENAI_BASE_URL` |
 | `This OpenAI key can't use the model ...` | Shown at the start. Choose another model with the setting it names |
 | `option_left_out` | The model doesn't support an option such as reasoning effort, so Nora goes on without it |
+| `handbook_loaded` | OpenAI has the handbook ready for the next question |
+| `prompt_not_loaded` | That failed. Nobody was waiting, and the next sign-in tries again |
 | `crisis_help_without_model` | Someone may have been in danger while OpenAI couldn't answer. They were shown 911 and 988 |
 | `openai_error ... type=RateLimitError` | Out of credit or over a rate limit |
 | `users_file_unreadable` | `data/users.json` is damaged or can't be written, so nobody can sign in |
@@ -117,7 +135,7 @@ Every reply carries an `X-Request-ID` header that matches a log line. Logs hold 
 | `support_check_failed attempt=1` | The small model failed or took over 6 seconds. It gets one more try |
 | `answer_not_compared shown=quotes_only` | Both tries failed, and the answer was risky. The handbook's own words were shown instead |
 | `answer_not_compared shown=unchecked` | Both tries failed, but nothing in the answer was risky. It was shown with a notice |
-| `document_refused reason=...` | An uploaded PDF couldn't be used: `not_a_pdf`, `locked`, `damaged`, `no_words`, `too_many_scans`, `garbled`, `too_slow`, `too_many_pages` or `too_long`. The person was told why |
+| `document_refused reason=...` | An uploaded PDF, or a letter that is one, couldn't be used: `not_a_pdf`, `locked`, `damaged`, `no_words`, `too_many_scans`, `garbled`, `too_slow`, `too_many_pages` or `too_long`. The person was told why |
 | `document_answer_retry`, `document_answer_rejected` | An answer about an uploaded PDF failed its checks once, or twice and was withheld |
 | "limit for uploaded PDFs" in a message | Uploads have used their half of the daily cap. The handbook still works |
 | `claims_not_named` | Nobody could say what kinds of fact that answer stated, so it counted as risky |
@@ -132,7 +150,7 @@ To see where time and money go, or which answers were withheld, use the [Phoenix
 
 Everything about them is in `backend/nora/documents`. They are on when Nora runs on your own computer, and **off on a hosted copy**, because the library that reads PDFs has [known flaws without a fix](privacy-and-security.md#known-gaps). `NORA_UPLOADS=true` or `false` decides it either way. If you turn them on for others, use the locked-down command above, and let in only people you know.
 
-The limits are settings too, in `config.py`: `NORA_MAX_PDF_PAGES`, `NORA_MAX_PDF_CHARACTERS`, `NORA_MAX_PDF_BYTES`, `NORA_WHOLE_PDF_CHARACTERS`, `NORA_FIRST_LOOK_CHARACTERS`, `NORA_SECOND_LOOK_CHARACTERS`, `NORA_PDF_SECONDS` for a page, `NORA_PDF_ALL_SECONDS`, `NORA_PDF_IDLE_S`, `NORA_MAX_SCANNED_PAGES`, `NORA_SCAN_TIMEOUT_S`, `NORA_UPLOADS_PER_HOUR` and `NORA_UPLOADS_BUDGET_SHARE`. If you change the most pages, bytes or scanned pages, change `frontend/src/lib/pdf.ts` as well, which tells people the limits.
+The limits are settings too, in `config.py`: `NORA_MAX_PDF_PAGES`, `NORA_MAX_PDF_CHARACTERS`, `NORA_MAX_PDF_BYTES`, `NORA_WHOLE_PDF_CHARACTERS`, `NORA_FIRST_LOOK_CHARACTERS`, `NORA_SECOND_LOOK_CHARACTERS`, `NORA_PDF_SECONDS` for a page, `NORA_PDF_ALL_SECONDS`, `NORA_PDF_IDLE_S`, `NORA_MAX_SCANNED_PAGES`, `NORA_SCAN_TIMEOUT_S`, `NORA_UPLOADS_PER_HOUR` and `NORA_UPLOADS_BUDGET_SHARE`. For a letter that is a PDF they are `NORA_MAX_LETTER_PAGES` and `NORA_MAX_LETTER_PDF_BYTES`, and it counts against the limit for letters, not uploads. If you change the most pages, bytes, scanned pages or bytes of a letter, change `frontend/src/lib/pdf.ts` as well, which tells people the limits.
 
 Characters are counted as English letters. Digits, Chinese and some other scripts count for more, because they cost more to read. Before raising `NORA_WHOLE_PDF_CHARACTERS`, run `.venv/bin/python evals/uploads.py --size`: a slow first answer is stopped after 30 seconds, and over 272,000 tokens OpenAI charges double. After changing the prompt or the reader, run `.venv/bin/python evals/uploads.py`, and `.venv/bin/python evals/readers.py` to see how much of each hard PDF is still read whole.
 

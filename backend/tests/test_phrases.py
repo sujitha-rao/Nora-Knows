@@ -9,6 +9,7 @@ from nora.answers.support import ONLY_QUOTES
 from nora.config import ROOT
 from nora.documents import engine as documents
 from nora.documents import limits
+from nora.letters.reader import NOT_A_LETTER, UNREAD
 from nora.spending import SHARE_REACHED
 
 SENTENCES = [
@@ -38,6 +39,9 @@ SENTENCES = [
     limits.BUSY,
     limits.GONE,
     limits.NOT_ALLOWED,
+    limits.SWITCHED_OFF,
+    NOT_A_LETTER,
+    UNREAD,
     SHARE_REACHED,
     documents.UNVERIFIED,
     documents.ONLY_QUOTES,

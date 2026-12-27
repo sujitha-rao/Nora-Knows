@@ -36,12 +36,12 @@ She can also answer from a PDF of your own, such as a lease, in a separate chat 
 
 ## What makes it different
 
-- **One conversation, three ways in.** Typing, live voice and camera share the same history and the same answers.
+- **One conversation, three ways in.** Typing, live voice and camera share the same history and the same answers. The camera turns off by itself once a letter is read, and when a call ends.
 - **Every answer is checked.** Code confirms that each quote exists in the handbook, corrects the page number, and rejects phone numbers, dollar amounts and emails that nothing backs up. An answer that fails twice is withheld.
 - **Each sentence is compared with its quote.** A second, smaller model reads both before you see the answer. If the handbook says something else, such as 60 days instead of 90, Nora must fix it or withhold it.
 - **Keeping a service has a warning.** Whenever Nora says that a service can go on during an appeal or a hearing, she adds that the member may have to pay for it if they lose. Code adds it if the model forgets.
 - **Proof beside each claim.** Small numbered markers open the page at the exact line. Highlights always belong to one answer, which is marked with a yellow line. They go when you ask something new, and a click on an older answer's number brings its highlights back.
-- **From a denial letter to an appeal.** Nora reads the letter, works out the due dates and drafts the appeal, after the member confirms the date and the service. The member edits it and sends it.
+- **From a denial letter to an appeal.** Nora reads the letter, from the camera, a photo or a PDF, works out the due dates and drafts the appeal, after the member confirms the date and the service. The member edits it and sends it.
 - **She speaks up.** Mention an appointment, a new baby or a renewal letter, and Nora adds one useful thing from the handbook that you didn't ask about, with its page and date.
 - **Dates don't get lost.** Save any due date to your own calendar, or keep it on your device for the next time you sign in.
 - **She says when she doesn't know.** If the handbook has no answer, Nora says so. She can then check a few official websites, only if you ask, and shows you the exact words first.
@@ -66,11 +66,13 @@ Type these, or press **Talk** and say them:
 - "Help me get ready for my appointment on January 12, 2027."
 - "Does my plan cover acupuncture?" The handbook doesn't say, so Nora offers to check official websites.
 
-Then show her a letter. Save this [made-up denial letter](images/sample-denial-letter.jpg) and choose **Upload a photo**, or hold it up to the camera. It is dated December 18, 2026, so its due dates will pass. For a copy dated five days ago, run:
+Then show her a letter. Save this [made-up denial letter](images/sample-denial-letter.jpg) and choose **Upload a letter**, or hold it up to the camera. A letter can be a photo or a PDF of up to 12 pages and 20 MB, scans too. It is dated December 18, 2026, so its due dates will pass. For a copy dated five days ago, run:
 
 ```bash
 .venv/bin/python evals/letters.py letter.jpg
 ```
+
+Name it `letter.pdf` instead to get a PDF of five pages, with an older letter and a form behind the real one.
 
 After that, ask "Can I keep my therapy while I appeal?", correct the date on the card, or say "Help me fight this".
 
@@ -95,6 +97,7 @@ Checked on December 23, 2026 against the public pages of Adobe Acrobat AI Assist
 | Reminders | Calendar files for due dates and appointments |
 | Web search | Only official Illinois sites, only when the handbook has no answer, and only if you ask |
 | Talk by voice, or show a letter to the camera | Yes |
+| Upload a letter for its due dates | Yes, as a photo or a PDF of up to 12 pages |
 | Upload your own PDF | Yes, one per chat, up to 500 pages. Up to 20 of them can be scans |
 | Compare two PDFs | No |
 | Edit or sign the PDF | No. It is Aetna's document. |

@@ -13,7 +13,7 @@ from pathlib import Path
 from nora.documents.layout import confirmed
 from nora.documents.limits import BUSY, NO_KEY, Limits, Refused
 from nora.documents.scans import ScanReader
-from nora.documents.worker import reading_size
+from nora.documents.worker import DRAW, reading_size
 from nora.handbook.models import Handbook, Page, ScanLine, Section
 from nora.openai_client import AssistantError
 
@@ -59,14 +59,10 @@ class Reader:
 
         A page's number is its place in the file, because many PDFs print none or start again.
         """
-        try:
-            await asyncio.wait_for(self._turns.acquire(), WAIT_S)
-        except TimeoutError:
-            raise AssistantError(BUSY, 503) from None
-        try:
-            found = await self._run(data, tell)
-        finally:
-            self._turns.release()
+        limits = self._limits
+        found = await self._in_turn(
+            data, tell, str(limits.pages), str(limits.characters), str(limits.scans)
+        )
         if problem := found.get("problem"):
             most = self._limits.scans if problem == "too_many_scans" else self._limits.pages
             raise self._refused(problem, pages=found.get("pages", 0), n=most)
@@ -98,14 +94,35 @@ class Reader:
         blank = [n for n in scans if not pages.pages[n - 1].text.strip()]
         return ReadPdf(pages, sorted([*found["pictures"], *blank]), still)
 
+    async def draw(self, data: bytes, max_pages: int) -> list[str]:
+        """A picture of every page of a short PDF, such as a letter. Raises Refused if it can't.
+
+        The pictures are JPEGs in base64, without print that a person could not see.
+        """
+        found = await self._in_turn(data, _nobody, DRAW, str(max_pages))
+        if problem := found.get("problem"):
+            raise self._refused(problem, pages=found.get("pages", 0), n=max_pages)
+        return found["drawings"]
+
+    async def _in_turn(self, data: bytes, tell: Tell, *orders: str) -> dict:
+        """Run the process once there is room for it. Every kind of upload waits in one line."""
+        try:
+            await asyncio.wait_for(self._turns.acquire(), WAIT_S)
+        except TimeoutError:
+            raise AssistantError(BUSY, 503) from None
+        try:
+            return await self._run(data, tell, *orders)
+        finally:
+            self._turns.release()
+
     @staticmethod
     def _refused(reason: str, **values: int) -> Refused:
         """Log why a PDF can't be used, and give the message to show."""
         log.info("document_refused reason=%s", reason)
         return Refused(reason, **values)
 
-    async def _run(self, data: bytes, tell: Tell) -> dict:
-        """Hand the PDF to a process of its own and wait for the result.
+    async def _run(self, data: bytes, tell: Tell, *orders: str) -> dict:
+        """Hand the PDF to a process of its own, with its orders, and wait for the result.
 
         The process says when it finishes a page. One that is silent for too long is stuck.
         """
@@ -114,9 +131,7 @@ class Reader:
             "-I",
             "-c",
             _START,
-            str(self._limits.pages),
-            str(self._limits.characters),
-            str(self._limits.scans),
+            *orders,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,  # its messages could quote the PDF

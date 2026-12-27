@@ -28,11 +28,11 @@ What happens when the second try fails too is under [Design decisions](#design-d
 
 | Part | What it does |
 | --- | --- |
-| Letter reader | GPT-6.2 Sol reads the photo of a letter, and its facts go to the deadline rules |
+| Letter reader | GPT-6.2 Sol reads a photo of a letter, or drawings of a PDF's pages, and its facts go to the deadline rules |
 | Deadline rules | Plain code works out the due dates, for the page and for the agent |
 | Heads-up rules | Plain code adds one useful thing from the handbook, such as when to book a ride |
 | [Agent](agent.md) | Runs appeals and appointments, and waits for a yes before it drafts a letter |
-| PDF reader | Opens each upload in a process of its own, before the upload engine sees any words |
+| PDF reader | Opens each PDF in a process of its own, before the upload engine sees any words or the letter reader any page |
 | Scan reader | GPT-6.2 Sol copies the words of scanned pages from drawings that the PDF reader makes, and puts jumbled pages in order |
 | Page search | For a very long PDF, finds the pages that fit the question, by its words and with OpenAI's `text-embedding-3-small` |
 | Official websites | Searched only when the handbook has no answer and the member taps the button |
@@ -45,6 +45,7 @@ The browser talks to GPT-Live-1.2 over WebRTC. The live model only talks. When i
 ## Design decisions
 
 - **No vector database.** The handbook is about 24,000 tokens, so the model reads all of it for every question, and prompt caching keeps that cheap. A search step could miss the right page. This one can't. A much larger set of documents would need search.
+- **The handbook is loaded before the first question.** When someone signs in or opens the page again, Nora asks OpenAI to load the handbook, without writing anything. The first question would have paid for that load anyway. Nothing is sent if the handbook was used in the last 25 minutes, so many sign-ins cost one load.
 - **Uploaded PDFs work the same way, up to a size.** The whole PDF is read for every question, so one design serves both modes. At the largest size allowed, the first answer took 3 seconds and about 21 cents, and later ones 2 seconds and about 1 cent. Above about 100,000 tokens and up to 500 pages, only the likeliest pages are read: some 15 pages at first, and about 75 more before she says that she didn't find it. That costs about 4 cents for an answer and up to 20 for a "didn't find it". The search is in [`search.py`](../backend/nora/documents/search.py), and the PDF's numbers for it stay in memory, so no database is needed. The page says how many pages were read.
 - **The two modes can't mix.** Uploads have their own routes, engine and prompt, which are never given the handbook. The handbook's engine is never given an upload. Tests check both by looking at what is sent to OpenAI.
 - **Scans are copied out once, then treated as text.** A page that is only a picture is drawn in the same separate process, and a model copies its words, line by line, with the place of each line. Every later step is the one that text pages use, so a quote from a scan is still checked by code and marked on the page. The answer model could have looked at the pictures itself, but then code would have nothing to check a quote against.
@@ -67,7 +68,7 @@ The browser talks to GPT-Live-1.2 over WebRTC. The live model only talks. When i
 
 | Part | Built with |
 | --- | --- |
-| Answers and letter photos | OpenAI GPT-6.2 Sol, through the Responses API with structured outputs |
+| Answers and letters | OpenAI GPT-6.2 Sol, through the Responses API with structured outputs |
 | Comparing each sentence with its quote | OpenAI GPT-6 Luna |
 | Answering other AI apps | Model Context Protocol (MCP), with its official Python SDK |
 | Appeal and appointment jobs | LangGraph 1.3, one agent, calling OpenAI directly, with LangSmith tracing switched off |
@@ -90,7 +91,7 @@ The browser talks to GPT-Live-1.2 over WebRTC. The live model only talks. When i
 | --- | --- |
 | `backend/nora/handbook` | PDF to structured pages |
 | `backend/nora/answers` | Prompt, model call, quote check, sentence check |
-| `backend/nora/letters` | Reading a photographed letter |
+| `backend/nora/letters` | Reading a letter from a photo or a PDF |
 | `backend/nora/documents` | Uploaded PDFs: safe reading, limits, memory, prompt and answers |
 | `backend/nora/live` | Voice and camera sessions |
 | `backend/nora/deadlines.py` | The six deadline rules |
