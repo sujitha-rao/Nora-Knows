@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. Set Nora up as the [README](README.md#set-up) describes, then work on a branch and open a pull request.
+Thank you for helping. Set Nora up as the [setup guide](docs/setup.md) describes, then work on a branch and open a pull request.
 
 ## Before you open a pull request
 
@@ -32,4 +32,4 @@ If you changed a prompt, a model or the quote check, also run `.venv/bin/python 
 
 ## Where to start
 
-The README lists [where things are](README.md#where-things-are) and the [limitations](README.md#limitations-and-next-steps) most worth fixing.
+See [where things are](docs/design.md#where-things-are) and the [limitations](docs/limitations.md) most worth fixing.
