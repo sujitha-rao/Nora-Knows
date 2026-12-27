@@ -2,33 +2,43 @@
 
 ## How it works
 
+The [README](../README.md#how-it-works) has the overview: three paths, one server and the same checks for all. This page has the detail.
+
+### How an answer is checked
+
 ```mermaid
-flowchart LR
-  subgraph Browser
-    T[Type] --> C[Conversation]
-    P[Letter photo] --> C
-    V[Voice and camera]
-  end
-  C --> API[FastAPI]
-  V <-->|WebRTC| L[GPT-Live-1.2]
-  L -->|asks for a tool| C
-  API --> A[Answer engine] --> S[GPT-6.2 Sol]
-  A --> H[Heads-up rules]
-  A --> K[Quote check]
-  K --> U[Sentence check] --> M[GPT-6 Luna]
-  X[Claude or ChatGPT] -->|MCP| A
-  API --> J[Agent for jobs] --> S
-  J -->|stops for a yes| C
-  J --> D
-  J --> K
-  API -->|only on a tap| W[Official websites]
-  API --> R[Letter reader] --> S
-  API --> D[Deadline rules]
-  PDF[Your own PDF] --> E[Reader in its own process] --> G[Upload engine] --> S
-  G --> K
+flowchart TB
+  Q(["A question"]) --> M["GPT-6.2 Sol<br/>drafts an answer<br/>with quotes"]
+  M --> C{"Code: is every<br/>quote real?"}
+  C -->|yes| S{"GPT-6 Luna:<br/>does it back up<br/>the sentence?"}
+  S -->|yes| A(["Answer, with its proof"])
+  C -->|"no, once"| M
+  S -->|"no, once"| M
+  classDef member fill:#4a2560,stroke:#8b7a99,color:#ffffff
+  classDef model fill:#e6daf0,stroke:#653283,color:#2a1838
+  classDef code fill:#f7f4fa,stroke:#8b7a99,color:#2a1838
+  class Q,A member
+  class M,S model
+  class C code
 ```
 
-The live model only talks. When it needs something it asks for one of four tools (`ask_handbook`, `read_letter`, `calculate_deadlines`, `start_job`), and the browser runs that tool through the same API that typed questions use. For `read_letter`, the browser takes a sharp still from the camera, because live video can misread small print. Her answer appears once, as she starts to say it. A job started by voice stops for the same press of Yes on the screen.
+What happens when the second try fails too is under [Design decisions](#design-decisions).
+
+### The parts around it
+
+| Part | What it does |
+| --- | --- |
+| Letter reader | GPT-6.2 Sol reads the photo of a letter, and its facts go to the deadline rules |
+| Deadline rules | Plain code works out the due dates, for the page and for the agent |
+| Heads-up rules | Plain code adds one useful thing from the handbook, such as when to book a ride |
+| [Agent](agent.md) | Runs appeals and appointments, and waits for a yes before it drafts a letter |
+| PDF reader | Opens each upload in a process of its own, before the upload engine sees any words |
+| Official websites | Searched only when the handbook has no answer and the member taps the button |
+| [Claude or ChatGPT](ai-apps.md) | Can ask the answer engine through MCP, and get the same checked answer |
+
+### Voice and camera
+
+The browser talks to GPT-Live-1.2 over WebRTC. The live model only talks. When it needs something it asks for one of four tools (`ask_handbook`, `read_letter`, `calculate_deadlines`, `start_job`), and the browser runs that tool through the same API that typed questions use. For `read_letter`, the browser takes a sharp still from the camera, because live video can misread small print. Her answer appears once, as she starts to say it. A job started by voice stops for the same press of Yes on the screen.
 
 ## Design decisions
 

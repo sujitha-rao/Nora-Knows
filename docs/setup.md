@@ -39,16 +39,7 @@ For frontend work, also run `npm run dev` in `frontend/` and open <http://localh
 
 ## Models
 
-Every model is a setting in `.env`. When Nora starts, she checks that your key can use each one. If it can't, the log names the model, what won't work without it, and the setting to change.
-
-| Setting | Usual model | Used for |
-| --- | --- | --- |
-| `NORA_ANSWER_MODEL` | `gpt-6.2-sol` | Typed answers and appeal letters |
-| `NORA_VISION_MODEL` | `gpt-6.2-sol` | Reading photos of letters |
-| `NORA_SUPPORT_MODEL` | `gpt-6-luna` | Comparing each sentence with its quote |
-| `NORA_LIVE_MODEL` | `gpt-live-1.2` | Voice and camera |
-| `NORA_LIVE_BACKEND_MODEL` | `gpt-6-luna` | Choosing tools during a call |
-| `NORA_JUDGE_MODEL` | `gpt-6.2-astra` | Reviewing failed accuracy checks only |
+Every model is a setting in `.env`. The [README](../README.md#models) lists each one and what it does. When Nora starts, she checks that your key can use each one. If it can't, the log names the model, what won't work without it, and the setting to change.
 
 Older models work for answers too: options they don't support are left out. With `gpt-4.1` answering, Nora passed 15 of 15 held-out questions in one run.
 
