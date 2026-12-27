@@ -72,6 +72,14 @@ def test_help_does_not_wait_for_a_slow_reply(api, fake_openai, monkeypatch):
     assert reply["status"] == "emergency"
 
 
+@pytest.mark.parametrize("error", [AttributeError("no output"), RuntimeError("odd reply")])
+def test_help_is_shown_whatever_breaks(api, fake_openai, error):
+    """A web page in place of OpenAI's reply makes its library fail in ways of its own."""
+    fake_openai.queue = [error]
+    reply = api.post("/api/ask", json={"question": "I want to kill myself"})
+    assert reply.status_code == 200 and "988" in reply.json()["answer"]
+
+
 def test_a_withheld_answer_still_gives_help(api, fake_openai):
     """An answer that fails its checks is normally replaced by "I won't guess"."""
     bad = draft(answer="Call 1-800-999-9999.")

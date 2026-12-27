@@ -92,6 +92,14 @@ def headings(lines: list[dict], sizes: list[float]) -> list[dict]:
     return found[:MAX_HEADINGS]
 
 
+def is_turned(page: pdfplumber.page.Page) -> bool:
+    """Do most words lie on their side or upside down? The library can't put those in order."""
+    letters = [char for char in page.chars if char["text"].strip()]
+    # The first number of a letter's matrix is above zero only if the letter runs left to right.
+    # A slanted watermark still runs that way.
+    return 2 * sum(char["matrix"][0] <= 0.01 for char in letters) > len(letters)
+
+
 def is_scan(page: pdfplumber.page.Page, text: str) -> bool:
     """Are this page's words, if it has any, in a picture?"""
     letters = len(text.strip())
@@ -109,7 +117,7 @@ def read(data: bytes, max_pages: int, max_characters: int, max_scans: int = 0) -
     if b"%PDF-" not in data[:1024]:
         return {"problem": "not_a_pdf"}
     texts: list[str] = []
-    scanned: list[int] = []  # pages whose words are in a picture
+    scanned: list[int] = []  # pages to read from a drawing, because the words can't be taken out
     lines: list[dict] = []
     sizes: list[float] = []
     total = 0
@@ -118,13 +126,14 @@ def read(data: bytes, max_pages: int, max_characters: int, max_scans: int = 0) -
             return {"problem": "too_many_pages", "pages": len(pdf.pages)}
         for number, raw in enumerate(pdf.pages, start=1):
             page = readable(raw)
-            text = page_text(page)
+            turned = is_turned(page)
+            text = "" if turned else page_text(page)  # a drawing of a turned page can be read
             total += reading_size(text)
             if total > max_characters:
                 return {"problem": "too_long"}
-            if is_scan(raw, text):
+            if turned or is_scan(raw, text):
                 scanned.append(number)
-            some, these = large_lines(page, number)
+            some, these = ([], []) if turned else large_lines(page, number)
             lines += some
             sizes += these
             texts.append(text)

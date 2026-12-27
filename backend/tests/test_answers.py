@@ -394,6 +394,37 @@ def test_only_totals_from_a_quoted_amount_are_allowed(small_handbook, asked, ans
     assert (not [d for d in found if d != "$45"]) == accepted
 
 
+@pytest.mark.parametrize(
+    ("asked", "answer", "accepted"),
+    [
+        ("I have three kids and each needs $120 glasses", "3 x $20 is $60 in all.", True),
+        ("Three kids, 120 dollar glasses each", "$360 minus $300 is $60.", True),
+        ("My twins picked $150 frames", "2 x $50 is $100. That is 100 dollars.", True),
+        ("One pair is $110 and the other $150", "$10 plus $50 is $60 in all.", True),
+        ("Me and my 2 kids each want $120 glasses", "3 x $20 is $60 in all.", True),
+        ("Mis 3 hijos necesitan lentes de $120", "Pagarías 60 dólares en total.", True),
+        # A wrong sum is refused however it is written.
+        ("I have three kids and each needs $120 glasses", "You pay $80 in all.", False),
+        ("I have three kids and each needs $120 glasses", "You pay 80 dollars in all.", False),
+        ("One pair is $110 and the other $150", "You pay $70 in all.", False),
+    ],
+)
+def test_a_total_after_an_allowance_is_worked_out_by_code(small_handbook, asked, answer, accepted):
+    """Three kids' $120 glasses were refused, or slipped past the check as "60 dollars"."""
+    quote = "Use a $100 allowance toward eyeglasses"
+    found = unsupported_details(answer, small_handbook, Known(member=asked), [quote])
+    assert (found == []) == accepted
+
+
+def test_two_quoted_amounts_are_added_only_for_a_pdf(small_handbook):
+    """Rent and a late fee add up. The handbook's allowances are for glasses or contacts."""
+    quotes = ["The rent is $950 a month", "A late fee of $35 is added"]
+    own = Known(add_quoted=True)
+    assert unsupported_details("You owe $985.", small_handbook, own, quotes) == []
+    assert unsupported_details("You owe $1,020.", small_handbook, own, quotes) == ["$1,020"]
+    assert unsupported_details("You owe $985.", small_handbook, Known(), quotes) == ["$985"]
+
+
 def test_a_typed_date_still_needs_a_quote():
     """With no photo read, the model must quote the handbook, or its first draft always fails."""
     typed = MemberLetter(letter_type=DENIAL, letter_date=date(2026, 12, 1))

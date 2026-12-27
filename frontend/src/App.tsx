@@ -51,6 +51,7 @@ import { hush } from "./lib/speech";
 import { answerText, codeOf, longDate, nameOf, say, sayError, withoutMarkers } from "./lib/text";
 import { jobForVoice, runTool } from "./lib/tools";
 import { useChats } from "./lib/useChats";
+import { yesOrNo } from "./lib/yesno";
 
 // PDF.js is large, so it loads after the conversation is on screen.
 const Handbook = lazy(() => import("./components/Handbook").then((m) => ({ default: m.Handbook })));
@@ -59,9 +60,6 @@ const Handbook = lazy(() => import("./components/Handbook").then((m) => ({ defau
 const FIRST_PAGE: PageTarget = { pdfPage: 1 };
 /** The longest a spoken answer waits for Nora's voice before it is shown anyway. */
 const VOICE_WAIT_MS = 3000;
-/** A typed reply that means the same as pressing a button. Anything longer is a question. */
-const YES = /^(yes|yes please|yes, please)[.!]?$/i;
-const NO = /^(no|no thanks|no, thanks|no thank you)[.!]?$/i;
 
 /** The page and sentence behind the first due date on a card. */
 const ruleOf = (card?: DeadlineCard | null): PageTarget | undefined => {
@@ -460,9 +458,10 @@ export default function App({ onSignOut, startUploading }: Props) {
     if (!text || busy) return;
     const id = active.id;
     const waiting = messages.at(-1);
-    if (waiting?.job?.state === "waiting" && !waiting.settled && (YES.test(text) || NO.test(text))) {
+    const said = yesOrNo(text);
+    if (said && waiting?.job?.state === "waiting" && !waiting.settled) {
       change(id, { draft: "" });
-      return replyToJob(waiting, YES.test(text) ? "yes" : "no");
+      return replyToJob(waiting, said);
     }
     const history = toHistory(messages);
     change(id, { draft: "" });

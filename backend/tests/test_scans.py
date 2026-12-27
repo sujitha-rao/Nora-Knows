@@ -73,6 +73,38 @@ def test_a_scanners_stamp_does_not_hide_a_scan():
     assert list(worker.read(stamped, 100, 10_000, 20)["scans"]) == [1, 2]
 
 
+@pytest.mark.parametrize("turn", [90, 180, 270])
+def test_a_page_with_turned_words_is_read_from_a_drawing(turn):
+    """Words on their side or upside down come out as loose letters, so the model reads those."""
+
+    def lay_down(page) -> None:
+        """Draw the lease turned on ordinary paper."""
+        page.translate(300, 400)
+        page.rotate(turn)
+        for row in range(6):
+            page.drawString(-200, -18 * row, uploads.RENT)
+
+    found = worker.read(uploads.pdf([], [uploads.NOTICE], extra=lay_down), 100, 10_000, 20)
+    assert list(found["scans"]) == [1] and found["pages"][0] == ""
+    assert uploads.NOTICE in found["pages"][1]
+
+
+def test_a_slanted_watermark_does_not_turn_a_page():
+    """A few words across a page must not cost a drawing, or hide the ordinary text."""
+
+    def watermark(page) -> None:
+        """Print one word from corner to corner, and a stamp up the margin."""
+        page.saveState()
+        page.rotate(45)
+        page.drawString(300, 100, "DRAFT")
+        page.restoreState()
+        page.rotate(90)
+        page.drawString(100, -20, "Stamp 12")
+
+    found = worker.read(uploads.pdf([uploads.RENT], extra=watermark), 100, 10_000, 20)
+    assert found["scans"] == {} and uploads.RENT in found["pages"][0]
+
+
 def test_print_nobody_can_see_is_wiped_out():
     """A model can read print of 2 points or almost white print, so it must not get any."""
 

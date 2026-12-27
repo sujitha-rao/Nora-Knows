@@ -55,7 +55,7 @@ test("a typed yes counts, a no drafts nothing, and a change asks again", async (
   await expect(page.locator(".appeal textarea")).toHaveCount(0);
   await ask(page, `Help me fight this denial. The letter is dated ${inDays(-10)}`);
   await expect(page.locator(".confirm")).toHaveCount(3);
-  await ask(page, "yes");
+  await ask(page, "Sí"); // any of Nora's languages will do
   await expect(page.getByText("Your draft is ready.")).toBeVisible();
 });
 

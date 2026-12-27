@@ -141,10 +141,10 @@ class AnswerEngine:
                             check_support,
                             early,
                         )
-            except (AssistantError, TimeoutError):
+            except Exception as error:  # whatever broke, someone in danger still gets help
                 if not danger:
                     raise
-                log.error("crisis_help_without_model")
+                log.error("crisis_help_without_model type=%s", type(error).__name__)
                 answer = get_help(danger, language)
             if danger and answer.status != Status.EMERGENCY:
                 if answer.job or not answer.verified:

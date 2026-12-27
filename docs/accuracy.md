@@ -78,7 +78,7 @@ The judge's average covers only the cases that failed the code's check. [Observa
 | Menu of classes, cells of several lines and no borders, rows | **0 of 5** | 5 of 5 | 5 of 5 | 5 of 5 |
 | Two columns stored in the wrong order, sentences | **0 of 12** | 12 of 12 | 12 of 12 | 12 of 12 |
 
-Docling is better on the last two. There, Nora's reader mixes the lines of neighboring cells and columns, so a quote can only cover one line at a time. Her scans come out right because a model copies them, for 1 to 3 cents a page. Docling isn't part of Nora: it brings over a gigabyte of packages and models. It is the first thing to try if layouts like these matter.
+Docling is better on the last two. There, Nora's reader mixes the lines of neighboring cells and columns, so a quote can only cover one line at a time. Her scans come out right because a model copies them, for 1 to 3 cents a page. Docling isn't part of Nora: it brings over a gigabyte of packages and models. It was also tried in Nora's place on six PDFs like the last two, four of them new, with 26 questions asked twice. Nora's own reader led to 52 right answers of 52, and Docling to 47: it put two columns of offices together, so nobody could tell which phone number was whose. Its quotes were tidier, though. With Nora's reader, 40 of 85 quotes mixed in words from the cell or column beside them. With Docling, 8 of 80 did, and with the same pages read as scans, none of 64.
 
 ### How the tests are marked
 
