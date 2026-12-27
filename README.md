@@ -5,7 +5,7 @@ A health plan handbook has 61 pages, and the one line you need is in there somew
 <!-- DEMO VIDEO: replace the line below with **▶ [Watch the demo](your link)** once it is recorded. -->
 **▶ Demo video:** coming soon
 
-[Run it](#run-it) · [How it works](#how-an-answer-earns-its-place) · [Scores](#the-scores-misses-included) · [Assignment checklist](#where-to-find-what-the-assignment-asks-for) · [![CI status on the main branch](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml)
+[Report card](#noras-report-card) · [How it works](#how-it-works) · [Run it](#run-it) · [Look inside](#look-inside) · [![CI status on the main branch](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml)
 
 ![Clip: someone asks how to get a ride to the doctor. Nora's answer appears with two numbered markers, while the same sentences are highlighted on page 34 of the handbook beside it](docs/images/ask.gif)
 
@@ -28,25 +28,58 @@ That is Nora's rule, so this page follows it too. **Click a yellow number to ope
 
 She also answers in 15 languages, notices when an appointment means you should book a free ride, and says so when the handbook has no answer. [See everything she can do](docs/features.md).
 
-<sub>The clips show the real app with made-up details. Only the waiting is cut short.</sub>
+<sub>The clips show the real app with made-up details.</sub>
 
-## How an answer earns its place
+## Nora's report card
+
+| 14 of 15 | 31 of 31 | 28 of 28 | 3.6 seconds | 0.6 cents |
+| :---: | :---: | :---: | :---: | :---: |
+| new questions answered right | wrong sentences caught | questions about uploaded PDFs right | for a typical answer | for an average answer |
+
+She was tested with real calls to the models, on December 25, 2026. Code marks every answer against the facts, the page and the quote.
+
+| What was tested | Score | What it shows |
+| --- | --- | --- |
+| Questions she had never been tuned on | **14 of 15** | The miss left out the word "household". An AI judge, the second marker, accepted it |
+| Questions also used for tuning | **83 of 84** | Nothing broke. The miss gave both dates, but cited page 45 without page 44 |
+| Photos of made-up letters | **21 of 21** | Seven kinds of letter, all read correctly |
+| Uploaded PDFs | **28 of 28** | A lease, a two-column report, a guide with tables, and one with hidden orders to the AI |
+| Heads-ups and agent jobs, never tuned on | **8 of 9** | The miss gave the advice in the answer, not as a heads-up |
+| Right and wrong sentences, for the sentence check | **60 of 62** | All 31 wrong ones were caught, one with too mild a label. 1 of 31 right ones was doubted |
+| Speed, over 99 questions | **95% within 8.8 seconds** | Half came within 3.6. An appeal takes up to about 20 |
+
+**She got better at not leaving things out.** On questions kept apart for testing, she went from missing 14 of 99 important facts, such as a cost or a condition, to missing 3. An AI model marks this one, so it is a close estimate.
+
+**The code is tested too.** More than 700 automated tests cover the server, the page and full visits in a real browser, and none of them calls OpenAI.
+
+**What the marks don't say.** These are small samples, and answers vary from run to run. The PDF questions were written along with the feature, so real documents will be harder. She can still misread a real quote, and she isn't ready for real health records.
+
+[Every failure](docs/test-report.md) · [How the tests stay fair](docs/accuracy.md) · [What she can't do yet](docs/limitations.md)
+
+## How it works
 
 ```mermaid
-flowchart LR
-  Q(["Type, talk or<br/>show a letter"]) --> M["GPT-6.2 Sol reads<br/>the whole handbook"]
-  M --> C{"Code: is every<br/>quote real?"}
-  C -->|yes| S{"GPT-6 Luna: does it<br/>back up the sentence?"}
-  S -->|yes| A(["Answer, with<br/>its proof"])
-  C -->|"no, once"| M
-  S -->|"no, once"| M
-  classDef person fill:#4a2560,stroke:#8b7a99,color:#ffffff
+flowchart TB
+  U(["React page<br/>type, talk, show a letter<br/>or upload a PDF"]) --> F["FastAPI server"]
+  F -->|a question| A["Answer engine<br/>reads the whole<br/>handbook"]
+  F -->|an appeal or<br/>appointment| J["LangGraph agent<br/>picks each step, stops<br/>for your yes"]
+  F -->|your own PDF| G["Upload engine<br/>never sees<br/>the handbook"]
+  A --> C
+  J --> C
+  G --> C
+  C["Code check<br/>is every quote real?"] --> S["GPT-6 Luna check<br/>does it back up<br/>the sentence?"]
+  S --> O(["Answer, with its proof"])
+  classDef member fill:#4a2560,stroke:#8b7a99,color:#ffffff
   classDef model fill:#e6daf0,stroke:#653283,color:#2a1838
-  class Q,A person
-  class M,C,S model
+  classDef code fill:#f7f4fa,stroke:#8b7a99,color:#2a1838
+  class U,O member
+  class A,J,G,S model
+  class F,C code
 ```
 
-She gets one more try, not two. After that, an answer with a made-up quote is withheld, and so is anything the second model says the handbook contradicts. If that model can't be reached, an answer about a deadline, a cost or coverage gives way to the handbook's own words.
+Plum is you, lilac is AI, and white is plain code. GPT-6.2 Sol does the reading and writing on all three paths. GPT-Live-1.2 handles voice, and gets its facts from the same paths. [Every model and its job](#models)
+
+When a check fails, she gets one more try. After that, an answer with a made-up quote is withheld, and so is anything the second model says the handbook contradicts. If that model can't be reached, an answer about a deadline, a cost or coverage gives way to the handbook's own words.
 
 Three choices worth arguing about:
 
@@ -54,20 +87,7 @@ Three choices worth arguing about:
 2. **One agent, not a team.** Questions always take the same steps, so plain code runs them. Only appeals and appointments need an agent that picks its next step.
 3. **Models read, code decides.** Dates, quotes and what happens after a failed check are never left to a model.
 
-[The full design and the reasons behind it](docs/design.md)
-
-## The scores, misses included
-
-From one full run on December 25, 2026. These are small samples, and answers vary from run to run.
-
-| Result | What it measures |
-| --- | --- |
-| **14 of 15** | questions she had never been tuned on, by code's strict check. The AI judge accepted the wording of the miss |
-| **21 of 21** | photos of made-up letters read correctly |
-| **3.6 seconds** | for half the answers. 95% came within 8.8 |
-| **0.6 cents** | for an average answer |
-
-She can still misread a real quote or leave something out, and she isn't ready for real health records. See [every failure](docs/test-report.md), [how the tests stay fair](docs/accuracy.md) and [what she can't do yet](docs/limitations.md).
+[Every part, the check step by step, and the reasons behind it](docs/design.md)
 
 ## Run it
 
@@ -88,21 +108,36 @@ Paste your key into `.env`, which Git ignores. Then save the [handbook PDF](http
 
 Open <http://localhost:8000>, press **Try the demo**, and ask "My contact lenses cost $200. How much would I pay?" The [setup guide](docs/setup.md) covers VS Code, accounts and other models.
 
-## Where to find what the assignment asks for
+## Models
 
-| Asked for | Where it is |
+All are from OpenAI, and each one is a setting in `.env`. When Nora starts, she checks that your key can use them.
+
+| Setting | Usual model | Used for |
+| --- | --- | --- |
+| `NORA_ANSWER_MODEL` | `gpt-6.2-sol` | Typed answers and appeal letters |
+| `NORA_VISION_MODEL` | `gpt-6.2-sol` | Reading photos of letters |
+| `NORA_SUPPORT_MODEL` | `gpt-6-luna` | Comparing each sentence with its quote |
+| `NORA_LIVE_MODEL` | `gpt-live-1.2` | Voice and camera |
+| `NORA_LIVE_BACKEND_MODEL` | `gpt-6-luna` | Choosing tools during a call |
+| `NORA_JUDGE_MODEL` | `gpt-6.2-astra` | Reviewing failed accuracy checks only |
+
+Older models work for answers too. See the [setup guide](docs/setup.md#models).
+
+## Look inside
+
+| Curious about | Open |
 | --- | --- |
-| Reading a complex PDF | [`handbook/`](backend/nora/handbook) turns pages, tables and charts into text that can be searched and quoted |
-| Context-aware conversation | [`answers/`](backend/nora/answers) for questions, [the agent](docs/agent.md) for appeals and appointments |
-| Modular, maintainable code | [Where things are](docs/design.md#where-things-are) and [how to contribute](CONTRIBUTING.md) |
-| Unit, integration and end-to-end tests | [Tests and accuracy](docs/accuracy.md), run by [GitHub Actions](.github/workflows/ci.yml) without calling OpenAI |
-| Logging and error handling | [Observability](docs/observability.md) and [when something breaks](docs/operations.md#when-something-breaks) |
-| Security and privacy, with GDPR | [Privacy and security](docs/privacy-and-security.md) |
-| Deployment and maintenance | [Operations](docs/operations.md), with Docker |
+| How a PDF becomes text she can quote | [`handbook/`](backend/nora/handbook), which reads pages, tables and charts |
+| How she answers, and follows the conversation | [`answers/`](backend/nora/answers) |
+| How she handles an appeal, step by step | [The LangGraph agent](docs/agent.md) |
+| How private details stay private | [Privacy and security](docs/privacy-and-security.md), and what real health records would need |
+| How to watch her think, step by step | [Observability](docs/observability.md) |
+| How to put her online and keep her running | [Operations](docs/operations.md), with Docker |
+| How to ask her from Claude or ChatGPT | [Nora for other AI apps](docs/ai-apps.md) |
+| Where everything lives, and how to join in | [The code map](docs/design.md#where-things-are) and [Contributing](CONTRIBUTING.md) |
 
-<a name="models"></a>
-**Built with** OpenAI GPT-6.2 Sol (answers and letters), GPT-6 Luna (sentence check) and GPT-Live-1.2 (voice and camera), LangGraph, FastAPI, React, TypeScript, PDF.js and MCP. Every model is [a setting](docs/setup.md#models).
+**Built with** LangGraph, FastAPI, React, TypeScript, PDF.js, MCP and Docker. See the [full tech stack](docs/design.md#tech-stack).
 
 ---
 
-<sub>An independent demo by Sujitha Suresh Rao. It is not run by Aetna, and it is not legal or medical advice. Please use made-up details only. The code is under the [MIT License](LICENSE), which does not cover Aetna's handbook or the parts of it seen in the pictures.</sub>
+<sub>An independent project by Sujitha Suresh Rao. It is not run by Aetna, and it is not legal or medical advice. Please use made-up details only. The code is under the [MIT License](LICENSE), which does not cover Aetna's handbook or the parts of it seen in the pictures.</sub>
