@@ -1,6 +1,6 @@
 /** Asking about a PDF of one's own, in a real browser with a scripted OpenAI. */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 
 /** A small PDF with some lines on each page, built by hand so no file has to be kept here. */
 function pdf(...pages: string[][]): Buffer {
@@ -141,16 +141,23 @@ test("files that can't be used say why, and another can be tried", async ({ page
 
 test("a PDF the server has forgotten is read again without a fuss", async ({ page }) => {
   let id = "";
-  page.on("response", async (r) => {
-    // Only the first upload counts, and the last line of its reply is the result.
-    if (!id && r.url().endsWith("/api/document") && r.ok()) id = JSON.parse((await r.text()).trim().split("\n").at(-1)!).result.id;
-  });
+  // Fetched here and then passed on, because the browser may drop a reply before a test can read it.
+  // Only the first upload counts, and the last line of its reply is the result.
+  const first = async (route: Route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    id = JSON.parse(body.trim().split("\n").at(-1)!).result.id;
+    await route.fulfill({ response, body });
+  };
+  await page.route("**/api/document", first, { times: 1 });
   await upload(page);
   await expect(page.getByText("I've read your PDF.")).toBeVisible();
   await expect.poll(() => id).not.toBe("");
   expect((await page.request.delete(`/api/document/${id}`)).status()).toBe(204);
   await ask(page, "What is the rent?");
   await expect(page.getByText("The rent is $950 a month.").first()).toBeVisible();
+  // The PDF itself has the same words, so this is what shows that Nora answered.
+  await expect(page.getByText("quote checked against your PDF")).toBeVisible();
 });
 
 test("a scan is read, and its quote is marked where the words are in the picture", async ({ page }) => {
