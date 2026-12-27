@@ -11,6 +11,7 @@ Nora is a demo. Use made-up letters. Handling real members' health information w
 | Questions from Claude or ChatGPT, if you connect one | Not stored or logged | As above. That app also sees the question and the answer, and its own privacy terms apply |
 | Letter photos | Held in memory, never written to disk, stripped of hidden data such as location, then dropped | Sent with `store: false` |
 | An uploaded PDF | The file is dropped as soon as it is read. Only its text is kept, in memory, for the browser that sent it. It is deleted on sign-out, when its chat is deleted, after an hour without a question, or when Nora restarts. Its name is never sent, and its words are never logged or traced, even with `NORA_TRACE_CONTENT` on | The whole text is sent with each question, with `store: false`. It is reused from OpenAI's prompt cache for about 30 minutes |
+| Scanned pages of an uploaded PDF | A picture of each is drawn in memory, read once and dropped. Its words are then kept like the rest of the text | The picture is sent once with `store: false`. After that, only the words are sent |
 | A chat about an uploaded PDF | Never stored, and never kept on the device | The last ten messages are sent with each question |
 | Reason for an appeal | Not stored or logged | Sent with `store: false`. Name, member ID and phone are left as blanks and never asked for |
 | Appeal letter after editing | Never sent back | Never sent |
@@ -35,8 +36,10 @@ OpenAI says it doesn't train on API data by default. It may keep abuse-monitorin
 - Text in the handbook, letters and messages is treated as information, not instructions. Tools can only look things up, calculate or draft.
 - Model text is shown as plain text, never as HTML, under a strict content security policy.
 - Uploads are limited to 8 MB and cut off as soon as they pass it. They are re-encoded, and refused unless they are JPEG, PNG or WebP.
-- An uploaded PDF is limited to 20 MB, 100 pages and about 100,000 tokens. It is read in a separate process that isn't given the API key and is stopped after 20 seconds, two at a time. On Linux it also has a memory limit.
+- An uploaded PDF is limited to 20 MB, 100 pages and about 100,000 tokens. It is read in a separate process that isn't given the API key and is stopped after 20 seconds, two at a time. On Linux it also has a memory limit. Tests feed it files made for the two known flaws below, and check that it is stopped and that the next PDF is still read.
+- **Uploads are off on a hosted copy** unless its owner sets `NORA_UPLOADS=true`. [Operations](operations.md#deploy) has a locked-down way to run the container, for when they do.
 - Text in an uploaded PDF can't give Nora orders. It sits between random marks it can't guess, print under 4 points or off the page is dropped, and the answer has no tools to misuse. Links and phone numbers from it can't be tapped.
+- Scanned pages get the same care. Very small and very pale print is wiped from the picture before the model sees it, the model that copies the words has no tools and never sees a question, and what it copies is checked, marked and treated like any other text of the PDF.
 - An uploaded PDF can be reached only from the sign-in that sent it. Someone else gets the same reply as for one that doesn't exist.
 - Uploads are limited to 10 an hour, may use at most half of the daily cap, and are refused by the server for the public demo account on a hosted copy.
 - Questions, letters and live sessions are rate-limited, and a daily cap limits total spending ($5 unless changed).
@@ -64,7 +67,9 @@ OpenAI says it doesn't train on API data by default. It may keep abuse-monitorin
 - Dates and chats saved on a device aren't encrypted. Someone who can use that browser could find them without signing in.
 - There is no password reset and no second step at sign-in.
 - Hidden orders in an uploaded PDF are tested with made-up examples only. A new trick could still change how an answer is worded. The worst it could reach is that person's own chat about that PDF.
-- White text, or text behind a picture, is still read, though a person can't see it.
-- The library that reads PDFs has two known flaws without a fixed release (CVE-2026-148942 and CVE-2026-152864, checked on December 24, 2026). The separate process and its limits are there to contain them.
+- White text, or text behind a picture, is still read, though a person can't see it. In a scan, tiny print packed into a solid block could still get past the wipe.
+- A quote from a scan is checked against the words a model copied from the picture, not against the picture itself. If it misread a number, the quote has the same mistake. The page is shown beside the answer, so the person can compare.
+- The library that reads PDFs, `pdfminer.six`, has two known flaws without a fixed release: [CVE-2026-148942](https://www.cve.org/CVERecord?id=CVE-2026-148942), where a file that points at itself is read forever, and [CVE-2026-152864](https://www.cve.org/CVERecord?id=CVE-2026-152864), where a small packed file takes very long to unpack. Checked on December 26, 2026. Both waste time and can't take data by themselves. The separate process, its limits and hosted copies without uploads are there to contain them.
+- That process has no key, but it isn't cut off from the network. Scanned pages are drawn there by PDFium, the PDF engine of Chrome. It is written in C++, where a new flaw could do more harm than a slow file.
 - Someone may upload private records despite the warning. Nora can't tell.
 - Spoken answers can paraphrase. The checked wording and dates are on screen.

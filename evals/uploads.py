@@ -1,6 +1,7 @@
 """Score answers about uploaded PDFs on real OpenAI calls.
 
-python evals/uploads.py          asks every question in uploads.yaml (about 7 cents)
+python evals/uploads.py          asks uploads.yaml and hard_uploads.yaml (about 80 cents)
+python evals/uploads.py --lease FILE   only saves a scan of the made-up lease. Free
 python evals/uploads.py --size   times questions about a PDF at the size limit (about 40 cents)
 
 Every PDF is made up and drawn here, so no real document is needed. Each goes through the same
@@ -15,11 +16,13 @@ from io import BytesIO
 from pathlib import Path
 
 import yaml
+from hard_pdfs import all_hard, scanned
 from nora.answers.schemas import Turn
 from nora.config import get_settings
 from nora.documents.engine import DocumentEngine
 from nora.documents.limits import Limits
 from nora.documents.reader import Reader
+from nora.documents.scans import ScanReader
 from nora.documents.store import Document, Documents
 from nora.openai_client import make_client
 from nora.spending import Budget
@@ -36,10 +39,9 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
-from run import grade
+from run import AT_ONCE, Problem, grade, measures, quotes_verdict, row, show, timed
 
 HERE = Path(__file__).parent
-AT_ONCE = 5  # requests in flight, to stay under the rate limit
 STYLES = getSampleStyleSheet()
 
 LEASE = [
@@ -145,15 +147,15 @@ def long_pdf(pages: int, size: int) -> bytes:
         while used < size // pages - 300:  # signs count for more than letters
             lines.append(_filler(rng) + " " + _filler(rng))
             used += len(lines[-1]) + 1
-        for row, line in enumerate(lines):
-            page.drawString(40, 765 - 9 * row, line)
+        for place, line in enumerate(lines):
+            page.drawString(40, 765 - 9 * place, line)
         page.showPage()
     page.save()
     return out.getvalue()
 
 
 def documents() -> dict[str, bytes]:
-    """Every made-up PDF, by the name uploads.yaml uses."""
+    """Every made-up PDF, by the name the questions use. A name with _scan is only pictures."""
     columns = " ".join(["The bakery thanks its customers for another good year."] * 14)
     report = [[title, *lines, columns] for title, *lines in REPORT]
     manual = [
@@ -163,53 +165,88 @@ def documents() -> dict[str, bytes]:
         Paragraph("Looking after your heater", STYLES["Heading1"]),
         _table(CARE),
     ]
-    return {
+    trap = _draw(_written(TRAP))
+    return {name: hard.data for name, hard in all_hard().items()} | {
         "lease": _draw(_written(LEASE, PageBreak)),
         "report": _draw(_written(report), columns=2),
         "manual": _draw(manual),
-        "trap": _draw(_written(TRAP)),
+        "trap": trap,
+        "trap_scan": scanned(trap),
     }
 
 
-async def opened(reader: Reader, data: bytes) -> Document:
+def _limits(settings) -> Limits:
+    """The limits a server has."""
+    return Limits(
+        settings.max_pdf_pages,
+        settings.max_pdf_characters,
+        settings.pdf_seconds,
+        settings.max_scanned_pages,
+    )
+
+
+async def opened(reader: Reader, data: bytes, scans: ScanReader | None = None) -> Document:
     """Read a PDF just as the server does."""
-    pages, _ = await reader.read(data)
+    pages, _ = await reader.read(data, scans)
     return Documents(3600).add("evals", pages)
 
 
-async def score(client, settings, reader: Reader) -> bool:
-    """Ask every question, print what went wrong, and say whether all passed."""
-    ready = {name: await opened(reader, data) for name, data in documents().items()}
-    cases = yaml.safe_load((HERE / "uploads.yaml").read_text())
-    gate, budget = asyncio.Semaphore(AT_ONCE), Budget(settings)
-    engine = DocumentEngine(client, settings, budget)
+def _each(cases: list[dict]) -> list[dict]:
+    """Ask the hard questions twice: about the PDF, and about the scan of it."""
+    return [case | {"pdf": case["pdf"] + kind} for kind in ("", "_scan") for case in cases]
 
-    async def one(case: dict) -> tuple[dict, list[str], str, float]:
+
+async def ask_uploads(client, settings, file: str, judge_quotes: bool = False) -> list[dict]:
+    """Ask every question in a file about its PDF, and grade the answers with code."""
+    cases = yaml.safe_load((HERE / file).read_text())
+    if file == "hard_uploads.yaml":
+        cases = _each(cases)
+    drawn, reader, reading = documents(), Reader(_limits(settings)), Budget(settings)
+    scans = ScanReader(client, settings, reading)
+    ready = {}
+    for name in dict.fromkeys(case["pdf"] for case in cases):
+        ready[name] = await opened(reader, drawn[name], scans)
+    if reading.spent:
+        print(f"Reading the scans for {file} cost ${reading.spent:.3f}")
+    gate = asyncio.Semaphore(AT_ONCE)
+
+    async def one(case: dict) -> dict:
         """Ask one question and grade the answer."""
+        name, budget = f"{case['pdf']}: {case['q']}", Budget(settings)
+        engine = DocumentEngine(client, settings, budget)
         history = [Turn(**turn) for turn in case.get("history", [])]
-        async with gate:
-            started = time.perf_counter()
-            try:
-                answer = await engine.ask(ready[case["pdf"]], case["q"], history)
-            except Exception as error:
-                return case, [repr(error)], "", time.perf_counter() - started
-            seconds = time.perf_counter() - started
-        return case, [p.text for p in grade(case, answer)], answer.answer, seconds
+        answer, seconds = await timed(
+            gate, lambda: engine.ask(ready[case["pdf"]], case["q"], history)
+        )
+        if isinstance(answer, Exception):
+            return row(name, seconds, [Problem(repr(answer), certain=True)], None)
+        found = row(name, seconds, grade(case, answer), answer.model_dump(mode="json"))
+        found["cost"] = round(budget.spent, 6)
+        found["measures"] = measures(case, answer)
+        if judge_quotes:
+            found["quotes"] = await quotes_verdict(
+                gate, client, settings, ready[case["pdf"]].pages, case, answer
+            )
+        return found
 
-    results = await asyncio.gather(*(one(case) for case in cases))
-    for case, problems, answer, _ in results:
-        if problems:
-            print(f"FAIL {case['pdf']}: {case['q']}\n  {problems}\n  {answer}")
-    waits = sorted(seconds for *_, seconds in results)
-    passed = sum(not problems for _, problems, *_ in results)
-    print(f"{passed} of {len(results)} passed, ${budget.spent:.3f}")
-    print(f"typical wait {waits[len(waits) // 2]:.1f} s, longest {waits[-1]:.1f} s")
-    return passed == len(results)
+    return await asyncio.gather(*(one(case) for case in cases))
 
 
-async def measure(client, settings, reader: Reader) -> bool:
+async def score(client, settings) -> bool:
+    """Ask both files of questions, and say whether all passed."""
+    good = True
+    for file in ("uploads.yaml", "hard_uploads.yaml"):
+        rows = await ask_uploads(client, settings, file)
+        show(file, rows)
+        print(f"${sum(r.get('cost', 0) for r in rows):.3f} for the answers")
+        good &= not any(r["wrong"] for r in rows)
+    return good
+
+
+async def measure(client, settings) -> bool:
     """Time the first question about the largest PDF allowed, and the ones after it."""
     started = time.perf_counter()
+    reader = Reader(_limits(settings))
     document = await opened(reader, long_pdf(settings.max_pdf_pages, settings.max_pdf_characters))
     letters = sum(len(p.text) for p in document.pages.pages)
     print(f"read {letters:,} characters in {time.perf_counter() - started:.1f} s")
@@ -234,11 +271,13 @@ async def main() -> None:
     """Run what was asked for, and end with an error if anything failed."""
     settings = get_settings()
     client = make_client(settings)
-    limits = Limits(settings.max_pdf_pages, settings.max_pdf_characters, settings.pdf_seconds)
     work = measure if "--size" in sys.argv[1:] else score
-    if not await work(client, settings, Reader(limits)):
+    if not await work(client, settings):
         sys.exit(1)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    if "--lease" in sys.argv[1:-1]:
+        Path(sys.argv[-1]).write_bytes(scanned(documents()["lease"]))
+    else:
+        asyncio.run(main())

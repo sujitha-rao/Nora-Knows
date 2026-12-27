@@ -179,7 +179,11 @@
  "That file isn't a PDF. Please choose a PDF.",
  "This PDF is locked with a password. Please upload a copy that opens without one.",
  "I couldn't open this PDF. It may be damaged. Please try saving it again.",
- "This PDF is a scan or pictures, so I can't read its words yet.",
+ "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.",
+ "This PDF has {pages} scanned pages. I can read up to {n} of those.",
+ "A scanned page in this PDF has more words than I can read at once.",
+ "Nora could not read a scanned page. Please try again.",
+ "Uploading PDFs is switched off on this copy of Nora.",
  "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.",
  "This PDF takes too long to read. Please try a shorter or simpler one.",
  "This PDF has {pages} pages. I can read up to {n}.",
@@ -195,5 +199,6 @@
  "1 quote checked against your PDF",
  "{n} quotes checked against your PDF",
  "I've read your PDF. What would you like to know? I'll answer only from this document.",
- "I couldn't read these pages, because they are pictures: {list}."
+ "I couldn't read these pages, because they are pictures: {list}.",
+ "I read these pages from pictures, so check important numbers on the page: {list}."
 ]

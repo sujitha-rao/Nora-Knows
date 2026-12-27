@@ -195,6 +195,11 @@ def about_letter(letter: MemberLetter | None, card: DeadlineCard | None) -> str:
         lines.append("It was decided in the member's favor.")
     if letter.reading:
         lines.append(f"What the app read in the photo: {letter.reading}")
+    else:  # without this, the first draft leaves out the quote that every answer needs
+        lines.append(
+            "No photo was read, so from_letter can't be used. Quote the handbook's rule, even for "
+            "a due date below."
+        )
     if card and card.deadlines and not letter.favorable:
         lines.append(f"Due dates worked out by the app:\n{in_words(card)}")
     return "<member_letter>\n" + "\n".join(lines) + "\n</member_letter>\n\n"

@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useRef, useState, type DragEvent } from "react";
 import { MemberContext } from "../lib/member";
-import { MAX_MB, MAX_PAGES, whyNot } from "../lib/pdf";
+import { MAX_MB, MAX_PAGES, MAX_SCANS, whyNot } from "../lib/pdf";
 import { sayError } from "../lib/text";
 import { Icon } from "./Icon";
 
@@ -13,9 +13,9 @@ interface ModeProps {
 
 /** Two choices at the top of an empty chat. Once a chat has begun, it stays with its document. */
 export function ModePicker({ uploading, onPick }: ModeProps) {
-  const { shared, uploads } = useContext(MemberContext);
-  // Switched off for everyone. The demo account still sees it, with the reason it can't be used.
-  if (!uploads && !shared) return null;
+  const { shared, uploads, offered } = useContext(MemberContext);
+  // Hidden where it is switched off. Where only the demo account can't use it, that account is told why.
+  if (!uploads && !(shared && offered)) return null;
   return (
     <div className="modes" role="group" aria-label="What to ask about">
       <button aria-pressed={!uploading} onClick={() => onPick(false)}>
@@ -105,7 +105,7 @@ export function UploadPanel({ language, onFile }: PanelProps) {
                   Choose a PDF
                 </button>
                 <p>
-                  or drop it here. Up to {MAX_PAGES} pages and {MAX_MB} MB, with words that can be selected.
+                  or drop it here. Up to {MAX_PAGES} pages and {MAX_MB} MB. Up to {MAX_SCANS} pages can be scans, which take a little longer.
                 </p>
               </>
             )}
@@ -117,8 +117,8 @@ export function UploadPanel({ language, onFile }: PanelProps) {
           )}
           <ul className="fine">
             <li>
-              <strong>Don't upload private health, bank or ID records.</strong> This is a demo, and the words of your PDF go
-              to OpenAI to answer you.
+              <strong>Don't upload private health, bank or ID records.</strong> This is a demo. The words of your PDF, and
+              pictures of any scanned pages, go to OpenAI.
             </li>
             <li>
               Nora's server keeps only the words, in memory. They are deleted when you delete the chat or sign out, or after an

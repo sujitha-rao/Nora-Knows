@@ -6,6 +6,7 @@ import httpx2
 import openai
 import pytest
 from nora.answers.engine import ASK_DATE, AnswerEngine
+from nora.answers.prompts import about_letter
 from nora.answers.schemas import Language, MemberLetter, Passage, Turn
 from nora.answers.verify import Known, check, unsupported_details, without_markers
 from nora.handbook.models import Handbook, Page
@@ -391,3 +392,11 @@ def test_only_totals_from_a_quoted_amount_are_allowed(small_handbook, asked, ans
     found = unsupported_details(answer, small_handbook, Known(member=asked), ["up to $45 a month"])
     # $45 itself is not in the small handbook, so leave it out.
     assert (not [d for d in found if d != "$45"]) == accepted
+
+
+def test_a_typed_date_still_needs_a_quote():
+    """With no photo read, the model must quote the handbook, or its first draft always fails."""
+    typed = MemberLetter(letter_type=DENIAL, letter_date=date(2026, 12, 1))
+    assert "from_letter can't be used" in about_letter(typed, None)
+    read = typed.model_copy(update={"reading": "Therapy stopped."})
+    assert "from_letter can't be used" not in about_letter(read, None)

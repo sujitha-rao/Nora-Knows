@@ -32,6 +32,29 @@ const LEASE = pdf(
   ["Ending it", "Either side may end this lease with 60 days written notice."],
 );
 
+/** One page that is only a picture: a grey square, as large as the page. */
+const SCAN = Buffer.from(
+  ((): string => {
+    const objects = [
+      "<</Type/Catalog/Pages 2 0 R>>",
+      "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+      "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</XObject<</P 5 0 R>>>>/Contents 4 0 R>>",
+      "<</Length 26>>stream\n612 0 0 792 0 0 cm /P Do  \nendstream",
+      "<</Type/XObject/Subtype/Image/Width 1/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/Length 1>>stream\n\xee\nendstream",
+    ];
+    let text = "%PDF-1.4\n";
+    const places = objects.map((object, i) => {
+      const at = text.length;
+      text += `${i + 1} 0 obj\n${object}\nendobj\n`;
+      return at;
+    });
+    const table = text.length;
+    text += `xref\n0 6\n0000000000 65535 f \n${places.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("")}`;
+    return `${text}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`;
+  })(),
+  "latin1",
+);
+
 /** Choose the second mode and upload a file. */
 async function upload(page: Page, buffer = LEASE, name = "my-lease.pdf") {
   await page.getByRole("button", { name: "Upload your own PDF" }).click();
@@ -109,7 +132,7 @@ test("files that can't be used say why, and another can be tried", async ({ page
   await upload(page, Buffer.from("not a pdf"), "notes.pdf");
   await expect(page.getByRole("alert")).toHaveText("That file isn't a PDF. Please choose a PDF.");
   await page.getByTestId("pdf-input").setInputFiles({ name: "empty.pdf", mimeType: "application/pdf", buffer: pdf([]) });
-  await expect(page.getByRole("alert")).toContainText("I can't read its words yet");
+  await expect(page.getByRole("alert")).toContainText("I couldn't find any words in this PDF.");
   await page.getByTestId("pdf-input").setInputFiles({ name: "long.pdf", mimeType: "application/pdf", buffer: pdf(...Array(101).fill(["Hi"])) });
   await expect(page.getByRole("alert")).toHaveText("This PDF has 101 pages. I can read up to 100.");
   await page.getByTestId("pdf-input").setInputFiles({ name: "lease.pdf", mimeType: "application/pdf", buffer: LEASE });
@@ -127,6 +150,25 @@ test("a PDF the server has forgotten is read again without a fuss", async ({ pag
   expect((await page.request.delete(`/api/document/${id}`)).status()).toBe(204);
   await ask(page, "What is the rent?");
   await expect(page.getByText("The rent is $950 a month.").first()).toBeVisible();
+});
+
+test("a scan is read, and its quote is marked where the words are in the picture", async ({ page }) => {
+  await upload(page, SCAN, "scan.pdf");
+  await expect(page.getByText("I read these pages from pictures, so check important numbers on the page: 1.")).toBeVisible();
+  const pane = page.getByRole("region", { name: "Your PDF", exact: true });
+  await expect(pane.getByRole("combobox", { name: "Sections" })).toContainText("Your lease");
+  await expect(pane.getByRole("button", { name: "Explain this page" })).toBeVisible();
+  await ask(page, "What is the rent?");
+  await expect(page.getByText("The rent is $950 a month.").first()).toBeVisible();
+  await expect(page.locator(".citations .chart")).toContainText("Read from a picture");
+  await expect(page.getByText("quote checked against your PDF")).toHaveCount(0); // it is our reading, not the PDF's text
+  const mark = (await pane.locator(".mark").first().boundingBox())!;
+  const sheet = (await pane.locator('[data-page="1"]').boundingBox())!;
+  expect((mark.x - sheet.x) / sheet.width).toBeCloseTo(0.1, 1);
+  expect((mark.y - sheet.y) / sheet.height).toBeCloseTo(0.15, 1);
+  await pane.getByLabel("Find a word in the PDF").fill("rent");
+  await pane.getByRole("button", { name: "Find", exact: true }).click();
+  await expect(pane.getByRole("status")).toHaveText("1 of 1 page, in a picture");
 });
 
 test("deleting the chat deletes the PDF on the server", async ({ page }) => {

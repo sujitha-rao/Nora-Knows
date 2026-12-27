@@ -72,7 +72,7 @@ export function Gate() {
   const { session, notice } = state;
   if (state.at === "in") {
     return (
-      <MemberContext value={{ id: session.member_id, name: session.member, shared: session.shared_account, uploads: session.uploads }}>
+      <MemberContext value={{ id: session.member_id, name: session.member, shared: session.shared_account, uploads: session.uploads, offered: session.uploads_offered }}>
         <App onSignOut={signOut} startUploading={!!state.uploading && session.uploads} />
       </MemberContext>
     );

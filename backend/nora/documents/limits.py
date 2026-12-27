@@ -5,7 +5,12 @@ from dataclasses import dataclass
 NOT_A_PDF = "That file isn't a PDF. Please choose a PDF."
 LOCKED = "This PDF is locked with a password. Please upload a copy that opens without one."
 DAMAGED = "I couldn't open this PDF. It may be damaged. Please try saving it again."
-SCANNED = "This PDF is a scan or pictures, so I can't read its words yet."
+NO_WORDS = "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos."
+TOO_MANY_SCANS = "This PDF has {pages} scanned pages. I can read up to {n} of those."
+NO_KEY = (
+    "Scanned pages can't be read without an OpenAI key. Add OPENAI_API_KEY to the .env file, then "
+    "restart."
+)
 GARBLED = "The words in this PDF are stored as codes I can't read, so I couldn't check any quote."
 TOO_SLOW = "This PDF takes too long to read. Please try a shorter or simpler one."
 TOO_BIG = "That file is too large. Please use a PDF of up to {n} MB."
@@ -16,12 +21,14 @@ TOO_LONG = (
 BUSY = "I'm reading other PDFs right now. Please try again in a moment."
 GONE = "I no longer have this PDF. Please upload it again."
 NOT_ALLOWED = "Uploading isn't available on the demo account. Please sign in with your own."
+SWITCHED_OFF = "Uploading PDFs is switched off on this copy of Nora."
 
 MESSAGES = {
     "not_a_pdf": NOT_A_PDF,
     "locked": LOCKED,
     "damaged": DAMAGED,
-    "scanned": SCANNED,
+    "no_words": NO_WORDS,
+    "too_many_scans": TOO_MANY_SCANS,
     "garbled": GARBLED,
     "too_slow": TOO_SLOW,
     "too_many_pages": TOO_MANY_PAGES,
@@ -36,6 +43,7 @@ class Limits:
     pages: int
     characters: int
     seconds: float
+    scans: int = 0  # scanned pages, which cost the most to read
 
 
 class Refused(RuntimeError):

@@ -13,9 +13,11 @@ import sys
 from io import BytesIO
 
 import pdfplumber
+import pypdfium2
 from pdfminer.pdfdocument import PDFPasswordIncorrect
 from pdfplumber.utils.exceptions import PdfminerException
 
+from nora.documents.drawing import draw
 from nora.handbook.reading import page_text
 
 MEMORY_BYTES = 1024 * 1024 * 1024
@@ -24,6 +26,7 @@ HEADING_RATIO = 1.15  # how much larger than ordinary text a heading is
 MAIN_RATIO = 1.5  # and the title of a main section
 MAX_HEADING = 100  # characters
 MAX_HEADINGS = 300
+FEW_LETTERS = 100  # a scanner may stamp its name or a page number on a scan
 # A model reads about 4 English letters as one token, but far fewer of these. Measured with OpenAI's
 # own counter: how many English letters each one counts for.
 _DENSE = [
@@ -89,12 +92,24 @@ def headings(lines: list[dict], sizes: list[float]) -> list[dict]:
     return found[:MAX_HEADINGS]
 
 
-def read(data: bytes, max_pages: int, max_characters: int) -> dict:
-    """The words of each page and the headings, or the reason this PDF can't be used."""
+def is_scan(page: pdfplumber.page.Page, text: str) -> bool:
+    """Are this page's words, if it has any, in a picture?"""
+    letters = len(text.strip())
+    if not letters:
+        return bool(page.images or page.curves)  # curves can be letters drawn as shapes
+    largest = max((i["width"] * i["height"] for i in page.images), default=0)
+    return letters < FEW_LETTERS and largest > page.width * page.height / 2
+
+
+def read(data: bytes, max_pages: int, max_characters: int, max_scans: int = 0) -> dict:
+    """The words of each page and the headings, or the reason this PDF can't be used.
+
+    `scans` holds a drawing of each scanned page, up to `max_scans`. `pictures` lists the rest.
+    """
     if b"%PDF-" not in data[:1024]:
         return {"problem": "not_a_pdf"}
     texts: list[str] = []
-    pictures: list[int] = []  # pages with a picture and no words
+    scanned: list[int] = []  # pages whose words are in a picture
     lines: list[dict] = []
     sizes: list[float] = []
     total = 0
@@ -107,8 +122,8 @@ def read(data: bytes, max_pages: int, max_characters: int) -> dict:
             total += reading_size(text)
             if total > max_characters:
                 return {"problem": "too_long"}
-            if not text.strip() and (raw.images or raw.curves):
-                pictures.append(number)
+            if is_scan(raw, text):
+                scanned.append(number)
             some, these = large_lines(page, number)
             lines += some
             sizes += these
@@ -116,11 +131,26 @@ def read(data: bytes, max_pages: int, max_characters: int) -> dict:
             page.close()
             raw.close()  # or a long PDF would fill the memory
     whole = "".join(texts)
-    if not whole.strip() or len(pictures) > len(texts) / 2:
-        return {"problem": "scanned"}
+    chosen, pictures = scanned[:max_scans], scanned[max_scans:]
+    if len(pictures) > len(texts) / 2:
+        return {"problem": "too_many_scans", "pages": len(scanned)}
+    if not whole.strip() and not chosen:
+        return {"problem": "no_words"}
     if whole.count(CODES) * 20 > len(whole) or whole.count("\ufffd") * 10 > len(whole):
         return {"problem": "garbled"}
-    return {"pages": texts, "pictures": pictures, "headings": headings(lines, sizes)}
+    found = headings([line for line in lines if line["page"] not in chosen], sizes)
+    return {"pages": texts, "pictures": pictures, "headings": found, "scans": drawn(data, chosen)}
+
+
+def drawn(data: bytes, chosen: list[int]) -> dict[int, str]:
+    """A drawing of each scanned page, by its number."""
+    if not chosen:
+        return {}  # so most PDFs never reach the library that draws
+    pdf = pypdfium2.PdfDocument(data)
+    try:
+        return {number: draw(pdf, number) for number in chosen}
+    finally:
+        pdf.close()
 
 
 def main() -> None:
@@ -129,7 +159,7 @@ def main() -> None:
     # Nothing the library prints may end up in the answer.
     answer, sys.stdout = sys.stdout, sys.stderr
     try:
-        result = read(sys.stdin.buffer.read(), int(sys.argv[1]), int(sys.argv[2]))
+        result = read(sys.stdin.buffer.read(), *map(int, sys.argv[1:4]))
     except MemoryError:
         result = {"problem": "too_slow"}
     except PdfminerException as error:

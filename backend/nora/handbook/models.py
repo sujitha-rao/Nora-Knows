@@ -46,6 +46,13 @@ class Picture(Box):
         return Box(left=self.left, top=self.top, width=self.width, height=self.height)
 
 
+class ScanLine(Box):
+    """A line of print on a scanned page, as a model read it."""
+
+    text: str
+    heading: bool = False
+
+
 class Page(BaseModel):
     """The text of one page and the section it belongs to."""
 
@@ -56,6 +63,7 @@ class Page(BaseModel):
     from_image: bool = False  # the text comes from our transcript of a picture
     rows: list[ChartRow] = []  # only for charts
     pictures: list[Picture] = []
+    scan: list[ScanLine] = []  # only for the scanned pages of an upload
 
     @cached_property
     def normalized(self) -> str:
@@ -68,6 +76,23 @@ class Page(BaseModel):
         if needle in normalize(self.text):
             return None
         return next((p for p in self.pictures if needle in normalize("\n".join(p.lines))), None)
+
+    def boxes_of(self, quote: str) -> list[Box]:
+        """Where a quote is on a scanned page: the lines that hold any part of it."""
+        needle = "".join(normalize(quote).strip(" .…\"'").split())
+        whole, ends = "", []
+        for line in self.scan:
+            whole += "".join(normalize(line.text).split())
+            ends.append(len(whole))
+        start = whole.find(needle) if needle else -1
+        if start < 0:
+            return []
+        starts = [0, *ends[:-1]]
+        return [
+            Box(left=line.left, top=line.top, width=line.width, height=line.height)
+            for line, first, last in zip(self.scan, starts, ends, strict=True)
+            if first < start + len(needle) and start < last
+        ]
 
     def as_prompt(self) -> str:
         """The page as the model reads it. The covers are page 0."""

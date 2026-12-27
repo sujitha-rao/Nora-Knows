@@ -273,6 +273,8 @@ class DocumentEngine:
 def only_quotes(citations: list[Citation]) -> str:
     """The PDF's own words with their pages, in place of an answer that wasn't checked."""
     lines = [
-        f'- Page {c.page}: "{" ".join(c.quote.split())}" [{n}]' for n, c in enumerate(citations, 1)
+        f"- Page {c.page}{', read from a picture' if c.from_chart else ''}: "
+        f'"{" ".join(c.quote.split())}" [{n}]'
+        for n, c in enumerate(citations, 1)
     ]
     return "\n".join([ONLY_QUOTES, *lines])

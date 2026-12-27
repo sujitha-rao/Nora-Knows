@@ -9,14 +9,28 @@ docker build -t nora .
 ```
 
 ```bash
-docker run -p 8000:8000 --env-file .env -v "$PWD/data/handbook.pdf:/app/data/handbook.pdf:ro" -v nora-users:/app/users nora
+docker run -p 8000:8000 --env-file .env \
+  --read-only --tmpfs /tmp:size=64m \
+  --cap-drop ALL --security-opt no-new-privileges \
+  --memory 2g --cpus 2 --pids-limit 200 \
+  -v "$PWD/data/handbook.pdf:/app/data/handbook.pdf:ro" -v nora-users:/app/users nora
 ```
+
+This is the locked-down way to run her, and the one to use wherever others can reach her:
+
+| Option | What it does |
+| --- | --- |
+| `--read-only`, `--tmpfs /tmp:size=64m` | Nothing in the container can be changed, apart from the list of users and a small scratch folder that is lost when it stops |
+| `--cap-drop ALL`, `--security-opt no-new-privileges` | Takes away every special right of Linux, and any way to get one back. Nora also runs as an ordinary user, not as root |
+| `--memory 2g`, `--cpus 2`, `--pids-limit 200` | A file made to use up the computer can take only this much of it |
+
+It doesn't close the container's way out to the network, because Nora needs it to reach OpenAI. To limit that too, allow only your OpenAI address in the host's firewall, and the official websites if web search is on.
 
 If it says `refused_to_start`, see **Close the demo account** below. To try the image on your own computer only, change `-p 8000:8000` to `-p 127.0.0.1:8000:8000` and add `-e NORA_HOSTED=false`.
 
 The `nora-users` volume keeps who may sign in when the container is replaced.
 
-`scripts/check_image.sh` builds the image, then checks that it refuses unsafe settings, starts, serves the page and lets the right person in. It uses a made-up handbook and needs no key. GitHub runs it for every pull request, so look there to see if the newest version passed.
+`scripts/check_image.sh` builds the image, then checks that it refuses unsafe settings, starts with the same locked-down options, serves the page and lets the right person in. It uses a made-up handbook and needs no key. GitHub runs it for every pull request, so look there to see if the newest version passed.
 
 On a public host:
 
@@ -26,6 +40,7 @@ On a public host:
 - **Set a spending limit** on the OpenAI project. Nora's own daily cap resets when she restarts, so it is not enough alone.
 - **Close the demo account.** Its password is public, so anyone who finds the site could use it and spend your credit. Set `NORA_DEMO_ACCOUNT=false`, or set `NORA_ACCESS_CODE` to a long random code, of at least 12 characters, that everyone must also type. A hosted copy with neither does not start.
 - **Say that it is hosted.** The Docker image does this itself. Without Docker, set `NORA_HOSTED=true`. A web address other than localhost in `NORA_ALLOWED_ORIGINS` counts too.
+- **Uploads are off.** A hosted copy doesn't take people's own PDFs unless you set `NORA_UPLOADS=true`. Before you do, read [Uploaded PDFs](#uploaded-pdfs).
 - **Use long passwords.** They need at least 12 characters on a hosted copy. A shorter one, set on your own computer, stops working there, and the log says `password_too_short_for_hosting`.
 - **Know the sign-in limits.** Each visitor gets five tries a minute, and so does each name. Nobody is locked out for longer than that. Sign-ins last 12 hours, are held in memory, and end when Nora restarts.
 - **Run one worker.** Sign-ins and jobs waiting for a yes are held in memory, so a second worker wouldn't know about them.
@@ -51,6 +66,7 @@ OpenAI prices on December 23, 2026:
 | --- | --- |
 | Typed answer | Under 1 cent when the handbook is cached, about 6 cents when it isn't |
 | Question about an uploaded PDF | About a quarter of a cent for a few pages. At the largest size, 21 cents for the first and 1 cent for each one soon after |
+| Reading a scanned page of an upload, once | 1 to 3 cents |
 | Comparing its sentences with their quotes | Under a tenth of a cent |
 | Appeal or appointment job | About 2 cents, for several calls |
 | Checking official websites | About 3 cents, including OpenAI's 1 cent search fee |
@@ -62,7 +78,7 @@ Nora stops calling OpenAI once the day's estimated spending reaches **$5** for e
 
 ## Updating packages
 
-`requirements.lock` holds the exact version of every Python package, so each install and Docker build gets the same ones. The command at the top of the file updates it. Run the tests after that. Once a month, Dependabot suggests newer versions of the page's packages, the GitHub Actions and the Docker base images as pull requests.
+`requirements.lock` holds the exact version of every Python package, so each install and Docker build gets the same ones. The command at the top of the file updates it. Run the tests after that.
 
 ## When the handbook changes
 
@@ -100,7 +116,7 @@ Every reply carries an `X-Request-ID` header that matches a log line. Logs hold 
 | `support_check_failed attempt=1` | The small model failed or took over 6 seconds. It gets one more try |
 | `answer_not_compared shown=quotes_only` | Both tries failed, and the answer was risky. The handbook's own words were shown instead |
 | `answer_not_compared shown=unchecked` | Both tries failed, but nothing in the answer was risky. It was shown with a notice |
-| `document_refused reason=...` | An uploaded PDF couldn't be used: `not_a_pdf`, `locked`, `damaged`, `scanned`, `garbled`, `too_slow`, `too_many_pages` or `too_long`. The person was told why |
+| `document_refused reason=...` | An uploaded PDF couldn't be used: `not_a_pdf`, `locked`, `damaged`, `no_words`, `too_many_scans`, `garbled`, `too_slow`, `too_many_pages` or `too_long`. The person was told why |
 | `document_answer_retry`, `document_answer_rejected` | An answer about an uploaded PDF failed its checks once, or twice and was withheld |
 | "limit for uploaded PDFs" in a message | Uploads have used their half of the daily cap. The handbook still works |
 | `claims_not_named` | Nobody could say what kinds of fact that answer stated, so it counted as risky |
@@ -113,11 +129,15 @@ To see where time and money go, or which answers were withheld, use the [Phoenix
 
 ## Uploaded PDFs
 
-Everything about them is in `backend/nora/documents`. Switch them off with `NORA_UPLOADS=false`. The limits are settings too, in `config.py`: `NORA_MAX_PDF_PAGES`, `NORA_MAX_PDF_CHARACTERS`, `NORA_MAX_PDF_BYTES`, `NORA_PDF_SECONDS`, `NORA_PDF_IDLE_S`, `NORA_UPLOADS_PER_HOUR` and `NORA_UPLOADS_BUDGET_SHARE`. If you change the first or third, change `frontend/src/lib/pdf.ts` as well, which tells people the limits.
+Everything about them is in `backend/nora/documents`. They are on when Nora runs on your own computer, and **off on a hosted copy**, because the library that reads PDFs has [known flaws without a fix](privacy-and-security.md#known-gaps). `NORA_UPLOADS=true` or `false` decides it either way. If you turn them on for others, use the locked-down command above, and let in only people you know.
 
-Characters are counted as English letters. Digits, Chinese and some other scripts count for more, because they cost more to read. Before raising that limit, run `.venv/bin/python evals/uploads.py --size`: a slow first answer is stopped after 30 seconds, and over 272,000 tokens OpenAI charges double. After changing the prompt or the reader, run `.venv/bin/python evals/uploads.py`.
+The limits are settings too, in `config.py`: `NORA_MAX_PDF_PAGES`, `NORA_MAX_PDF_CHARACTERS`, `NORA_MAX_PDF_BYTES`, `NORA_PDF_SECONDS`, `NORA_PDF_IDLE_S`, `NORA_MAX_SCANNED_PAGES`, `NORA_SCAN_TIMEOUT_S`, `NORA_UPLOADS_PER_HOUR` and `NORA_UPLOADS_BUDGET_SHARE`. If you change the most pages, bytes or scanned pages, change `frontend/src/lib/pdf.ts` as well, which tells people the limits.
 
-Watch for new versions of `pdfplumber` and `pdfminer.six`, which read files from strangers. The texts are held in memory, so they are gone after a restart. The page then sends the PDF again by itself, if its tab is still open.
+Characters are counted as English letters. Digits, Chinese and some other scripts count for more, because they cost more to read. Before raising that limit, run `.venv/bin/python evals/uploads.py --size`: a slow first answer is stopped after 30 seconds, and over 272,000 tokens OpenAI charges double. After changing the prompt or the reader, run `.venv/bin/python evals/uploads.py`, and `.venv/bin/python evals/readers.py` to see how much of each hard PDF is still read whole.
+
+**Scanned pages.** A page that is only a picture is drawn in the separate process, and the drawing goes to `NORA_VISION_MODEL` to be copied out, up to 20 pages for each PDF. This is slower and costs more than reading text. If one page fails, the whole upload fails, so nobody asks about a PDF with a hole in it. `scans.py` holds the prompt.
+
+Watch for new versions of `pdfplumber`, `pdfminer.six` and `pypdfium2`, which read files from strangers. The texts are held in memory, so they are gone after a restart. The page then sends the PDF again by itself, if its tab is still open.
 
 ## Changing what Nora does unasked
 

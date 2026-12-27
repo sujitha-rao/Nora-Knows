@@ -493,8 +493,10 @@ test("messages with numbers in them are translated too", () => {
 });
 
 test("Nora names the pages of a PDF that she could not read", () => {
-  expect(readNote("en", { pages: 3, pictures: [] })).not.toContain("couldn't read");
-  expect(readNote("en", { pages: 3, pictures: [2, 3] })).toContain("because they are pictures: 2, 3.");
+  expect(readNote("en", { pages: 3, pictures: [], scans: [] })).not.toMatch(/couldn't read|from pictures/);
+  expect(readNote("en", { pages: 3, pictures: [2, 3], scans: [] })).toContain("because they are pictures: 2, 3.");
+  const scans = [{ page: 1, lines: ["Rent"] }];
+  expect(readNote("en", { pages: 3, pictures: [], scans })).toContain("so check important numbers on the page: 1.");
 });
 
 test("a chat about a PDF is named after it, and is never kept on the device", () => {

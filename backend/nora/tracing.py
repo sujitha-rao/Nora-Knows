@@ -43,6 +43,7 @@ FACTS = frozenset(
         "readable",
         "reply",
         "ruling",
+        "scanned_pages",
         "seconds",
         "sentences",
         "skipped",

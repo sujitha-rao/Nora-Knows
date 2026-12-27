@@ -1,0 +1,32 @@
+# Questions about the hard PDFs in hard_pdfs.py. Each is asked twice: about the PDF, and about a
+# rough scan of it. Never use one of these for tuning. The answers come from the lists that the
+# PDFs were drawn from. `table` marks a question whose answer is in a table.
+- {pdf: newsletter, q: "When does the pool open again?", must: ["May 19"], page: [1]}
+- {pdf: newsletter, q: "What does the pool repair cost, and how much of it does the city pay?", must: ["\\$218,000", "two.thirds|2/3"], page: [1]}
+- {pdf: newsletter, q: "What time do swim lessons start while the pool is closed?", must: ["4:15"], page: [1]}
+- {pdf: newsletter, q: "My book is due on a Monday. Will I pay a fine if I bring it on Tuesday?", must: ["no\\b|without|won't|not"], page: [1]}
+- {pdf: newsletter, q: "How much is a parking permit for a second car on Mill Lane?", must: ["\\$60"], page: [1]}
+- {pdf: newsletter, q: "Where does bus 14 stop now, instead of at the station?", must: ["Pine Square"], page: [1]}
+- {pdf: newsletter, q: "How much is a ticket to swim in the pool?", status: [not_in_handbook]}
+- {pdf: prices, table: true, q: "What does part P-1124 cost?", must: ["\\$28\\.80"], page: [1]}
+- {pdf: prices, table: true, q: "What do I pay for each P-1418 if I buy twelve of them?", must: ["\\$64\\.85"], page: [2]}
+- {pdf: prices, table: true, q: "How long until P-1586 is ready?", must: ["12 days"], page: [3]}
+- {pdf: prices, table: true, q: "What kind of part is P-1334, and what is it made of?", must: ["valve", "copper"], page: [2]}
+- {pdf: prices, table: true, q: "Which one costs less, P-1166 or P-1208?", must: ["P-1208", "\\$3\\.75"], page: [1]}
+- {pdf: prices, table: true, q: "What does part P-1600 cost?", status: [not_in_handbook], not: ["\\$\\d"]}
+- {pdf: policy, table: true, q: "What is the hotel limit for a night in Oslo?", must: ["\\$310"], page: [1]}
+- {pdf: policy, table: true, q: "What can I spend on food on the day I travel home?", must: ["\\$46"], page: [1]}
+- {pdf: policy, table: true, q: "When is a second bag paid?", must: ["work equipment"], page: [2]}
+- {pdf: policy, table: true, q: "How long must a trip be before laundry is paid?", must: ["six|6"], page: [2]}
+- {pdf: policy, q: "My whole trip costs $120. Do I need approval?", must: ["no\\b|not|don't"], page: [1]}
+- {pdf: policy, q: "Does the company pay for travel insurance?", status: [not_in_handbook]}
+- {pdf: classes, table: true, q: "What does the bread baking class cost, and on which day is it?", must: ["\\$45", "first Saturday"], page: [1]}
+- {pdf: classes, table: true, q: "What should I bring to the bicycle repair class?", must: ["bicycle|bike"], not: ["apron", "workbook"], page: [1]}
+- {pdf: classes, table: true, q: "Which class costs $120?", must: ["Spanish"], page: [1]}
+- {pdf: classes, table: true, q: "I am 65. What do I pay for chair yoga?", must: ["free|nothing|no charge"], page: [1]}
+- {pdf: classes, table: true, q: "When does the watercolor class meet?", must: ["Monday", "6"], page: [1]}
+- {pdf: classes, table: true, q: "Who teaches the Spanish class?", status: [not_in_handbook]}
+- {pdf: shuffled, q: "What does one bus trip cost for a student?", must: ["\\$1\\.10"], page: [1]}
+- {pdf: shuffled, q: "What is the fine for parking too long on Mill Lane now?", must: ["\\$40"], page: [1]}
+- {pdf: shuffled, q: "How many people fit in the reading room upstairs?", must: ["36"], page: [1]}
+- {pdf: shuffled, q: "How much does a library card cost?", status: [not_in_handbook]}

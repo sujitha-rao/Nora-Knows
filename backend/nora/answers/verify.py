@@ -208,6 +208,7 @@ def compare(
             from_chart=page.from_image or picture is not None,
             rows=_rows(cited, page, f"{known.member} {plain}"),
             picture=picture.as_box() if picture else None,
+            boxes=page.boxes_of(shorten(cited.quote)),
         )
         if citation not in citations:
             citations.append(citation)

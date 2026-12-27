@@ -78,7 +78,6 @@ def test_text_that_costs_more_to_read_counts_for_more():
         (b"%PDF-1.7 and then nothing useful", "damaged"),
         (uploads.lease()[:900], "damaged"),
         (uploads.pdf(["Secret"], locked="made-up"), "locked"),
-        (uploads.scan(), "scanned"),
         (uploads.pdf(["Hello there"], repeat=6), "too_many_pages"),
         (uploads.pdf(["x" * 80] * 30, repeat=5), "too_long"),
     ],
@@ -104,11 +103,17 @@ def test_a_few_picture_pages_are_listed():
     assert found["pictures"] == [3] and len(found["pages"]) == 3
 
 
-async def test_an_endless_pdf_is_stopped():
-    """364 bytes that make the PDF library run for ever must not stop Nora."""
+@pytest.mark.parametrize(
+    "data",
+    [*(uploads.endless(where) for where in uploads.LOOPS), uploads.slow_to_unpack()],
+    ids=[*(f"CVE-2026-148942 {where}" for where in uploads.LOOPS), "CVE-2026-152864"],
+)
+async def test_a_pdf_made_to_hang_is_stopped(data):
+    """Both known flaws of the PDF library. A few hundred bytes must not stop Nora."""
+    assert len(data) < 5000
     started = time.monotonic()
     with pytest.raises(Refused) as refused:
-        await Reader(Limits(pages=100, characters=5000, seconds=1.5)).read(uploads.endless())
+        await Reader(Limits(pages=100, characters=5000, seconds=1.5)).read(data)
     assert refused.value.reason == "too_slow"
     assert time.monotonic() - started < 5
     # And the next PDF is read as usual.
@@ -207,7 +212,7 @@ def lease():
     found = worker.read(uploads.lease(), 100, 10_000)
     from nora.documents.reader import _as_pages
 
-    return Documents(60).add("me", _as_pages(found, b""))
+    return Documents(60).add("me", _as_pages(found, b"", {}))
 
 
 @pytest.fixture
@@ -358,8 +363,8 @@ def test_a_pdf_is_uploaded_asked_about_and_deleted(api, fake_openai, tmp_path):
 
 def test_a_refused_file_gets_a_plain_message(api):
     """The message is ready to show."""
-    refused = upload(api, uploads.scan())
-    assert (refused.status_code, refused.json()["detail"]) == (422, limits.SCANNED)
+    refused = upload(api, uploads.pdf([]).replace(b"%PDF-", b"%DOC-"))
+    assert (refused.status_code, refused.json()["detail"]) == (422, limits.NOT_A_PDF)
 
 
 def test_a_huge_pdf_is_cut_off(settings, fake_openai, agent, monkeypatch):
@@ -427,6 +432,7 @@ def test_the_handbook_never_sees_an_upload(browsers, fake_openai):
     ("changes", "allowed"),
     [
         ({}, True),
+        ({"hosted": True, "uploads": True, "access_code": "made-up-code-for-tests"}, False),
         ({"hosted": True, "access_code": "made-up-code-for-tests"}, False),
         ({"uploads": False}, False),
     ],
@@ -443,9 +449,32 @@ def test_the_demo_account_may_upload_only_at_home(
     with TestClient(create_app(changed, fake_openai, agent)) as client:
         before = client.get("/api/session").json()  # the sign-in page warns before anyone tries
         assert (before["demo_uploads"], before["uploads"]) == (allowed, False)
-        assert before["uploads_offered"] is changed.uploads
+        assert before["uploads_offered"] is changed.uploads_on
         assert sign_in(client, code=code)["uploads"] is allowed
-        assert upload(client, uploads.lease()).status_code == (200 if allowed else 403)
+        sent = upload(client, uploads.lease())
+        assert sent.status_code == (200 if allowed else 403)
+        if not allowed:
+            reason = limits.NOT_ALLOWED if changed.uploads_on else limits.SWITCHED_OFF
+            assert sent.json()["detail"] == reason
+
+
+@pytest.mark.parametrize(
+    ("chosen", "offered"), [(None, False), (True, True), (False, False)], ids=["unset", "on", "off"]
+)
+def test_a_hosted_copy_takes_pdfs_only_if_its_owner_says_so(
+    settings, fake_openai, agent, monkeypatch, chosen, offered
+):
+    """Until the PDF library's known flaws are fixed, strangers' files are not wanted by default."""
+    monkeypatch.setattr("nora.main.ingest", lambda pdf, _: ingest(pdf))
+    changes = {"hosted": True, "demo_account": False, "uploads": chosen}
+    hosted = settings.model_copy(update=changes)
+    users = Users(settings.users_file)
+    users.set_up()
+    users.add("Sam", "made-up-words")
+    with TestClient(create_app(hosted, fake_openai, agent)) as client:
+        assert client.get("/api/session").json()["uploads_offered"] is offered
+        assert sign_in(client, "Sam", "made-up-words")["uploads"] is offered
+        assert upload(client, uploads.lease()).status_code == (200 if offered else 403)
 
 
 def test_the_log_never_holds_words_of_a_pdf(api, fake_openai, caplog):
@@ -454,5 +483,5 @@ def test_the_log_never_holds_words_of_a_pdf(api, fake_openai, caplog):
     key = upload(api, uploads.lease()).json()["id"]
     fake_openai.queue = [reply()]
     ask(api, key, "Is Sample Street noisy?")
-    upload(api, uploads.scan())
+    upload(api, uploads.pdf(["Sample Street, $950"], repeat=101))
     assert "Sample Street" not in caplog.text and "$950" not in caplog.text

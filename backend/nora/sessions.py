@@ -74,7 +74,7 @@ class Sessions:
         self._code = settings.access_code.get_secret_value().strip()
         self._users = users
         self._demo_account = settings.demo_account
-        self._uploads = settings.uploads
+        self._uploads = settings.uploads_on
         self._hosted = settings.is_hosted
         self._sessions: dict[str, _Session] = {}
         self._wrong: dict[str, deque[float]] = defaultdict(deque)  # wrong tries for each name
@@ -158,6 +158,11 @@ class Sessions:
         if user is None or not self._uploads:
             return False
         return self._demo_may_upload if tidy(user.name) == DEMO else True
+
+    @property
+    def uploads_on(self) -> bool:
+        """Is uploading switched on here, for some accounts at least?"""
+        return self._uploads
 
     @property
     def _demo_may_upload(self) -> bool:

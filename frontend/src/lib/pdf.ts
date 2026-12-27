@@ -9,9 +9,10 @@ export interface OpenPdf extends DocumentInfo {
   file: Blob;
 }
 
-/** Keep in step with max_pdf_bytes and max_pdf_pages in backend/nora/config.py. The server has the last word. */
+/** Keep in step with max_pdf_bytes, max_pdf_pages and max_scanned_pages in backend/nora/config.py. The server has the last word. */
 export const MAX_MB = 20;
 export const MAX_PAGES = 100;
+export const MAX_SCANS = 20;
 
 /** Questions that fit any document. */
 export const PDF_TRIES = [
@@ -20,12 +21,18 @@ export const PDF_TRIES = [
   "What costs does it mention?",
 ];
 
-/** What Nora says once she has read a PDF, with any pages she could not read. */
-export function readNote(language: string, { pages, pictures }: Pick<DocumentInfo, "pages" | "pictures">): string {
+/** What Nora says once she has read a PDF, with any pages that were scans or could not be read. */
+export function readNote(language: string, { pages, pictures, scans }: Pick<DocumentInfo, "pages" | "pictures" | "scans">): string {
   const read = say(language, "I've read your PDF. What would you like to know? I'll answer only from this document.");
-  if (!pictures.length) return read;
-  const missed = say(language, "I couldn't read these pages, because they are pictures: {list}.", { list: pictures.join(", ") });
-  return pages > 0 ? `${read}\n${missed}` : missed;
+  const scanned =
+    scans.length > 0 &&
+    say(language, "I read these pages from pictures, so check important numbers on the page: {list}.", {
+      list: scans.map((s) => s.page).join(", "),
+    });
+  const missed =
+    pictures.length > 0 &&
+    say(language, "I couldn't read these pages, because they are pictures: {list}.", { list: pictures.join(", ") });
+  return [pages > 0 && read, scanned, missed].filter(Boolean).join("\n");
 }
 
 /** Why a file can't even be sent, or nothing if it can. */

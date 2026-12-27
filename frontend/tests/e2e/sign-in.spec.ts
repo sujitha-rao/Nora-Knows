@@ -304,4 +304,7 @@ test("with uploads switched off, there is nothing to choose", async ({ page }) =
   await page.goto("/");
   await expect(enter(page)).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload your own PDF" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  await expect(page.locator(".lead")).toContainText("what would you like to know?");
+  await expect(page.getByRole("button", { name: "Upload your own PDF" })).toHaveCount(0);
 });

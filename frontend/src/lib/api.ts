@@ -1,7 +1,7 @@
 /** Types and calls for Nora's own API. The browser never talks to OpenAI over HTTP. */
 
 /** Raise this with API_VERSION in backend/nora/main.py whenever a request or reply changes. */
-export const API_VERSION = 11;
+export const API_VERSION = 12;
 
 /** How an answer turned out. */
 export type Status = "answered" | "from_letter" | "chat" | "not_in_handbook" | "needs_detail" | "emergency";
@@ -33,6 +33,8 @@ export interface Citation {
   rows: ChartRow[];
   /** Where that picture is, when the page has other words too. */
   picture?: Box | null;
+  /** The lines of a scanned page that hold the quote. */
+  boxes?: Box[];
 }
 
 /** One due date, and the handbook sentence that sets it. */
@@ -241,6 +243,14 @@ export interface DocumentInfo {
   sections: Section[];
   /** Pages with no words to read, because they are pictures. */
   pictures: number[];
+  /** Pages whose words were read from a picture. */
+  scans: ScannedPage[];
+}
+
+/** A scanned page and its lines, which the word search uses. */
+export interface ScannedPage {
+  page: number;
+  lines: string[];
 }
 
 /** A failure whose message is safe to show to the member. */
