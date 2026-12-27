@@ -183,7 +183,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "Ese archivo no es un PDF. Por favor, elija un PDF.",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "Este PDF está protegido con una contraseña. Por favor, suba una copia que se abra sin contraseña.",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "No pude abrir este PDF. Puede que esté dañado. Por favor, intente guardarlo de nuevo.",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "Este PDF contiene páginas escaneadas o fotos, así que todavía no puedo leer el texto.",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "No encontré palabras en este PDF. Puede que las páginas estén en blanco, que el texto esté demasiado claro o que solo tengan fotos.",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "Este PDF tiene {pages} páginas escaneadas. Puedo leer hasta {n} de ellas.",
+  "A scanned page in this PDF has more words than I can read at once.": "1 de las páginas escaneadas de este PDF tiene más palabras de las que puedo leer de una sola vez.",
+  "Nora could not read a scanned page. Please try again.": "Nora no pudo leer 1 de las páginas escaneadas. Por favor, inténtelo de nuevo.",
+  "Uploading PDFs is switched off on this copy of Nora.": "Esta versión de Nora no permite subir archivos PDF.",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "El texto de este PDF está guardado con códigos que no puedo leer, así que no pude revisar ninguna cita.",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "La lectura de este PDF tarda demasiado. Por favor, pruebe con un PDF más corto o más sencillo.",
   "This PDF has {pages} pages. I can read up to {n}.": "Este PDF tiene {pages} páginas. Puedo leer hasta {n}.",
@@ -199,7 +203,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "1 cita verificada con su PDF",
   "{n} quotes checked against your PDF": "{n} citas verificadas con su PDF",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Ya leí su PDF. ¿Qué le gustaría saber? Le responderé solo con lo que dice este documento.",
-  "I couldn't read these pages, because they are pictures: {list}.": "No pude leer estas páginas porque son imágenes: {list}."
+  "I couldn't read these pages, because they are pictures: {list}.": "No pude leer estas páginas porque son imágenes: {list}.",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Leí estas páginas a partir de imágenes, así que revise los números importantes en la página: {list}."
  },
  "pl": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Nie udało mi się potwierdzić odpowiedzi w poradniku, więc nie będę zgadywać. Pomoc można uzyskać w Biurze Obsługi Członków pod numerem 1-866-329-4701 (TTY: 711).",
@@ -382,7 +387,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "Ten plik nie jest plikiem PDF. Proszę wybrać plik PDF.",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "Ten plik PDF jest chroniony hasłem. Proszę przesłać kopię, która otwiera się bez hasła.",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "Nie udało mi się otworzyć tego pliku PDF. Plik może być uszkodzony. Proszę spróbować zapisać go jeszcze raz.",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "Ten plik PDF zawiera skan lub obrazy, więc na razie nie mogę odczytać tekstu.",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "Nie udało mi się znaleźć żadnych słów w tym pliku PDF. Strony mogą być puste, zbyt blade lub zawierać tylko zdjęcia.",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "Ten plik PDF zawiera {pages} zeskanowanych stron. Mogę odczytać najwyżej {n} z nich.",
+  "A scanned page in this PDF has more words than I can read at once.": "Na jednej z zeskanowanych stron w tym pliku PDF jest więcej słów, niż mogę odczytać naraz.",
+  "Nora could not read a scanned page. Please try again.": "Nora nie mogła odczytać jednej z zeskanowanych stron. Proszę spróbować ponownie.",
+  "Uploading PDFs is switched off on this copy of Nora.": "W tej wersji aplikacji Nora przesyłanie plików PDF jest wyłączone.",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "Tekst w tym pliku PDF zapisano za pomocą kodów, których nie mogę odczytać. Dlatego nie udało mi się sprawdzić żadnego cytatu.",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "Czytanie tego pliku PDF trwa za długo. Proszę spróbować przesłać krótszy lub prostszy plik.",
   "This PDF has {pages} pages. I can read up to {n}.": "Liczba stron w tym pliku PDF: {pages}. Mogę przeczytać najwyżej {n} stron.",
@@ -398,7 +407,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "1 cytat sprawdzony w przesłanym pliku PDF",
   "{n} quotes checked against your PDF": "Liczba cytatów sprawdzonych w przesłanym pliku PDF: {n}",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Plik PDF jest już przeczytany. Co chce Pan lub Pani wiedzieć? Odpowiem tylko na podstawie tego dokumentu.",
-  "I couldn't read these pages, because they are pictures: {list}.": "Nie udało mi się odczytać tych stron, bo są zapisane jako obrazy: {list}."
+  "I couldn't read these pages, because they are pictures: {list}.": "Nie udało mi się odczytać tych stron, bo są zapisane jako obrazy: {list}.",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Tekst tych stron został odczytany z obrazów, dlatego proszę sprawdzić ważne liczby na stronie: {list}."
  },
  "zh": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "我没能在手册里找到确切的答案，所以不会猜。您可以拨打 1-866-329-4701 (TTY: 711)，请会员服务部帮忙。",
@@ -581,7 +591,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "这个文件不是 PDF。请选择 PDF 文件。",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "这份 PDF 有密码。请上传不用密码就能打开的版本。",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "我打不开这份 PDF。文件可能损坏了。请试着重新保存。",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "这份 PDF 是扫描件或图片，我目前还读不了里面的文字。",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "我没在这份 PDF 里找到文字，里面的页面可能是空白的、颜色太浅，或者只有照片。",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "这份 PDF 有 {pages} 页是扫描的，我最多能读其中的 {n} 页。",
+  "A scanned page in this PDF has more words than I can read at once.": "这份 PDF 有1页是扫描的，上面的字太多，我没法1次读完。",
+  "Nora could not read a scanned page. Please try again.": "Nora 没能读出1页扫描件上的内容，请您再试1次。",
+  "Uploading PDFs is switched off on this copy of Nora.": "您用的这个版本的 Nora 没有开启上传 PDF 的功能。",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "这份 PDF 的文字是用我读不懂的代码存的，所以我没法核对任何引用的原文。",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "读取这份 PDF 花的时间太长了。请试试更短或更简单的版本。",
   "This PDF has {pages} pages. I can read up to {n}.": "这份 PDF 有 {pages} 页。我最多能读 {n} 页。",
@@ -597,7 +611,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "已对照您的 PDF 核对了 1 处引用",
   "{n} quotes checked against your PDF": "已对照您的 PDF 核对了 {n} 处引用",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "我已经读完您的 PDF 了。您想知道什么？我只会根据这份文件回答。",
-  "I couldn't read these pages, because they are pictures: {list}.": "这些页面是图片，所以我读不了里面的文字：{list}。"
+  "I couldn't read these pages, because they are pictures: {list}.": "这些页面是图片，所以我读不了里面的文字：{list}。",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "我是从图片里读出这几页内容的，请您对照原来的页面核对这些重要数字：{list}。"
  },
  "ko": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "안내 책자에서 답을 확인하지 못해서 짐작으로 말씀드리지는 않을게요. 1-866-329-4701 (TTY: 711)로 전화하시면 회원 서비스팀에서 도와드려요.",
@@ -780,7 +795,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "이 파일은 PDF가 아니에요. PDF 파일을 선택해 주세요.",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "이 PDF는 비밀번호로 잠겨 있어요. 비밀번호 없이 열 수 있는 파일을 올려 주세요.",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "이 PDF를 열 수 없었어요. 파일이 손상됐을 수 있어요. 다시 저장해 보세요.",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "이 PDF는 스캔한 문서나 그림으로 되어 있어서 아직 글을 읽을 수 없어요.",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "이 PDF에서 글자를 찾지 못했어요. 페이지가 비어 있거나, 글자가 너무 흐리거나, 사진만 있을 수 있어요.",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "이 PDF에는 스캔한 페이지가 {pages}쪽 있어요. 그중 최대 {n}쪽까지 읽을 수 있어요.",
+  "A scanned page in this PDF has more words than I can read at once.": "이 PDF에서 스캔한 페이지 중에 글자가 너무 많아 한꺼번에 읽을 수 없는 페이지가 있어요.",
+  "Nora could not read a scanned page. Please try again.": "Nora가 스캔한 페이지를 읽지 못했어요. 다시 시도해 주세요.",
+  "Uploading PDFs is switched off on this copy of Nora.": "지금 사용 중인 Nora에서는 PDF 올리기 기능이 꺼져 있어요.",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "이 PDF의 글이 제가 읽을 수 없는 코드로 저장되어 있어서, 인용한 내용이 원문과 맞는지 확인하지 못했어요.",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "이 PDF를 읽는 데 시간이 너무 오래 걸려요. 더 짧거나 간단한 PDF로 다시 시도해 주세요.",
   "This PDF has {pages} pages. I can read up to {n}.": "이 PDF는 {pages}쪽이에요. 저는 최대 {n}쪽까지 읽을 수 있어요.",
@@ -796,7 +815,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "올려 주신 PDF와 대조해 인용문 1개를 확인했어요",
   "{n} quotes checked against your PDF": "올려 주신 PDF와 대조해 인용문 {n}개를 확인했어요",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "올려 주신 PDF를 읽었어요. 무엇이 궁금하세요? 이 문서에 나온 내용만으로 답할게요.",
-  "I couldn't read these pages, because they are pictures: {list}.": "다음 페이지는 그림으로 되어 있어 읽을 수 없었어요: {list}."
+  "I couldn't read these pages, because they are pictures: {list}.": "다음 페이지는 그림으로 되어 있어 읽을 수 없었어요: {list}.",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "페이지를 사진으로 읽었으니, 중요한 숫자는 원래 페이지에서 확인해 주세요: {list}."
  },
  "tl": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Hindi ko natiyak ang sagot sa handbook, kaya hindi ako manghuhula. Makakatulong ang Member Services sa 1-866-329-4701 (TTY: 711).",
@@ -979,7 +999,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "Hindi PDF ang file na iyon. Pumili po kayo ng PDF.",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "Naka-lock ang PDF na ito at kailangan ng password para mabuksan. Mag-upload po kayo ng kopyang nabubuksan kahit walang password.",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "Hindi ko mabuksan ang PDF na ito. Baka sira ang file. Pakisubukan po itong i-save ulit.",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "Galing sa scan o binubuo ng mga larawan ang PDF na ito, kaya hindi ko pa mabasa ang nakasulat dito.",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "Wala po akong nakitang salita sa PDF na ito. Baka walang laman ang mga pahina, masyadong maputla ang sulat, o puro larawan lang ang mga ito.",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "May {pages} na-scan na pahina sa PDF na ito. Hanggang {n} pahina lang po ang kaya kong basahin.",
+  "A scanned page in this PDF has more words than I can read at once.": "May na-scan na pahina sa PDF na ito na masyadong maraming salita para mabasa ko nang sabay-sabay.",
+  "Nora could not read a scanned page. Please try again.": "May na-scan na pahina na hindi nabasa ni Nora. Pakisubukan po ulit.",
+  "Uploading PDFs is switched off on this copy of Nora.": "Hindi po puwedeng mag-upload ng PDF sa bersyong ito ng Nora.",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "Naka-save bilang mga code na hindi ko mabasa ang mga salita sa PDF na ito, kaya wala akong nasuring sipi.",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "Masyadong matagal basahin ang PDF na ito. Subukan po ninyo ang mas maikli o mas simpleng PDF.",
   "This PDF has {pages} pages. I can read up to {n}.": "May {pages} pahina ang PDF na ito. Hanggang {n} pahina ang mababasa ko.",
@@ -995,7 +1019,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "1 sipi ang inihambing sa nakasulat sa PDF ninyo",
   "{n} quotes checked against your PDF": "{n} sipi ang inihambing sa nakasulat sa PDF ninyo",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Nabasa ko na ang PDF ninyo. Ano po ang gusto ninyong malaman? Sasagot ako batay lang sa nakasulat dito.",
-  "I couldn't read these pages, because they are pictures: {list}.": "Hindi ko mabasa ang mga pahinang ito dahil mga larawan ang mga ito: {list}."
+  "I couldn't read these pages, because they are pictures: {list}.": "Hindi ko mabasa ang mga pahinang ito dahil mga larawan ang mga ito: {list}.",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Binasa ko ang mga pahinang ito mula sa mga larawan, kaya pakitingnan po mismo sa pahina kung tama ang mahahalagang numero: {list}."
  },
  "ar": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "لم أجد في دليل الأعضاء جوابًا مؤكدًا عن سؤالك، لذلك لن أخمّن. يمكن لخدمات الأعضاء مساعدتك على الرقم 1-866-329-4701 (TTY: 711).",
@@ -1178,7 +1203,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "هذا الملف ليس بصيغة PDF. يرجى اختيار ملف PDF.",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "ملف PDF هذا محمي بكلمة مرور. يرجى رفع نسخة تفتح من دون كلمة مرور.",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "لم أتمكن من فتح ملف PDF هذا. قد يكون تالفًا. يرجى محاولة حفظه من جديد.",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "ملف PDF هذا عبارة عن صفحات ممسوحة ضوئيًا أو صور، لذلك لا أستطيع قراءة النص فيه بعد.",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "لم أجد أي كلمات في ملف PDF هذا. قد تكون صفحاته فارغة، أو قد تكون الكتابة فيها باهتة جدًا، أو قد تحتوي على صور فقط.",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "يحتوي ملف PDF هذا على {pages} صفحة ممسوحة ضوئيًا. يمكنني قراءة ما يصل إلى {n} منها.",
+  "A scanned page in this PDF has more words than I can read at once.": "توجد في إحدى الصفحات الممسوحة ضوئيًا في ملف PDF هذا كلمات أكثر مما يمكنني قراءته دفعة واحدة.",
+  "Nora could not read a scanned page. Please try again.": "لم تتمكن Nora من قراءة صفحة ممسوحة ضوئيًا. يرجى المحاولة مرة أخرى.",
+  "Uploading PDFs is switched off on this copy of Nora.": "لا يمكن رفع ملفات PDF في هذه النسخة من Nora.",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "النص في ملف PDF هذا محفوظ على شكل رموز لا أستطيع قراءتها، لذلك لم أتمكن من التحقق من أي اقتباس.",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "تستغرق قراءة ملف PDF هذا وقتًا طويلًا. يرجى تجربة ملف أقصر أو أبسط.",
   "This PDF has {pages} pages. I can read up to {n}.": "عدد صفحات ملف PDF هذا هو {pages}. يمكنني قراءة ما يصل إلى {n} صفحة.",
@@ -1194,7 +1223,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "تم التحقق من 1 اقتباس بمقارنته بالنص في ملف PDF الذي أرسلتموه",
   "{n} quotes checked against your PDF": "عدد الاقتباسات التي تم التحقق منها بمقارنتها بالنص في ملف PDF الذي أرسلتموه: {n}",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "قرأت ملف PDF الذي أرسلتموه. ماذا تودون أن تعرفوا؟ سأجيب فقط بناءً على ما ورد في هذا الملف.",
-  "I couldn't read these pages, because they are pictures: {list}.": "لم أتمكن من قراءة الصفحات التالية لأنها صور: {list}."
+  "I couldn't read these pages, because they are pictures: {list}.": "لم أتمكن من قراءة الصفحات التالية لأنها صور: {list}.",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "قرأت هذه الصفحات من الصور، لذا يرجى التأكد من الأرقام المهمة على الصفحة: {list}."
  },
  "ru": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Я не смогла найти ответ в справочнике, поэтому не буду гадать. Вам помогут в службе поддержки участников плана: 1-866-329-4701 (TTY: 711).",
@@ -1377,7 +1407,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "Этот файл не в формате PDF. Пожалуйста, выберите файл PDF.",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "Этот PDF защищён паролем. Пожалуйста, загрузите копию, которая открывается без пароля.",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "Не удалось открыть этот PDF. Возможно, файл повреждён. Попробуйте сохранить его заново.",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "В этом PDF текст виден только на сканах или картинках. Я пока не умею читать такой текст.",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "Я не смогла найти слова в этом PDF. Возможно, страницы пустые, текст слишком бледный или на страницах только фотографии.",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "В этом PDF {pages} отсканированных страниц. Я могу прочитать не больше {n} из них.",
+  "A scanned page in this PDF has more words than I can read at once.": "На 1 из отсканированных страниц этого PDF больше слов, чем я могу прочитать за 1 раз.",
+  "Nora could not read a scanned page. Please try again.": "Nora не смогла прочитать отсканированную страницу. Пожалуйста, попробуйте ещё раз.",
+  "Uploading PDFs is switched off on this copy of Nora.": "В этой версии Nora загрузка PDF отключена.",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "Текст в этом PDF записан кодами, которые я не могу прочитать. Поэтому мне не удалось проверить ни одной цитаты.",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "Чтение этого PDF занимает слишком много времени. Попробуйте выбрать файл покороче или попроще.",
   "This PDF has {pages} pages. I can read up to {n}.": "В этом PDF {pages} стр. Я могу прочитать до {n} стр.",
@@ -1393,7 +1427,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "С вашим PDF сверена 1 цитата",
   "{n} quotes checked against your PDF": "С вашим PDF сверено цитат: {n}",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Ваш PDF прочитан. Что вы хотите узнать? Я буду отвечать только по этому документу.",
-  "I couldn't read these pages, because they are pictures: {list}.": "Мне не удалось прочитать эти страницы, потому что они сохранены как картинки: {list}."
+  "I couldn't read these pages, because they are pictures: {list}.": "Мне не удалось прочитать эти страницы, потому что они сохранены как картинки: {list}.",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Я прочитала эти страницы по картинкам, поэтому сверьте важные числа с теми, что указаны на странице: {list}."
  },
  "gu": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "મને માર્ગદર્શિકામાં આનો પાકો જવાબ મળ્યો નથી, એટલે હું અંદાજ નહીં લગાવું. સભ્ય સેવા 1-866-329-4701 (TTY: 711) પર મદદ કરી શકે છે.",
@@ -1576,7 +1611,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "એ ફાઇલ PDF નથી. કૃપા કરીને PDF પસંદ કરો.",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "આ PDF પાસવર્ડથી બંધ છે. કૃપા કરીને પાસવર્ડ વગર ખૂલે એવી નકલ અપલોડ કરો.",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "હું આ PDF ખોલી શક્યું નહીં. કદાચ ફાઇલ બગડી ગઈ છે. કૃપા કરીને તેને ફરીથી સેવ કરવાનો પ્રયાસ કરો.",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "આ PDF સ્કૅન કરેલી છે અથવા તેમાં ફોટા છે, એટલે હમણાં હું તેમાં લખેલું વાંચી શકતું નથી.",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "મને આ PDFમાં કોઈ શબ્દો મળ્યા નહીં. તેનાં પાનાં ખાલી હોઈ શકે છે, લખાણ બહુ ઝાંખું હોઈ શકે છે અથવા તેમાં ફક્ત ફોટા હોઈ શકે છે.",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "આ PDFમાં {pages} સ્કૅન કરેલાં પાનાં છે. તેમાંથી હું વધુમાં વધુ {n} પાનાં વાંચી શકું છું.",
+  "A scanned page in this PDF has more words than I can read at once.": "આ PDFના 1 સ્કૅન કરેલા પાનામાં હું એકસાથે વાંચી શકું એના કરતાં વધુ શબ્દો છે.",
+  "Nora could not read a scanned page. Please try again.": "Nora સ્કૅન કરેલું 1 પાનું વાંચી શકી નહીં. કૃપા કરીને ફરી પ્રયત્ન કરો.",
+  "Uploading PDFs is switched off on this copy of Nora.": "Noraના આ વર્ઝનમાં PDF અપલોડ કરવાની સુવિધા બંધ છે.",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "આ PDFમાં લખાણ એવા કોડમાં સેવ થયેલું છે જે હું વાંચી શકતું નથી, એટલે તેમાં આપેલું કોઈ પણ લખાણ મૂળ સાથે સરખાવીને ચકાસી શક્યું નહીં.",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "આ PDF વાંચવામાં બહુ સમય લાગે છે. કૃપા કરીને આનાથી ટૂંકી અથવા સરળ PDF અજમાવો.",
   "This PDF has {pages} pages. I can read up to {n}.": "આ PDFમાં {pages} પાનાં છે. હું {n} પાનાં સુધી વાંચી શકું છું.",
@@ -1592,7 +1631,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "લખાણનો 1 ભાગ તમારી PDF સાથે સરખાવીને ચકાસ્યો",
   "{n} quotes checked against your PDF": "લખાણના {n} ભાગ તમારી PDF સાથે સરખાવીને ચકાસ્યા",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "મેં તમારી PDF વાંચી લીધી છે. આપ શું જાણવા માંગો છો? હું ફક્ત આ PDFમાં જે લખ્યું છે તેના આધારે જવાબ આપીશ.",
-  "I couldn't read these pages, because they are pictures: {list}.": "આ પાનાં ફોટા રૂપે છે, એટલે હું તે વાંચી શક્યું નહીં: {list}."
+  "I couldn't read these pages, because they are pictures: {list}.": "આ પાનાં ફોટા રૂપે છે, એટલે હું તે વાંચી શક્યું નહીં: {list}.",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "મેં આ પાનાં ચિત્રોમાંથી વાંચ્યાં છે, એટલે પાના પરના મહત્વના નંબરો ચકાસી લો: {list}."
  },
  "ur": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "رہنما کتاب میں مجھے اس سوال کا پکا جواب نہیں ملا، اس لیے میں اندازہ نہیں لگاؤں گا۔ مدد کے لیے ممبر سروسز کو 1-866-329-4701 (TTY: 711) پر فون کریں۔",
@@ -1775,7 +1815,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "یہ فائل PDF نہیں ہے۔ براہِ کرم PDF فائل چنیں۔",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "یہ PDF پاس ورڈ سے بند ہے۔ براہِ کرم ایسی کاپی اپ لوڈ کریں جو پاس ورڈ کے بغیر کھل جائے۔",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "میں یہ PDF نہیں کھول سکی۔ شاید فائل خراب ہے۔ براہِ کرم اسے دوبارہ محفوظ کر کے دیکھیں۔",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "یہ PDF اسکین یا تصویروں کی شکل میں ہے، اس لیے میں ابھی اس کے الفاظ نہیں پڑھ سکتی۔",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "مجھے اس PDF میں کوئی لفظ نہیں ملا۔ ہو سکتا ہے اس کے صفحے خالی ہوں، ان پر لکھائی بہت ہلکی ہو یا ان میں صرف تصویریں ہوں۔",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "اس PDF میں {pages} اسکین کیے ہوئے صفحے ہیں۔ میں ان میں سے {n} تک پڑھ سکتی ہوں۔",
+  "A scanned page in this PDF has more words than I can read at once.": "اس PDF کے 1 اسکین کیے ہوئے صفحے پر اتنے لفظ ہیں کہ میں سب کو 1 بار میں نہیں پڑھ سکتی۔",
+  "Nora could not read a scanned page. Please try again.": "Nora اسکین کیا ہوا 1 صفحہ نہیں پڑھ سکی۔ براہِ کرم دوبارہ کوشش کریں۔",
+  "Uploading PDFs is switched off on this copy of Nora.": "Nora کے اس ورژن میں PDF فائلیں اپ لوڈ کرنے کی سہولت بند ہے۔",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "اس PDF کے الفاظ ایسے کوڈ میں محفوظ ہیں جو میں پڑھ نہیں سکتی، اس لیے میں PDF سے لیا گیا کوئی بھی جملہ جانچ نہیں سکی۔",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "یہ PDF پڑھنے میں بہت وقت لگ رہا ہے۔ براہِ کرم کوئی چھوٹی یا آسان PDF آزمائیں۔",
   "This PDF has {pages} pages. I can read up to {n}.": "اس PDF میں {pages} صفحے ہیں۔ میں {n} تک صفحے پڑھ سکتی ہوں۔",
@@ -1791,7 +1835,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "آپ کی PDF سے ملا کر 1 اقتباس جانچا گیا",
   "{n} quotes checked against your PDF": "آپ کی PDF سے ملا کر {n} اقتباسات جانچے گئے",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "میں نے آپ کی PDF پڑھ لی ہے۔ آپ کیا جاننا چاہیں گے؟ میں صرف اسی دستاویز سے جواب دوں گی۔",
-  "I couldn't read these pages, because they are pictures: {list}.": "میں یہ صفحے نہیں پڑھ سکی کیونکہ یہ تصویروں کی شکل میں ہیں: {list}۔"
+  "I couldn't read these pages, because they are pictures: {list}.": "میں یہ صفحے نہیں پڑھ سکی کیونکہ یہ تصویروں کی شکل میں ہیں: {list}۔",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "میں نے یہ صفحے تصویروں سے پڑھے ہیں، اس لیے اہم نمبروں کو صفحے پر دیکھ کر چیک کر لیں: {list}۔"
  },
  "vi": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Tôi không tìm được câu trả lời chắc chắn trong sổ tay, nên tôi sẽ không đoán. Quý vị có thể gọi bộ phận Dịch vụ Hội viên theo số 1-866-329-4701 (TTY: 711) để được giúp.",
@@ -1974,7 +2019,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "Tệp đó không phải là PDF. Vui lòng chọn 1 tệp PDF.",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "Tệp PDF này được khóa bằng mật khẩu. Vui lòng tải lên 1 bản có thể mở mà không cần mật khẩu.",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "Tôi không mở được tệp PDF này. Tệp có thể đã bị lỗi. Vui lòng thử lưu lại tệp.",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "Tệp PDF này là bản quét hoặc chứa hình ảnh, nên tôi chưa đọc được chữ trong đó.",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "Tôi không tìm thấy chữ nào trong tệp PDF này. Các trang có thể bị trống, chữ quá mờ hoặc chỉ có ảnh.",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "Tệp PDF này có {pages} trang được quét. Tôi có thể đọc tối đa {n} trang trong số đó.",
+  "A scanned page in this PDF has more words than I can read at once.": "Có 1 trang được quét trong tệp PDF này có quá nhiều chữ nên tôi không thể đọc hết trong 1 lần.",
+  "Nora could not read a scanned page. Please try again.": "Nora không đọc được 1 trang đã quét. Bạn vui lòng thử lại.",
+  "Uploading PDFs is switched off on this copy of Nora.": "Tính năng tải tệp PDF lên đã bị tắt trong phiên bản Nora này.",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "Chữ trong tệp PDF này được lưu dưới dạng mã mà tôi không đọc được, nên tôi không kiểm tra được đoạn trích nào.",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "Tệp PDF này mất quá nhiều thời gian để đọc. Vui lòng thử dùng 1 tệp ngắn hơn hoặc đơn giản hơn.",
   "This PDF has {pages} pages. I can read up to {n}.": "Tệp PDF này có {pages} trang. Tôi có thể đọc tối đa {n} trang.",
@@ -1990,7 +2039,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "Đã đối chiếu 1 đoạn trích với tệp PDF của bạn",
   "{n} quotes checked against your PDF": "Đã đối chiếu {n} đoạn trích với tệp PDF của bạn",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Tôi đã đọc tệp PDF của bạn. Bạn muốn biết điều gì? Tôi sẽ chỉ trả lời dựa trên tài liệu này.",
-  "I couldn't read these pages, because they are pictures: {list}.": "Tôi không đọc được các trang sau vì chúng là hình ảnh: {list}."
+  "I couldn't read these pages, because they are pictures: {list}.": "Tôi không đọc được các trang sau vì chúng là hình ảnh: {list}.",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Tôi đọc các trang này từ ảnh, nên bạn hãy kiểm tra lại các số quan trọng ngay trên trang: {list}."
  },
  "it": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Non ho trovato una risposta sicura nel manuale, quindi non tirerò a indovinare. Il Servizio iscritti può aiutarla al 1-866-329-4701 (TTY: 711).",
@@ -2173,7 +2223,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "Quel file non è un PDF. Scelga un PDF.",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "Questo PDF è protetto da una password. Carichi una copia che si apra senza password.",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "Non sono riuscita ad aprire questo PDF. Il file potrebbe essere danneggiato. Provi a salvarlo di nuovo.",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "Questo PDF è una scansione o contiene solo immagini, quindi non riesco ancora a leggerne il testo.",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "Non ho trovato parole in questo PDF. Le pagine potrebbero essere vuote, avere scritte troppo chiare o contenere solo foto.",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "Questo PDF ha {pages} pagine scansionate. Posso leggerne fino a {n}.",
+  "A scanned page in this PDF has more words than I can read at once.": "Una pagina scansionata di questo PDF ha più parole di quante ne possa leggere tutte insieme.",
+  "Nora could not read a scanned page. Please try again.": "Nora non è riuscita a leggere una pagina scansionata. Riprovi, per favore.",
+  "Uploading PDFs is switched off on this copy of Nora.": "In questa versione di Nora non si possono caricare PDF.",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "Il testo di questo PDF è scritto con codici che non riesco a leggere, quindi non ho potuto verificare nessuna citazione.",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "Ci vuole troppo tempo per leggere questo PDF. Provi con un PDF più breve o più semplice.",
   "This PDF has {pages} pages. I can read up to {n}.": "Questo PDF ha {pages} pagine. Posso leggerne fino a {n}.",
@@ -2189,7 +2243,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "1 citazione verificata nel suo PDF",
   "{n} quotes checked against your PDF": "{n} citazioni verificate nel suo PDF",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Ho letto il suo PDF. Che cosa vorrebbe sapere? Risponderò solo in base a questo documento.",
-  "I couldn't read these pages, because they are pictures: {list}.": "Non ho potuto leggere queste pagine perché sono immagini: {list}."
+  "I couldn't read these pages, because they are pictures: {list}.": "Non ho potuto leggere queste pagine perché sono immagini: {list}.",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Ho letto queste pagine dalle immagini, quindi controlli sulla pagina i numeri importanti: {list}."
  },
  "hi": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "मुझे गाइड में इस सवाल का पक्का जवाब नहीं मिला, इसलिए मैं अंदाज़ा नहीं लगाऊँगा। सदस्य सेवा से मदद के लिए 1-866-329-4701 (TTY: 711) पर फ़ोन करें।",
@@ -2372,7 +2427,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "वह फ़ाइल PDF नहीं है। कृपया कोई PDF फ़ाइल चुनें।",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "यह PDF पासवर्ड से लॉक है। कृपया ऐसी कॉपी अपलोड करें जो बिना पासवर्ड के खुल जाए।",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "मैं यह PDF नहीं खोल सका। हो सकता है कि यह फ़ाइल खराब हो गई हो। कृपया इसे फिर से सेव करके देखें।",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "इस PDF में स्कैन किए हुए पन्ने या तस्वीरें हैं, इसलिए मैं अभी इसमें लिखे शब्द नहीं पढ़ सकता।",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "मुझे इस PDF में कोई शब्द नहीं मिला। हो सकता है कि इसके पन्ने खाली हों, उन पर लिखे शब्द बहुत हल्के हों या उनमें सिर्फ़ तस्वीरें हों।",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "इस PDF में {pages} स्कैन किए हुए पन्ने हैं। मैं उनमें से ज़्यादा से ज़्यादा {n} पन्ने पढ़ सकता हूँ।",
+  "A scanned page in this PDF has more words than I can read at once.": "इस PDF के 1 स्कैन किए गए पन्ने में इतने शब्द हैं कि मैं उन्हें 1 बार में नहीं पढ़ सकता।",
+  "Nora could not read a scanned page. Please try again.": "Nora स्कैन किया गया पन्ना नहीं पढ़ पाई। कृपया फिर से कोशिश करें।",
+  "Uploading PDFs is switched off on this copy of Nora.": "Nora की इस कॉपी में PDF अपलोड करने की सुविधा बंद है।",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "इस PDF में शब्द ऐसे कोड में लिखे हैं जिन्हें मैं पढ़ नहीं सकता, इसलिए मैं किसी भी उद्धरण की जाँच नहीं कर सका।",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "इस PDF को पढ़ने में बहुत समय लगता है। कृपया कोई छोटी या आसान PDF आज़माएँ।",
   "This PDF has {pages} pages. I can read up to {n}.": "इस PDF में {pages} पन्ने हैं। मैं {n} पन्नों तक पढ़ सकती हूँ।",
@@ -2388,7 +2447,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "आपकी PDF से 1 उद्धरण मिलाकर जाँचा गया।",
   "{n} quotes checked against your PDF": "आपकी PDF से मिलाकर {n} उद्धरण जाँचे गए",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "मैंने आपकी PDF पढ़ ली है। आप क्या जानना चाहेंगे? मैं जवाब देने के लिए सिर्फ़ इसी दस्तावेज़ की जानकारी इस्तेमाल करूँगा।",
-  "I couldn't read these pages, because they are pictures: {list}.": "मैं ये पन्ने नहीं पढ़ सका, क्योंकि ये तस्वीरों के रूप में हैं: {list}।"
+  "I couldn't read these pages, because they are pictures: {list}.": "मैं ये पन्ने नहीं पढ़ सका, क्योंकि ये तस्वीरों के रूप में हैं: {list}।",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "मैंने ये पन्ने तस्वीरों से पढ़े हैं, इसलिए ज़रूरी नंबर पन्ने पर देखकर जाँच लें: {list}।"
  },
  "fr": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Je n’ai pas trouvé de réponse sûre dans le guide, alors je préfère ne pas deviner. Le service aux membres peut vous aider au 1-866-329-4701 (TTY: 711).",
@@ -2571,7 +2631,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "Ce fichier n’est pas un PDF. Veuillez choisir un PDF.",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "Ce PDF est protégé par un mot de passe. Veuillez envoyer une copie qui s’ouvre sans mot de passe.",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "Je n’ai pas pu ouvrir ce PDF. Le fichier est peut-être abîmé. Veuillez essayer de l’enregistrer de nouveau.",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "Ce PDF contient des pages scannées ou des images. Je ne peux pas encore lire le texte qui s’y trouve.",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "Je n’ai trouvé aucun mot dans ce PDF. Les pages sont peut-être vides, trop pâles ou ne contiennent que des photos.",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "Ce PDF contient {pages} pages numérisées. Je peux en lire jusqu’à {n}.",
+  "A scanned page in this PDF has more words than I can read at once.": "Une page numérisée de ce PDF contient plus de mots que je ne peux en lire à la fois.",
+  "Nora could not read a scanned page. Please try again.": "Nora n’a pas pu lire une page numérisée. Veuillez réessayer.",
+  "Uploading PDFs is switched off on this copy of Nora.": "Vous ne pouvez pas envoyer de PDF dans cette version de Nora.",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "Le texte de ce PDF est enregistré sous forme de codes que je ne peux pas lire. Je n’ai donc pu vérifier aucun extrait.",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "Ce PDF prend trop de temps à lire. Veuillez essayer avec un PDF plus court ou plus simple.",
   "This PDF has {pages} pages. I can read up to {n}.": "Ce PDF contient {pages} pages. Je peux lire jusqu’à {n} pages.",
@@ -2587,7 +2651,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "1 extrait vérifié dans votre PDF",
   "{n} quotes checked against your PDF": "{n} extraits vérifiés dans votre PDF",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "J’ai lu votre PDF. Que souhaitez-vous savoir ? Je répondrai seulement à partir de ce document.",
-  "I couldn't read these pages, because they are pictures: {list}.": "Je n’ai pas pu lire les pages suivantes parce qu’elles sont sous forme d’images : {list}."
+  "I couldn't read these pages, because they are pictures: {list}.": "Je n’ai pas pu lire les pages suivantes parce qu’elles sont sous forme d’images : {list}.",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "J’ai lu ces pages à partir d’images. Vérifiez les chiffres importants directement sur la page : {list}."
  },
  "uk": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "У довіднику не вдалося знайти підтвердження відповіді, тож я не буду здогадуватися. Вам допоможуть у службі підтримки учасників плану за номером 1-866-329-4701 (TTY: 711).",
@@ -2770,7 +2835,11 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "That file isn't a PDF. Please choose a PDF.": "Цей файл не у форматі PDF. Будь ласка, виберіть файл PDF.",
   "This PDF is locked with a password. Please upload a copy that opens without one.": "Цей PDF захищено паролем. Будь ласка, завантажте копію, яка відкривається без пароля.",
   "I couldn't open this PDF. It may be damaged. Please try saving it again.": "Не вдалося відкрити цей PDF. Можливо, файл пошкоджено. Спробуйте зберегти його ще раз.",
-  "This PDF is a scan or pictures, so I can't read its words yet.": "У цьому PDF є лише скани або зображення, тож я поки не можу прочитати текст.",
+  "I couldn't find any words in this PDF. Its pages may be blank, too pale or only photos.": "Мені не вдалося знайти жодного слова в цьому PDF. Можливо, сторінки порожні, надто бліді або на них лише фото.",
+  "This PDF has {pages} scanned pages. I can read up to {n} of those.": "У цьому PDF є {pages} сканованих сторінок. Я можу прочитати до {n} із них.",
+  "A scanned page in this PDF has more words than I can read at once.": "На 1 сканованій сторінці в цьому PDF більше слів, ніж я можу прочитати за раз.",
+  "Nora could not read a scanned page. Please try again.": "Nora не вдалося прочитати скановану сторінку. Спробуйте ще раз, будь ласка.",
+  "Uploading PDFs is switched off on this copy of Nora.": "У цій версії Nora не можна завантажувати PDF.",
   "The words in this PDF are stored as codes I can't read, so I couldn't check any quote.": "Текст у цьому PDF записано кодами, які я не можу прочитати, тому не вдалося перевірити жодної цитати.",
   "This PDF takes too long to read. Please try a shorter or simpler one.": "Читання цього PDF займає забагато часу. Спробуйте коротший або простіший файл.",
   "This PDF has {pages} pages. I can read up to {n}.": "Кількість сторінок у цьому PDF: {pages}. Я можу прочитати до {n} сторінок.",
@@ -2786,6 +2855,7 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "1 quote checked against your PDF": "За вашим PDF перевірено 1 цитату",
   "{n} quotes checked against your PDF": "Кількість цитат, перевірених за вашим PDF: {n}",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Ваш PDF прочитано. Що ви хочете дізнатися? Я відповідатиму лише за цим документом.",
-  "I couldn't read these pages, because they are pictures: {list}.": "Не вдалося прочитати ці сторінки, бо вони збережені як зображення: {list}."
+  "I couldn't read these pages, because they are pictures: {list}.": "Не вдалося прочитати ці сторінки, бо вони збережені як зображення: {list}.",
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Я прочитала ці сторінки зі зображень, тож перевірте важливі числа на сторінці: {list}."
  }
 };

@@ -1,7 +1,7 @@
 """Score Nora on real OpenAI calls (a few cents). Run: python evals/run.py [suite ...]
 
-Suites: questions, held_out, proactive, proactive_held_out, web, letters, judge, support. All of
-them run if none is named.
+Suites: held_out, questions, unknown, hard_uploads, uploads, proactive_held_out, proactive, web,
+letters, support, judge, quote_judge. All of them run if none is named.
 """
 
 import asyncio
@@ -16,7 +16,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 import yaml
-from judge import Ruling, review
+from judge import Ruling, quotes_support, review
 from letters import BODIES, KINDS, draw, jpeg, photograph
 from nora import tracing
 from nora.agent import runner
@@ -89,6 +89,31 @@ def grade(case: dict, answer) -> list[Problem]:
     return wrong
 
 
+def measures(case: dict, answer) -> dict[str, bool]:
+    """What one answer adds to each score of its own, settled by code. Report.py counts them."""
+    refused = answer.status == "not_in_handbook"
+    found = {"table": True} if case.get("table") else {}
+    if case.get("page"):
+        cited = {c.page or "cover" for c in answer.citations}
+        found["right_page"] = bool(cited & set(case["page"]))
+    expected = case.get("status", [])
+    if expected == ["not_in_handbook"]:
+        found["said_unknown"] = refused
+    elif "not_in_handbook" not in expected:
+        found["wrongly_unknown"] = refused  # there is an answer, so "it doesn't say" is wrong
+    return found
+
+
+async def quotes_verdict(gate, client, settings, pages, case: dict, answer) -> dict | None:
+    """The judge's opinion on whether the quotes back the answer. None when nothing is quoted."""
+    if answer.status != "answered" or not answer.citations:
+        return None
+    given, _ = await timed(gate, lambda: quotes_support(client, settings, pages, case, answer))
+    if isinstance(given, Exception):
+        return {"supported": None, "reason": repr(given)}
+    return given.model_dump()
+
+
 def passage(case: dict) -> Passage | None:
     """The highlighted words that go with a question, if any."""
     return Passage(**case["passage"]) if "passage" in case else None
@@ -115,7 +140,7 @@ async def timed(gate, work):
         return result, time.perf_counter() - started
 
 
-async def ask_all(client, settings, file: str) -> list[dict]:
+async def ask_all(client, settings, file: str, judge_quotes: bool = False) -> list[dict]:
     """Ask every question in a file, grade the answers, and have the judge review the failures."""
     handbook = load_handbook(settings)
     cases = yaml.safe_load((HERE / file).read_text())
@@ -133,6 +158,9 @@ async def ask_all(client, settings, file: str) -> list[dict]:
         problems = grade(case, answer)
         found = row(case["q"], seconds, problems, answer.model_dump(mode="json"))
         found["cost"] = round(budget.spent, 6)
+        found["measures"] = measures(case, answer)
+        if judge_quotes:
+            found["quotes"] = await quotes_verdict(gate, client, settings, handbook, case, answer)
         if problems:
             texts = [p.text for p in problems]
             found["verdict"] = await verdict(gate, client, settings, handbook, case, answer, texts)
@@ -329,7 +357,26 @@ async def questions(client, settings) -> list[dict]:
 
 async def held_out(client, settings) -> list[dict]:
     """Questions never used for tuning. They show how Nora does on something new."""
-    return await ask_all(client, settings, "held_out.yaml")
+    return await ask_all(client, settings, "held_out.yaml", judge_quotes=True)
+
+
+async def unknown(client, settings) -> list[dict]:
+    """Questions the handbook doesn't answer, never used for tuning."""
+    return await ask_all(client, settings, "unknown.yaml")
+
+
+async def uploads(client, settings) -> list[dict]:
+    """Questions about made-up uploads, also used for tuning."""
+    from uploads import ask_uploads  # here, because uploads.py uses this file too
+
+    return await ask_uploads(client, settings, "uploads.yaml")
+
+
+async def hard_uploads(client, settings) -> list[dict]:
+    """Questions about harder uploads and their scans, never used for tuning."""
+    from uploads import ask_uploads
+
+    return await ask_uploads(client, settings, "hard_uploads.yaml", judge_quotes=True)
 
 
 async def judge(client, settings) -> list[dict]:
@@ -356,6 +403,40 @@ async def judge(client, settings) -> list[dict]:
 
     first = await one(cases[0])  # fills the prompt cache
     return [first, *await asyncio.gather(*(one(case) for case in cases[1:]))]
+
+
+async def quote_judge(client, settings) -> list[dict]:
+    """Check the judge of quotes, on right sentences and their wrong twins."""
+    handbook = load_handbook(settings)
+    gate = asyncio.Semaphore(AT_ONCE)
+
+    async def one(case: dict, twin: str) -> dict:
+        """Show it one sentence with its quote, and compare its opinion with what we know."""
+        page = handbook.find_quote(case["quote"], near=case["page"])
+        cited = Citation(
+            page=page.printed_page, pdf_page=page.pdf_page, section="", quote=case["quote"]
+        )
+        answer = Answer(
+            status="answered",
+            answer=f"{case[twin]}[1]",
+            language="en",
+            citations=[cited],
+            verified=True,
+        )
+        shown = {"q": "(not given)"}
+        found, seconds = await timed(
+            gate, lambda: quotes_support(client, settings, handbook, shown, answer)
+        )
+        problems = []
+        if isinstance(found, Exception):
+            problems = [Problem(repr(found), certain=True)]
+        elif found.supported != (twin == "right"):
+            problems = [Problem(f"supported: {found.supported}. {found.reason}", certain=True)]
+        return row(f"{twin}: {case[twin]}", seconds, problems, repr(found))
+
+    cases = yaml.safe_load((HERE / "support.yaml").read_text())
+    held = [case for case in cases if case.get("held_out")]
+    return await asyncio.gather(*(one(c, twin) for c in held for twin in ("right", "wrong")))
 
 
 async def support(client, settings) -> list[dict]:
@@ -465,23 +546,27 @@ async def main() -> int:
     # With NORA_TRACING=true, each run can be explored in Phoenix under "nora-evals".
     tracing.start(settings, project="nora-evals")
     suites = {
-        "questions": questions,
         "held_out": held_out,
-        "proactive": proactive,
+        "questions": questions,
+        "unknown": unknown,
+        "hard_uploads": hard_uploads,
+        "uploads": uploads,
         "proactive_held_out": proactive_held_out,
+        "proactive": proactive,
         "web": web,
         "letters": letters,
-        "judge": judge,
         "support": support,
+        "judge": judge,
+        "quote_judge": quote_judge,
     }
     chosen = sys.argv[1:] or list(suites)
-    if unknown := set(chosen) - suites.keys():
-        print(f"No suite called {', '.join(unknown)}. Choose from {', '.join(suites)}.")
+    if strange := set(chosen) - suites.keys():
+        print(f"No suite called {', '.join(strange)}. Choose from {', '.join(suites)}.")
         return 2
     models = {
         "answers": settings.answer_model,
         "checks each sentence": settings.support_model,
-        "reads letters": settings.vision_model,
+        "reads letters and scans": settings.vision_model,
         "judges": settings.judge_model,
     }
     report = {"_about": {"models": models, "at_once": AT_ONCE}}

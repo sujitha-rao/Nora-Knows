@@ -32,8 +32,9 @@ from nora.deadlines import (
     today_in,
 )
 from nora.documents.engine import DocumentEngine
-from nora.documents.limits import GONE, NOT_ALLOWED, Limits, Refused
+from nora.documents.limits import GONE, NOT_ALLOWED, SWITCHED_OFF, Limits, Refused
 from nora.documents.reader import Reader
+from nora.documents.scans import ScanReader
 from nora.documents.store import Documents
 from nora.handbook.ingest import ingest
 from nora.handbook.models import FORMAT, Handbook, Picture, Section
@@ -49,7 +50,7 @@ log = logging.getLogger(__name__)
 
 # Raise this with API_VERSION in frontend/src/lib/api.ts whenever a request or reply changes.
 # The page refuses to work with a server of another version, instead of giving wrong answers.
-API_VERSION = 11
+API_VERSION = 12
 
 NO_KEY = "Nora needs an OpenAI key. Add OPENAI_API_KEY to the .env file, then restart."
 
@@ -81,6 +82,13 @@ class LiveRequest(BaseModel):
     letter: MemberLetter | None = None
 
 
+class ScannedPage(BaseModel):
+    """A page that was read from a picture, with its words for the word search."""
+
+    page: int
+    lines: list[str]
+
+
 class DocumentInfo(BaseModel):
     """An uploaded PDF, once its words have been read."""
 
@@ -88,6 +96,7 @@ class DocumentInfo(BaseModel):
     pages: int
     sections: list[Section]
     pictures: list[int]  # pages with no words to read
+    scans: list[ScannedPage] = []
 
 
 class DocumentQuestion(BaseModel):
@@ -199,7 +208,12 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
 
     documents = Documents(settings.pdf_idle_s)
     pdf_reader = Reader(
-        Limits(settings.max_pdf_pages, settings.max_pdf_characters, settings.pdf_seconds)
+        Limits(
+            settings.max_pdf_pages,
+            settings.max_pdf_characters,
+            settings.pdf_seconds,
+            settings.max_scanned_pages,
+        )
     )
 
     async def forget_unused() -> None:
@@ -224,6 +238,7 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
         app.state.engine = app.state.reader = None
         app.state.broker = app.state.writer = None
         app.state.jobs = app.state.websites = app.state.document_engine = None
+        app.state.scan_reader = None
         if openai_client:
             budget = Budget(settings)  # one limit shared by every service
             app.state.engine = AnswerEngine(openai_client, handbook, settings, budget)
@@ -240,9 +255,9 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
                 agent_model,
             )
             app.state.websites = WebSearch(openai_client, handbook, settings, budget)
-            app.state.document_engine = DocumentEngine(
-                openai_client, settings, Share(budget, settings.uploads_budget_share, settings)
-            )
+            share = Share(budget, settings.uploads_budget_share, settings)
+            app.state.document_engine = DocumentEngine(openai_client, settings, share)
+            app.state.scan_reader = ScanReader(openai_client, settings, share)
         else:
             log.warning("no_openai_key")
         # In the background, so a slow connection doesn't delay the start.
@@ -314,7 +329,7 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
     def uploader(request: Request) -> str:
         """This browser's token, if its user may upload PDFs."""
         if not sessions.may_upload(sessions.user(request)):
-            raise HTTPException(403, NOT_ALLOWED)
+            raise HTTPException(403, NOT_ALLOWED if sessions.uploads_on else SWITCHED_OFF)
         return sessions.owner(request)
 
     @app.get("/api/session")
@@ -481,14 +496,24 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
         """Read an uploaded PDF. Only its words are kept, in memory, and never its name."""
         # The PDF is the whole request, not a form, because forms write large files to the disk.
         try:
-            pages, pictures = await pdf_reader.read(await request.body())
+            pages, pictures = await pdf_reader.read(
+                await request.body(), request.app.state.scan_reader
+            )
         except Refused as problem:
             raise HTTPException(422, str(problem)) from problem
         if sessions.owner(request) != owner:  # signed out while it was being read
             raise HTTPException(401, "Please sign in first.")
         kept = documents.add(owner, pages)
         return DocumentInfo(
-            id=kept.id, pages=len(pages.pages), sections=pages.sections, pictures=pictures
+            id=kept.id,
+            pages=len(pages.pages),
+            sections=pages.sections,
+            pictures=pictures,
+            scans=[
+                ScannedPage(page=p.pdf_page, lines=[line.text for line in p.scan])
+                for p in pages.pages
+                if p.scan
+            ],
         )
 
     @app.post("/api/document/{key}/ask", dependencies=[ask_limit])

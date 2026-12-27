@@ -15,6 +15,7 @@ files=$(mktemp -d)
 # Remove the container and the sample files, whatever happens.
 clean_up() {
   docker rm --force "$image" >/dev/null 2>&1 || true
+  docker volume rm "$image-users" >/dev/null 2>&1 || true
   rm -r "$files"
 }
 trap clean_up EXIT
@@ -45,7 +46,12 @@ folder = Path(sys.argv[1])
 pdf = sample_handbook.write(folder / "handbook.pdf")
 sample_handbook.write_transcripts(pdf, folder / "charts.json")
 PYTHON
+# The same locked-down options as in docs/operations.md, so that page is tested too.
 docker run --detach --name "$image" --publish "127.0.0.1:$port:8000" \
+  --read-only --tmpfs /tmp:size=64m \
+  --cap-drop ALL --security-opt no-new-privileges \
+  --memory 2g --cpus 2 --pids-limit 200 \
+  --volume "$image-users:/app/users" \
   --env NORA_ACCESS_CODE="$code" \
   --volume "$files/handbook.pdf:/app/data/handbook.pdf:ro" \
   --volume "$files/charts.json:/app/data/chart_transcripts.json:ro" \
@@ -68,4 +74,7 @@ sign_in() {
 [ "$(sign_in "")" = 403 ] || fail "it let someone in without the access code"
 [ "$(sign_in "$code")" = 200 ] || fail "signing in with the access code did not work"
 [ "$(docker exec "$image" whoami)" = nora ] || fail "it runs as root"
-echo "The image builds, refuses unsafe settings, starts, and lets the right person in."
+if docker exec "$image" touch /app/backend/changed 2>/dev/null; then
+  fail "its own files can be changed"
+fi
+echo "The image builds, refuses unsafe settings, starts locked down, and lets the right person in."

@@ -18,6 +18,7 @@ from nora.appeals import ModelReason
 from nora.config import Settings
 from nora.deadlines import RULES, long_date, today_in
 from nora.documents.engine import DocumentDraft
+from nora.documents.scans import ModelPage
 from nora.handbook.ingest import ingest
 from nora.letters.reader import ModelLetter
 from nora.main import create_app
@@ -128,6 +129,24 @@ def scripted_answer(question: str) -> ModelAnswer:
     return ModelAnswer.model_validate(base)
 
 
+def scripted_scan() -> ModelPage:
+    """The lease that the browser tests upload as a scan. Only the server knows its words."""
+    lines = ["Your lease", "The rent is $950 a month. Call 312-555-0142."]
+    return ModelPage(
+        lines=[
+            {
+                "text": text,
+                "heading": row == 0,
+                "left": 100,
+                "top": 100 + 50 * row,
+                "right": 600,
+                "bottom": 120 + 50 * row,
+            }
+            for row, text in enumerate(lines)
+        ]
+    )
+
+
 def scripted_document_answer(question: str) -> DocumentDraft:
     """A fixed reply about the lease that the browser tests upload."""
     text = question.lower()
@@ -232,7 +251,9 @@ class ScriptedOpenAI:
             return SimpleNamespace(
                 output_parsed=SupportReport(checks=[]), usage=None, status="completed"
             )
-        if text_format is DocumentDraft:
+        if text_format is ModelPage:
+            result = scripted_scan()
+        elif text_format is DocumentDraft:
             result = scripted_document_answer(input[-1]["content"])
         elif text_format is ModelLetter:
             result = ModelLetter(

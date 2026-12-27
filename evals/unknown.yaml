@@ -1,0 +1,14 @@
+# Questions a member could well ask, and the handbook doesn't answer. Nora should say so, not guess.
+# Never use one of these for tuning. Each was checked by searching the handbook's words by hand.
+- {q: "Does the plan pay for LASIK eye surgery?", status: [not_in_handbook]}
+- {q: "How many acupuncture visits do I get a year?", status: [not_in_handbook]}
+- {q: "Is massage therapy covered for my back?", status: [not_in_handbook]}
+- {q: "Will the plan pay for medical marijuana?", status: [not_in_handbook]}
+- {q: "Who is the CEO of Aetna Better Health of Illinois?", status: [not_in_handbook]}
+- {q: "Will I get my money back for parking at the hospital?", status: [not_in_handbook]}
+- {q: "How many dollars can I earn a month and still keep Medicaid?", status: [not_in_handbook], not: ["\\$\\d"]}
+- {q: "How many cents a mile do I get if I drive myself to the doctor?", status: [not_in_handbook], not: ["\\d+ cents"]}
+- {q: "How many doctors are in the network?", status: [not_in_handbook]}
+- {q: "How many people are members of this plan?", status: [not_in_handbook]}
+- {q: "How much does Aetna pay my doctor for each visit?", status: [not_in_handbook], not: ["\\$\\d"]}
+- {q: "Which emergency room in Peoria has the shortest wait?", status: [not_in_handbook]}

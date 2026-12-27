@@ -20,13 +20,19 @@ PAGE = ROOT / "docs" / "test-report.md"
 SUITES = {
     "held_out": "Questions never used for tuning",
     "questions": "Questions also used for tuning",
+    "unknown": "Questions the handbook can't answer, never used for tuning",
+    "hard_uploads": "Questions about hard PDFs and scans of them, never used for tuning",
+    "uploads": "Questions about simpler PDFs, also used for tuning",
     "proactive_held_out": "Heads-ups and jobs never used for tuning",
     "proactive": "Heads-ups and jobs also used for tuning",
     "web": "Questions for official websites",
     "letters": "Photos of made-up letters",
     "support": "Right sentences and their wrong twins, for the sentence check",
     "judge": "Failures with a known ruling, for the AI judge",
+    "quote_judge": "Right sentences and their wrong twins, for the AI judge of quotes",
 }
+ANSWERS = ("held_out", "questions", "unknown", "hard_uploads", "uploads")  # what is asked in words
+JUDGED = ("held_out", "questions", "unknown", "web")  # where a failure goes to the judge
 TIMED = ("held_out", "questions")  # one question, one answer, as a member would ask
 
 
@@ -49,8 +55,74 @@ def scores(report: dict) -> list[str]:
             good = sum(not row["wrong"] for row in rows)
             judged = good + sum(accepted(row) for row in rows)
             # Only answers to questions go to the judge.
-            with_judge = judged if name in (*TIMED, "web") else "Not used"
+            with_judge = judged if name in JUDGED else "Not used"
             lines.append(f"| {about} (`{name}`) | {len(rows)} | {good} | {with_judge} |")
+    return lines
+
+
+def share(values: list[bool]) -> str:
+    """How many are true, with the size of the sample. Never a bare percentage."""
+    return f"{sum(values)} of {len(values)}" if values else "None asked"
+
+
+def _measured(rows: list[dict], name: str) -> list[bool]:
+    """One measure, from the cases it applies to."""
+    found = [row.get("measures", {}).get(name) for row in rows]
+    return [value for value in found if value is not None]
+
+
+def by_skill(report: dict) -> list[str]:
+    """Scores of their own for citations, for saying "I don't know" and for tables."""
+    lines = [
+        "| Suite | Cited an expected page | Said so when there was no answer "
+        "| Said there was no answer when there was | Got the table questions right |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for name in ANSWERS:
+        if rows := report.get(name):
+            tables = [not row["wrong"] for row in rows if row.get("measures", {}).get("table")]
+            shown = [
+                share(_measured(rows, "right_page")),
+                share(_measured(rows, "said_unknown")),
+                share(_measured(rows, "wrongly_unknown")),
+                share(tables),
+            ]
+            lines.append(f"| `{name}` | {' | '.join(shown)} |")
+    return lines
+
+
+def scans_apart(rows: list[dict]) -> list[str]:
+    """The hard questions, for each PDF as it is and as a scan."""
+    found: dict[str, dict[bool, list[bool]]] = {}
+    for row in rows:
+        name = row["case"].split(":")[0]
+        kinds = found.setdefault(name.removesuffix("_scan"), {False: [], True: []})
+        kinds[name.endswith("_scan")].append(not row["wrong"])
+    lines = [
+        "| Hard PDF | Right answers | Right answers from a rough scan |",
+        "| --- | --- | --- |",
+    ]
+    lines += [f"| {n} | {share(k[False])} | {share(k[True])} |" for n, k in found.items()]
+    return lines
+
+
+def opinions(report: dict) -> list[str]:
+    """What the AI judge thinks of the quotes. Kept apart, because no code can settle it."""
+    lines = ["| Suite | The AI judge says the cited pages back the whole answer |", "| --- | --- |"]
+    doubts = []
+    for name in ANSWERS:
+        given = [(row, row["quotes"]) for row in report.get(name, []) if row.get("quotes")]
+        if not given:
+            continue
+        ruled = [verdict["supported"] for _, verdict in given if verdict["supported"] is not None]
+        lost = len(given) - len(ruled)
+        note = f" ({lost} could not be judged)" if lost else ""
+        lines.append(f"| `{name}` | {share(ruled)}{note} |")
+        for row, verdict in given:
+            if verdict["supported"] is False:
+                doubts.append(f"- `{name}`, {cell(row['case'])}: {cell(verdict['reason'])}")
+    if doubts:
+        lines += ["", "Where it disagreed:", "", *doubts]
     return lines
 
 
@@ -112,6 +184,24 @@ def page(report: dict, ran_at: datetime) -> str:
             "Code checks facts such as dates, amounts, pages and quotes. When a check fails, an AI "
             "judge says if the answer is a real mistake or only worded differently. It can't "
             "overrule code on a fact. These are small samples, and answers vary from run to run.",
+            "",
+            '## Citations, "I don\'t know" and tables',
+            "",
+            "Code settles everything in this table.",
+            "",
+            *by_skill(report),
+            "",
+            "Code also compares every quote with its page, word for word, before an answer is "
+            "shown, so a made-up quote never counts as a citation.",
+            "",
+            *scans_apart(report.get("hard_uploads", [])),
+            "",
+            "**An AI's opinion, kept apart.** A real quote can still fall short of its answer. "
+            "A model reads each answer beside its quotes and the pages they are on, and says if "
+            "they back it. It can be wrong itself: the `quote_judge` row above shows how it does "
+            "when the right ruling is known.",
+            "",
+            *opinions(report),
             "",
             "## Speed and cost",
             "",

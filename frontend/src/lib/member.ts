@@ -11,6 +11,8 @@ export interface Member {
   shared: boolean;
   /** May ask about a PDF of their own. */
   uploads: boolean;
+  /** Uploading is switched on here, for some accounts at least. */
+  offered: boolean;
 }
 
-export const MemberContext = createContext<Member>({ id: "", name: "", shared: true, uploads: false });
+export const MemberContext = createContext<Member>({ id: "", name: "", shared: true, uploads: false, offered: false });

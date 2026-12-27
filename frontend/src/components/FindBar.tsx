@@ -1,8 +1,9 @@
 /** Finds an exact word or phrase in the handbook and steps through the pages that have it. */
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api } from "../lib/api";
+import { api, type Picture } from "../lib/api";
 import { findWords } from "../lib/highlight";
+import type { OpenPdf } from "../lib/pdf";
 import type { PageInfo, PageTarget } from "./PdfPage";
 
 /** The words of one page. The ones inside pictures are kept apart, because they can't be marked. */
@@ -15,11 +16,13 @@ interface PageWords {
 const texts = new WeakMap<PageInfo[], Promise<PageWords[]>>();
 
 /** Read every page, or reuse what was read before. */
-const readAll = (pages: PageInfo[], pdf: boolean) => {
+const readAll = (pages: PageInfo[], pdf?: OpenPdf) => {
   let all = texts.get(pages);
   if (!all) {
     // Words in pictures come from the server, and the search works without them.
-    const pictures = pdf ? Promise.resolve([]) : api.pictures().catch(() => []);
+    const pictures: Promise<Pick<Picture, "pdf_page" | "lines">[]> = pdf
+      ? Promise.resolve(pdf.scans.map(({ page, lines }) => ({ pdf_page: page, lines })))
+      : api.pictures().catch(() => []);
     all = Promise.all(
       pages.map(async (p) => {
         const { items } = await p.proxy.getTextContent();
@@ -38,8 +41,8 @@ interface Props {
   pages: PageInfo[];
   /** The search starts from the page being read. */
   pageNow: number;
-  /** The pages are an uploaded PDF's, not the handbook's. */
-  pdf: boolean;
+  /** The uploaded PDF these pages belong to. Without one, it is the handbook. */
+  pdf?: OpenPdf;
   onFound: (target: PageTarget) => void;
 }
 

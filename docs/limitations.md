@@ -1,6 +1,6 @@
 # Limitations and next steps
 
-- **Uploads have limits.** Scans and photos of pages can't be read yet, and neither can locked PDFs. Voice, letters, due dates and heads-ups work only with the handbook. Complicated tables and columns can be read in the wrong order. An uploaded chat is gone on reload.
+- **Uploads have limits.** Up to 20 pages of a PDF can be scans, or pages with their words sideways or upside down, and words on them can't be selected, only whole pages asked about. A model copies those words, so it can misread one. Locked PDFs can't be read. Uploads are off on a hosted copy until its owner turns them on. Voice, letters, due dates and heads-ups work only with the handbook. Complicated tables and columns can be read in the wrong order. An uploaded chat is gone on reload.
 - **One handbook, one edition.** In her main mode, Nora covers the 2026 handbook only. [Operations](operations.md) explains how to change editions.
 - **A real quote can still be misread.** A small model compares each sentence with its quote and catches most mistakes, not all. A remark that only goes a little beyond the handbook gets one new try, and can still be shown. It also doubts a right sentence now and then, which costs a few seconds and, rarely, the answer.
 - **An answer can leave something out.** Nora is told to include every nearby limit, cost and condition that matters to the member. She still missed 3 of 99 such facts in questions kept apart for testing, down from 14, and nothing in code guarantees it.

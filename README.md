@@ -24,7 +24,7 @@ That is Nora's rule, so this page follows it too. **Click a yellow number to ope
 | She helps fight a denial | She reads your own PDF |
 | --- | --- |
 | [![Clip: Nora reads a made-up denial letter, shows two due dates, asks the member to confirm the details, and then drafts the appeal](docs/images/letter.gif)](docs/images/letter.gif) | [![Clip: someone uploads a made-up lease and asks about paying late. The answer's lines are highlighted in the lease beside it](docs/images/upload.gif)](docs/images/upload.gif) |
-| Show her the letter. She works out the due dates, stops for your yes, then drafts the appeal. | A lease, a report, a manual. Same proof, in a chat that never mixes with the handbook. |
+| Show her the letter. She works out the due dates, stops for your yes, then drafts the appeal. | A lease, a report, a manual, even a scan. Same proof, in a chat that never mixes with the handbook. |
 
 She also answers in 15 languages, notices when an appointment means you should book a free ride, and says so when the handbook has no answer. [See everything she can do](docs/features.md).
 
@@ -32,27 +32,30 @@ She also answers in 15 languages, notices when an appointment means you should b
 
 ## Nora's report card
 
-| 14 of 15 | 31 of 31 | 28 of 28 | 3.6 seconds | 0.6 cents |
+| 15 of 15 | 27 of 27 | 31 of 31 | 3.5 seconds | 0.6 cents |
 | :---: | :---: | :---: | :---: | :---: |
-| new questions answered right | wrong sentences caught | questions about uploaded PDFs right | for a typical answer | for an average answer |
+| new questions answered right | times she said "I don't know" when she should | wrong sentences caught | for a typical answer | for an average answer |
 
-She was tested with real calls to the models, on December 25, 2026. Code marks every answer against the facts, the page and the quote.
+She was tested with real calls to the models, on December 26, 2026. Code marks every answer against the facts, the page and the quote.
 
 | What was tested | Score | What it shows |
 | --- | --- | --- |
-| Questions she had never been tuned on | **14 of 15** | The miss left out the word "household". An AI judge, the second marker, accepted it |
-| Questions also used for tuning | **83 of 84** | Nothing broke. The miss gave both dates, but cited page 45 without page 44 |
+| Questions she had never been tuned on | **15 of 15** | Facts, dates and pages all right. An earlier run the same evening scored 14 |
+| Questions also used for tuning | **84 of 84** | Nothing broke |
+| Citing an expected page | **146 of 146** | Over the handbook and uploaded PDFs |
+| Saying so when there is no answer | **27 of 27** | 22 of them never used for tuning. She doesn't guess |
+| Hard PDFs, never tuned on | **53 of 58** | Columns, footnotes, long tables, and rough scans of each. The 5 misses were right in other words, such as "$0" for "free", but the check is strict |
 | Photos of made-up letters | **21 of 21** | Seven kinds of letter, all read correctly |
-| Uploaded PDFs | **28 of 28** | A lease, a two-column report, a guide with tables, and one with hidden orders to the AI |
+| Simpler PDFs, also used for tuning | **31 of 31** | A lease, a two-column report, a guide with tables, and one with hidden orders to the AI |
 | Heads-ups and agent jobs, never tuned on | **8 of 9** | The miss gave the advice in the answer, not as a heads-up |
-| Right and wrong sentences, for the sentence check | **60 of 62** | All 31 wrong ones were caught, one with too mild a label. 1 of 31 right ones was doubted |
-| Speed, over 99 questions | **95% within 8.8 seconds** | Half came within 3.6. An appeal takes up to about 20 |
+| Right and wrong sentences, for the sentence check | **61 of 62** | All 31 wrong ones were caught. 1 of 31 right ones was doubted |
+| Speed, over 99 questions | **95% within 8.8 seconds** | Half came within 3.5. An appeal takes up to about 20 |
 
 **She got better at not leaving things out.** On questions kept apart for testing, she went from missing 14 of 99 important facts, such as a cost or a condition, to missing 3. An AI model marks this one, so it is a close estimate.
 
-**The code is tested too.** More than 700 automated tests cover the server, the page and full visits in a real browser, and none of them calls OpenAI.
+**The code is tested too.** More than 750 automated tests cover the server, the page and full visits in a real browser, and none of them calls OpenAI.
 
-**What the marks don't say.** These are small samples, and answers vary from run to run. The PDF questions were written along with the feature, so real documents will be harder. She can still misread a real quote, and she isn't ready for real health records.
+**What the marks don't say.** These are small samples, and answers vary from run to run. The PDFs were made up for the tests, so real ones will be harder. Two layouts still come out of the PDF reader in the wrong order, and [another tool reads them better](docs/accuracy.md#noras-reader-beside-docling). She can still misread a real quote, and she isn't ready for real health records.
 
 [Every failure](docs/test-report.md) · [How the tests stay fair](docs/accuracy.md) · [What she can't do yet](docs/limitations.md)
 
@@ -115,7 +118,7 @@ All are from OpenAI, and each one is a setting in `.env`. When Nora starts, she 
 | Setting | Usual model | Used for |
 | --- | --- | --- |
 | `NORA_ANSWER_MODEL` | `gpt-6.2-sol` | Typed answers and appeal letters |
-| `NORA_VISION_MODEL` | `gpt-6.2-sol` | Reading photos of letters |
+| `NORA_VISION_MODEL` | `gpt-6.2-sol` | Reading photos of letters and scanned pages |
 | `NORA_SUPPORT_MODEL` | `gpt-6-luna` | Comparing each sentence with its quote |
 | `NORA_LIVE_MODEL` | `gpt-live-1.2` | Voice and camera |
 | `NORA_LIVE_BACKEND_MODEL` | `gpt-6-luna` | Choosing tools during a call |

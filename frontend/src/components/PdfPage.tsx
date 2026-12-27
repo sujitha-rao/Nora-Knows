@@ -32,7 +32,7 @@ export interface Highlight {
   /** The number beside it, matching the marker in the answer. */
   number?: number;
   active?: boolean;
-  /** Rows of a chart, or a whole picture. Neither has words to find. */
+  /** Rows of a chart, lines of a scan, or a whole picture. None has words to find. */
   boxes?: Box[];
   /** Draw a line around it instead of coloring it in, so a whole picture stays readable. */
   outline?: boolean;
@@ -106,6 +106,8 @@ interface Props {
   /** The pane fills the window, so draw the page with more detail. */
   large: boolean;
   busy: boolean;
+  /** The page belongs to an uploaded PDF, not the handbook. */
+  upload: boolean;
   /** Called with how far down the page the quote sits, from 0 to 1. */
   onFound: (pdfPage: number, at: number) => void;
   /** Called after a click has selected a whole sentence. */
@@ -145,7 +147,7 @@ export const PdfPage = memo(function PdfPage({ page, scale, children, ...rest }:
 
 /** Draws the page and its words. Unmounting frees the memory they use. */
 function PageContent(props: Omit<Props, "scale" | "children">) {
-  const { page, highlights, target, busy, large, pictures, onFound, onPick, onExplain } = props;
+  const { page, highlights, target, busy, large, upload, pictures, onFound, onPick, onExplain } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const spans = useRef<HTMLElement[]>([]); // one element per piece of text, in the same order
@@ -295,14 +297,14 @@ function PageContent(props: Omit<Props, "scale" | "children">) {
           }
         />
       ))}
-      {/* Two pages are pictures of charts, with no words to select. */}
+      {/* Two handbook pages are pictures of charts, and a PDF can hold scans. Neither has words to select. */}
       {isPicture && (
         <button
           className="explain-chart"
           disabled={busy}
-          onClick={() => onExplain({ page: page.printed, text: "The whole chart on this page." })}
+          onClick={() => onExplain({ page: page.printed, text: upload ? "Everything on this page." : "The whole chart on this page." })}
         >
-          Explain this chart
+          {upload ? "Explain this page" : "Explain this chart"}
         </button>
       )}
     </>

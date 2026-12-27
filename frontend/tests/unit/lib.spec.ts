@@ -16,6 +16,7 @@ import { LiveSession } from "../../src/lib/live";
 import { MAX_MB, readNote, whyNot, type OpenPdf } from "../../src/lib/pdf";
 import { pickVoice } from "../../src/lib/speech";
 import { answerText, deadlineLines, mentionsHelp, NOT_CHECKED, say, sayError, splitLine } from "../../src/lib/text";
+import { yesOrNo } from "../../src/lib/yesno";
 import { TRANSLATIONS } from "../../src/lib/translations";
 import { sentenceAt, type Piece } from "../../src/lib/selection";
 import { runTool, type ToolContext } from "../../src/lib/tools";
@@ -493,8 +494,10 @@ test("messages with numbers in them are translated too", () => {
 });
 
 test("Nora names the pages of a PDF that she could not read", () => {
-  expect(readNote("en", { pages: 3, pictures: [] })).not.toContain("couldn't read");
-  expect(readNote("en", { pages: 3, pictures: [2, 3] })).toContain("because they are pictures: 2, 3.");
+  expect(readNote("en", { pages: 3, pictures: [], scans: [] })).not.toMatch(/couldn't read|from pictures/);
+  expect(readNote("en", { pages: 3, pictures: [2, 3], scans: [] })).toContain("because they are pictures: 2, 3.");
+  const scans = [{ page: 1, lines: ["Rent"] }];
+  expect(readNote("en", { pages: 3, pictures: [], scans })).toContain("so check important numbers on the page: 1.");
 });
 
 test("a chat about a PDF is named after it, and is never kept on the device", () => {
@@ -509,4 +512,14 @@ test("what Nora says about reading a PDF is not sent back to the model", () => {
   let all = add([], { role: "nora", text: "I've read your PDF.", channel: "typed", note: true });
   all = add(all, { role: "user", text: "What is the rent?", channel: "typed" });
   expect(toHistory(all)).toEqual([{ role: "user", text: "What is the rent?" }]);
+});
+
+test("a typed yes or no counts in every language, and nothing longer does", () => {
+  const yes = ["Yes", "yes, please.", "Sí", "¡Sí!", "si\u0301", "Tak", "是的。", "네", "Oo", "نعم", "Да", "હા", "جی ہاں", "Vâng", "Sì", "हाँ", "Oui", "Так"];
+  const no = ["No", "no, thanks", "Nie", "不", "아니요", "Hindi po", "لا", "Нет", "ના", "نہیں", "Không", "नहीं।", "Non", "Ні"];
+  for (const word of yes) expect(yesOrNo(word), word).toBe("yes");
+  for (const word of no) expect(yesOrNo(word), word).toBe("no");
+  for (const text of ["", "Yes, but the date is wrong", "Hindi", "No sé", "sí, pero", "yesterday"]) {
+    expect(yesOrNo(text), text).toBeNull();
+  }
 });

@@ -115,10 +115,10 @@ class DocumentEngine:
                 # Someone in danger must not be kept waiting for a slow reply.
                 async with asyncio.timeout(CRISIS_WAIT_S if danger else None):
                     answer = await self._answer(document, question, history, passage, language)
-            except (AssistantError, TimeoutError):
+            except Exception as error:  # whatever broke, someone in danger still gets help
                 if not danger:
                     raise
-                log.error("crisis_help_without_model")
+                log.error("crisis_help_without_model type=%s", type(error).__name__)
                 answer = get_help(danger, language)
             if danger and answer.status != Status.EMERGENCY and not answer.verified:
                 answer = get_help(danger, language)
@@ -168,7 +168,7 @@ class DocumentEngine:
             {"role": "user", "content": asked},
         ]
         theirs = " ".join([asked, *(turn.text for turn in history if turn.role == "user")])
-        known = Known(member=theirs, dates=today)
+        known = Known(member=theirs, dates=today, add_quoted=True)
         support = SupportChecker(
             self._client, document.pages, self._settings, self._budget, prompts.CHECK
         )
@@ -273,6 +273,8 @@ class DocumentEngine:
 def only_quotes(citations: list[Citation]) -> str:
     """The PDF's own words with their pages, in place of an answer that wasn't checked."""
     lines = [
-        f'- Page {c.page}: "{" ".join(c.quote.split())}" [{n}]' for n, c in enumerate(citations, 1)
+        f"- Page {c.page}{', read from a picture' if c.from_chart else ''}: "
+        f'"{" ".join(c.quote.split())}" [{n}]'
+        for n, c in enumerate(citations, 1)
     ]
     return "\n".join([ONLY_QUOTES, *lines])

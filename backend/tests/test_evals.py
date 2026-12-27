@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 import yaml
-from nora.answers.schemas import Answer
+from nora.answers.schemas import Answer, Citation
 from nora.config import ROOT
 
 sys.path.insert(0, str(ROOT / "evals"))
@@ -109,3 +109,62 @@ def test_a_partial_run_makes_no_report(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["report.py", str(path)])
     assert report.main() == 1 and "Run every suite" in capsys.readouterr().out
     assert not (tmp_path / "page.md").exists()
+
+
+@pytest.mark.parametrize(
+    ("case", "status", "page", "expected"),
+    [
+        ({"page": [1]}, "answered", 1, {"right_page": True, "wrongly_unknown": False}),
+        ({"page": [1]}, "answered", 2, {"right_page": False, "wrongly_unknown": False}),
+        ({"page": [1]}, "not_in_handbook", None, {"right_page": False, "wrongly_unknown": True}),
+        ({"status": ["not_in_handbook"]}, "not_in_handbook", None, {"said_unknown": True}),
+        ({"status": ["not_in_handbook"]}, "answered", 1, {"said_unknown": False}),
+        # Either reply is right here, so the case says nothing about knowing when not to answer.
+        ({"status": ["answered", "not_in_handbook"]}, "answered", 1, {}),
+        ({"page": [1], "table": True}, "answered", 1, {"table": True}),
+    ],
+)
+def test_each_skill_is_measured_apart(case, status, page, expected):
+    """One score for everything could hide that Nora guesses, or cites the wrong page."""
+    cited = [Citation(page=page, pdf_page=page, section="", quote="x")] if page else []
+    given = answer("x").model_copy(update={"status": status, "citations": cited})
+    found = run.measures(case, given)
+    assert {name: found.get(name) for name in expected} == expected
+    if not expected:
+        assert not found
+
+
+def test_the_report_shows_every_skill_with_its_sample():
+    """Each score says how many cases are behind it, and the judge's opinion stays apart."""
+    row = saved()["held_out"][0]
+    rows = [
+        row | {"measures": {"right_page": True, "wrongly_unknown": False}},
+        row | {"measures": {"said_unknown": False}, "wrong": ["status answered"]},
+        row | {"measures": {"table": True}, "quotes": {"supported": True, "reason": ""}},
+        row | {"quotes": {"supported": False, "reason": "The page says 60."}},
+        row | {"quotes": {"supported": None, "reason": "TimeoutError()"}},
+    ]
+    text = report.page(saved(held_out=rows), datetime(2026, 12, 24))
+    assert "| `held_out` | 1 of 1 | 0 of 1 | 0 of 1 | 1 of 1 |" in text
+    assert "| `held_out` | 1 of 2 (1 could not be judged) |" in text
+    assert "- `held_out`, Ride?: The page says 60." in text
+
+
+def test_the_report_keeps_scans_apart():
+    """A good score on clean PDFs must not hide a bad one on scans of them."""
+    row = saved()["hard_uploads"][0]
+    rows = [
+        row | {"case": "prices: How much?"},
+        row | {"case": "prices_scan: How much?", "wrong": ["missing"]},
+    ]
+    assert "| prices | 1 of 1 | 0 of 1 |" in report.scans_apart(rows)
+
+
+def test_untuned_questions_stay_apart():
+    """None of the new files may share a question with one that was used for tuning."""
+    folder = ROOT / "evals"
+    files = ("questions.yaml", "uploads.yaml", "unknown.yaml", "hard_uploads.yaml")
+    tuned, more, unknown, hard = (
+        {case["q"] for case in yaml.safe_load((folder / name).read_text())} for name in files
+    )
+    assert not (tuned | more) & (unknown | hard)

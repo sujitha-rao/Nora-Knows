@@ -56,10 +56,14 @@ class Settings(BaseSettings):
     max_json_bytes: int = 256 * 1024
 
     # Questions about a PDF someone uploads. The size limits keep a first question near 25 cents.
-    uploads: bool = True
+    # Off on a hosted copy unless this says otherwise, because the files come from strangers.
+    uploads: bool | None = None
     max_pdf_bytes: int = 20 * 1024 * 1024
     max_pdf_pages: int = 100
     max_pdf_characters: int = 430_000  # of English, about 100,000 tokens. Others count for more
+    # Pages that are pictures. Each costs 1 to 3 cents to read, once, when the PDF is uploaded.
+    max_scanned_pages: int = 20
+    scan_timeout_s: float = 60.0  # for each scanned page. A full page of numbers takes about 30
     pdf_seconds: float = 20.0  # reading takes longer than this only for a very odd or harmful file
     pdf_idle_s: int = 60 * 60  # the text is forgotten after this long without a question
     uploads_per_hour: int = 10
@@ -109,6 +113,11 @@ class Settings(BaseSettings):
         """Can others reach this copy, as far as the settings tell?"""
         names = {urlsplit(origin).hostname for origin in self.allowed_origins}
         return self.hosted or bool(names - {"localhost", "127.0.0.1", "::1"})
+
+    @property
+    def uploads_on(self) -> bool:
+        """May people upload PDFs here? Unless the owner chose, only on a copy of their own."""
+        return not self.is_hosted if self.uploads is None else self.uploads
 
     @property
     def min_password(self) -> int:

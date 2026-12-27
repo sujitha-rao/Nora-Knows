@@ -1,7 +1,9 @@
 """Made-up PDFs of many kinds, for the tests of uploads."""
 
+import zlib
 from io import BytesIO
 
+import pypdfium2
 from PIL import Image
 from reportlab.lib.pdfencrypt import StandardEncryption
 from reportlab.pdfgen import canvas
@@ -50,20 +52,68 @@ def lease() -> bytes:
 
 
 def scan(pages: int = 3) -> bytes:
-    """Pages that are only pictures."""
+    """Pages that are only pictures, with nothing on them."""
     out = BytesIO()
     page = Image.new("RGB", (600, 800), "white")
     page.save(out, "PDF", save_all=True, append_images=[page] * (pages - 1))
     return out.getvalue()
 
 
-def endless() -> bytes:
+def scanned(original: bytes, stamp: str = "") -> bytes:
+    """The same PDF as a scanner would make it: a picture of each page, and maybe a stamp."""
+    out = BytesIO()
+    pages = canvas.Canvas(out)
+    for page in pypdfium2.PdfDocument(original):
+        width, height = page.get_size()
+        pages.setPageSize((width, height))
+        pages.drawInlineImage(page.render(scale=2).to_pil(), 0, 0, width, height)
+        if stamp:
+            pages.drawString(20, 10, stamp)
+        pages.showPage()
+    pages.save()
+    return out.getvalue()
+
+
+# Places where a page can lead back to itself (CVE-2026-148942).
+LOOPS = {
+    "contents": b"/MediaBox[0 0 600 800]/Contents 4 0 R",
+    "size": b"/MediaBox 4 0 R",
+    "resources": b"/MediaBox[0 0 600 800]/Resources 4 0 R",
+    "fonts": b"/MediaBox[0 0 600 800]/Resources<</Font 4 0 R>>",
+}
+
+
+def endless(where: str = "contents") -> bytes:
     """A tiny PDF whose page refers to itself, which makes the PDF library run for ever."""
+    return by_hand(b"<</Type/Page/Parent 2 0 R" + LOOPS[where] + b">>", b"4 0 R")
+
+
+def slow_to_unpack(codes: int = 400_000) -> bytes:
+    """A small PDF that keeps the library busy far too long (CVE-2026-152864).
+
+    The LZW code for "start again" comes once and never again, so the library's table keeps growing
+    and it copies the whole table for every letter. It needs little memory, only time.
+    """
+    # 9 bits each until the table has 511 entries, then 10, 11 and 12.
+    bits = [f"{256:09b}"]
+    for size in range(258, 258 + codes):
+        width = 9 if size <= 511 else 10 if size <= 1023 else 11 if size <= 2047 else 12
+        bits.append(f"{65:0{width}b}")
+    joined = "".join(bits)
+    joined += "0" * (-len(joined) % 8)
+    packed = zlib.compress(int(joined, 2).to_bytes(len(joined) // 8, "big"), 9)
+    head = b"<</Length %d/Filter[/FlateDecode/LZWDecode]>>stream\n" % len(packed)
+    page = b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R>>"
+    return by_hand(page, head + packed + b"\nendstream")
+
+
+def by_hand(page: bytes, fourth: bytes) -> bytes:
+    """A PDF of one page, with one more object for the page to use."""
     parts = [
         b"<</Type/Catalog/Pages 2 0 R>>",
         b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
-        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R>>",
-        b"4 0 R",
+        page,
+        fourth,
     ]
     data, places = b"%PDF-1.4\n", []
     for number, part in enumerate(parts, start=1):

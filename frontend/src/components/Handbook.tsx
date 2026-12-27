@@ -81,7 +81,7 @@ function highlightsOf({ pdfPage, quote, word, cited, active }: PageTarget): Map<
   if (quote) return new Map([[pdfPage, [{ text: quote }]]]);
   const pages = new Map<number, Highlight[]>();
   cited?.forEach((c, i) => {
-    const boxes = c.picture ? [c.picture] : c.rows;
+    const boxes = c.picture ? [c.picture] : c.boxes?.length ? c.boxes : c.rows;
     const mark = { text: c.quote, boxes, outline: !!c.picture, number: i + 1, active: i === active };
     pages.set(c.pdf_page, [...(pages.get(c.pdf_page) ?? []), mark]);
   });
@@ -423,7 +423,7 @@ export function Handbook(props: Props) {
         <button disabled={busy || sectionNow < 0} onClick={summarize}>
           Summarize this section
         </button>
-        <FindBar pages={pages} pageNow={pageNow} pdf={!!pdf} onFound={showFound} />
+        <FindBar pages={pages} pageNow={pageNow} pdf={pdf} onFound={showFound} />
       </div>
       <div className="hint">
         <p>Click a sentence{pdf ? "" : " or picture"}, or drag across words, to ask Nora.</p>
@@ -448,6 +448,7 @@ export function Handbook(props: Props) {
             scale={sheetWidth / page.width}
             large={large}
             busy={busy}
+            upload={!!pdf}
             onFound={showQuote}
             onPick={capturePick}
             onExplain={onExplain}

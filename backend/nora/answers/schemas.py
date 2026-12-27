@@ -193,6 +193,7 @@ class Citation(BaseModel):
     from_chart: bool = False  # the quote is our transcript of a picture
     rows: list[ChartRow] = []  # the rows of that chart the answer is about
     picture: Box | None = None  # where a picture is, when the quote was read from one on the page
+    boxes: list[Box] = []  # the lines of a scanned page that hold the quote
 
 
 class WebOffer(BaseModel):

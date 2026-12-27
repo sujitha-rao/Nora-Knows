@@ -11,6 +11,12 @@ from nora.handbook.models import ChartRow, Handbook, Page, normalize
 
 _PHONE = re.compile(r"(?<![\w-])(?:1[-. ])?\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}(?!\d)")
 _MONEY = re.compile(r"\$\s?(\d+(?:,\d{3})*(?:\.\d{1,2})?)")
+# Amounts written out, such as "60 dollars" or "60 dólares", in the languages Nora answers in.
+_MONEY_WORDS = re.compile(
+    r"(?<![\d.,])(\d+(?:,\d{3})*(?:\.\d{1,2})?)\s*"
+    r"(?:dollar|d[oó]lar|доллар|долар|美元|달러|đô|दॉलर|डॉलर|ડૉલર|ડોલર|دولار|ڈالر)",
+    re.I,
+)
 _NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
@@ -37,6 +43,9 @@ COUNTS = {
     **dict.fromkeys(["eight", "ocho"], 8),
 }
 
+# "Me and my 2 kids" is three people, not two.
+_AND_ME = re.compile(r"\b(?:and (?:me|i|myself)|(?:me|myself|i) and)\b", re.I)
+
 MAX_CHAT_WORDS = 45
 
 
@@ -47,6 +56,7 @@ class Known:
     member: str = ""  # what the member wrote
     letter: str = ""  # what was read from their letter
     dates: str = ""  # dates worked out by our own code
+    add_quoted: bool = False  # may two quoted amounts be added, such as rent and a late fee?
     too_late_to_keep: bool = False  # the 10 days to keep a service have passed
 
     @property
@@ -77,20 +87,55 @@ def dates_in(text: str) -> set[tuple[int, int]]:
     return found | {(int(m), int(d)) for m, d in _SLASHED.findall(text)}
 
 
+def _amounts_in(text: str) -> list[str]:
+    """Every amount of money in the text, as "$60" or as "60 dollars", without the sign or word."""
+    return _MONEY.findall(text) + _MONEY_WORDS.findall(text)
+
+
+def _people(words: str) -> set[Decimal]:
+    """How many things or people the member may mean, from 2 to 12."""
+    counts = {n for n in map(_number, _NUMBER.findall(words)) if n in range(2, 13)}
+    counts |= {Decimal(COUNTS[w]) for w in re.findall(r"\w+", words.lower()) if w in COUNTS}
+    if _AND_ME.search(words):
+        counts |= {n + 1 for n in counts} | {Decimal(2)}
+    return counts
+
+
+def _shares(words: str, quoted: set[Decimal], counts: set[Decimal]) -> set[Decimal]:
+    """What is left to pay in all, after an allowance is taken off each price the member gave.
+
+    Three pairs of $120 glasses with $100 off each leave 3 x $20. A $110 pair and a $150 pair leave
+    $10 and $50.
+    """
+    # Prices are often typed without a sign, so any number may be one. A sum of several prices
+    # uses only the marked ones, because the rest can be ages or dates.
+    prices = {_number(m) for m in _NUMBER.findall(words)}
+    marked = [_number(m) for m in _amounts_in(words)]
+    found: set[Decimal] = set()
+    for allowance in quoted:
+        found |= {(p - allowance) * n for p in prices if p > allowance for n in counts}
+        found.add(sum((max(p - allowance, Decimal(0)) for p in marked), Decimal(0)))
+    return found
+
+
 def _known_amounts(handbook: Handbook, known: Known, quotes: list[str]) -> set[Decimal]:
     """Amounts an answer may use, including simple sums that code can confirm.
 
-    A sum must start from a number the member gave, and use only that and a quoted amount. The one
-    exception is a quoted monthly amount for a whole year.
+    A sum must start from a number the member gave, and use only that and a quoted amount. There are
+    two exceptions: a quoted monthly amount for a whole year, and, in a PDF of the member's own, two
+    quoted amounts added together.
     """
-    printed = {_number(m) for m in _MONEY.findall(handbook.normalized + " " + known.letter)}
+    printed = {_number(m) for m in _amounts_in(handbook.normalized + " " + known.letter)}
     theirs = {_number(m) for m in _NUMBER.findall(known.member)}
-    quoted = {_number(m) for quote in quotes for m in _MONEY.findall(quote)}
+    quoted = {_number(m) for quote in quotes for m in _amounts_in(quote)}
     sums = {total for a in theirs for b in theirs | quoted for total in (a + b, abs(a - b))}
-    counts = {n for n in theirs if n in range(2, 13)} | {Decimal(12)}
-    counts |= {Decimal(COUNTS[w]) for w in re.findall(r"\w+", known.member.lower()) if w in COUNTS}
+    people = _people(known.member)
+    counts = people | {Decimal(12)}
     totals = {amount * n * year for amount in quoted for n in counts for year in (1, 12)}
-    return printed | theirs | sums | totals
+    sums |= {price * n for price in theirs for n in people}  # "3 x $120 is $360" on the way there
+    if known.add_quoted:
+        sums |= {a + b for a in quoted for b in quoted if a != b}
+    return printed | theirs | sums | totals | _shares(known.member, quoted, people)
 
 
 def unsupported_details(
@@ -103,7 +148,7 @@ def unsupported_details(
     amounts = _known_amounts(handbook, known, quotes or [])
     dates = dates_in(" ".join((source, known.member, known.dates)))
     found = [p for p in _PHONE.findall(text) if _digits(p) not in phones]
-    found += [f"${m}" for m in _MONEY.findall(text) if _number(m) not in amounts]
+    found += [f"${m}" for m in _amounts_in(text) if _number(m) not in amounts]
     found += [e for e in _EMAIL.findall(text) if e.lower() not in source]
     found += [d for d in _FULL_DATE.findall(text) if not dates_in(d) <= dates]
     return found
@@ -208,6 +253,7 @@ def compare(
             from_chart=page.from_image or picture is not None,
             rows=_rows(cited, page, f"{known.member} {plain}"),
             picture=picture.as_box() if picture else None,
+            boxes=page.boxes_of(shorten(cited.quote)),
         )
         if citation not in citations:
             citations.append(citation)

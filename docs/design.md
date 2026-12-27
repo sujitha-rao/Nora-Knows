@@ -33,6 +33,7 @@ What happens when the second try fails too is under [Design decisions](#design-d
 | Heads-up rules | Plain code adds one useful thing from the handbook, such as when to book a ride |
 | [Agent](agent.md) | Runs appeals and appointments, and waits for a yes before it drafts a letter |
 | PDF reader | Opens each upload in a process of its own, before the upload engine sees any words |
+| Scan reader | GPT-6.2 Sol copies the words of scanned pages from drawings that the PDF reader makes |
 | Official websites | Searched only when the handbook has no answer and the member taps the button |
 | [Claude or ChatGPT](ai-apps.md) | Can ask the answer engine through MCP, and get the same checked answer |
 
@@ -45,6 +46,7 @@ The browser talks to GPT-Live-1.2 over WebRTC. The live model only talks. When i
 - **No vector database.** The handbook is about 24,000 tokens, so the model reads all of it for every question, and prompt caching keeps that cheap. A search step could miss the right page. This one can't. A much larger set of documents would need search.
 - **Uploaded PDFs work the same way, up to a size.** The whole PDF is read for every question, so one design serves both modes. At the largest size allowed, the first answer took 3 seconds and about 21 cents, and later ones 2 seconds and about 1 cent. If much longer PDFs were ever needed, a page search would go in one place, `choose_pages` in [`prompts.py`](../backend/nora/documents/prompts.py).
 - **The two modes can't mix.** Uploads have their own routes, engine and prompt, which are never given the handbook. The handbook's engine is never given an upload. Tests check both by looking at what is sent to OpenAI.
+- **Scans are copied out once, then treated as text.** A page that is only a picture is drawn in the same separate process, and a model copies its words, line by line, with the place of each line. Every later step is the one that text pages use, so a quote from a scan is still checked by code and marked on the page. The answer model could have looked at the pictures itself, but then code would have nothing to check a quote against.
 - **A stranger's PDF is not trusted.** Each is read in a process of its own that has no key and is stopped after 20 seconds, because a PDF of 364 bytes was enough to hang the PDF library. Its text is marked as material to read, print too small to see is dropped, and its links and phone numbers can't be tapped.
 - **One agent, only where the steps aren't known in advance.** A question always needs the same steps (draft, check, try once more), so plain code runs them in one call. Fighting a denial or planning for an appointment depends on what the member has and what they answer, so there an agent chooses the next step. It is a [LangGraph](agent.md) graph: LangGraph suits work with steps, loops and a pause, and plain code suits the rest. Nora has no document search, so LangChain's tools for that aren't used.
 - **The agent can't act alone.** Its tools only look up, calculate or draft. The only path to a draft goes through a step that waits until the member presses Yes, and it can't send, book or call. It has at most 8 turns, and its reply passes the same checks as any answer.
@@ -78,7 +80,7 @@ The browser talks to GPT-Live-1.2 over WebRTC. The live model only talks. When i
 | Fonts | Bricolage Grotesque and Figtree, served by Nora herself |
 | Tests | pytest, Playwright |
 | Observability | Arize Phoenix on your own computer, through OpenTelemetry |
-| Code quality | Ruff, TypeScript strict mode, GitHub Actions, Gitleaks, Dependabot |
+| Code quality | Ruff, TypeScript strict mode, GitHub Actions, Gitleaks |
 | Deployment | Docker |
 
 ## Where things are
