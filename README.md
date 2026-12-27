@@ -2,7 +2,7 @@
 
 **What if a PDF could talk?** Nora gives a health plan handbook a voice. Ask by typing, by speaking, or by holding a letter up to the camera. She answers in plain words and shows you the exact line that proves it. She can do the same for a PDF of your own.
 
-[How it works](#how-it-works) · [Tech stack](#tech-stack) · [Report card](#noras-report-card) · [Run it](#run-it) · [Look inside](#look-inside) · [![CI status on the main branch](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml)
+[How it works](#how-it-works) · [Tech stack](#tech-stack) · [Report card](#noras-report-card) · [Quick start](#quick-start) · [Look inside](#look-inside) · [![CI status on the main branch](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml)
 
 **▶ Watch her answer a question**
 
@@ -37,11 +37,11 @@ Yellow is what you see, purple is AI, and pale lilac is plain code and data. The
 
 When a check fails, she gets one more try. After that, an answer with a made-up quote is withheld, and so is anything the second model says the handbook contradicts. If that model can't be reached, an answer about a deadline, a cost or coverage gives way to the handbook's own words.
 
-Three choices worth arguing about:
+**Three design choices that make Nora trustworthy**
 
-1. **She reads the whole handbook, every time.** It is about 24,000 tokens, so it fits in every question, and no search can miss the right page. A PDF of your own is read whole too, up to about 100,000 tokens. In a longer one, up to 500 pages, she first finds the pages that fit your question, by word and by meaning, and tells you how many she read.
-2. **One agent, not a team.** Questions always take the same steps, so plain code runs them. Only appeals and appointments need an agent that picks its next step.
-3. **Models read, code decides.** Dates, quotes and what happens after a failed check are never left to a model.
+1. **No handbook page gets skipped.** Nora reads the whole handbook for every question, so no search step can skip the right page. Your own PDFs work the same way, except very long ones, up to 500 pages. There she finds the best-matching pages and tells you how many she read.
+2. **An agent only where it helps.** Everyday questions follow a fast, predictable path in code. A LangGraph agent takes over for appeals and appointments, where the next step depends on the situation.
+3. **AI reads, code decides.** Code works out every deadline, checks every quote against the page, and decides what happens when a check fails.
 
 [Every part, the check step by step, and the reasons behind it](docs/design.md)
 
@@ -75,7 +75,9 @@ Older models work for answers too. See the [setup guide](docs/setup.md#models).
 | Seeing each step | Arize Phoenix |
 | Deployment | Docker |
 
-[The full list](docs/design.md#tech-stack)
+Built with AI-assisted development, and verified with 800+ automated tests and scored evaluations.
+
+[The full tech stack](docs/design.md#tech-stack)
 
 ## Nora's report card
 
@@ -108,24 +110,50 @@ She was tested with real calls to the models, on December 26, 2026. Code marks e
 
 [Every failure](docs/test-report.md) · [How the tests stay fair](docs/accuracy.md) · [What she can't do yet](docs/limitations.md)
 
-## Run it
+## Quick start
 
 You need Python 3.12, Node 20 or later, and an OpenAI API key.
 
-```bash
-python3 -m venv .venv && .venv/bin/pip install -c requirements.lock -e ".[dev]"
-(cd frontend && npm install && npm run build)
-cp .env.example .env
-```
+1. **Get the code.**
 
-Paste your key into `.env`, which Git ignores. Then save the [handbook PDF](https://www.aetnabetterhealth.com/content/dam/aetna/medicaid/illinois/pdf/ABHIL_Member_Handbook.pdf) with your browser. It is Aetna's document, so it isn't in this repo.
+   ```bash
+   git clone https://github.com/sujitha-rao/Nora-Knows.git
+   cd Nora-Knows
+   ```
 
-```bash
-.venv/bin/python -m nora.handbook.ingest ~/Downloads/ABHIL_Member_Handbook.pdf
-.venv/bin/uvicorn nora.main:app --port 8000
-```
+2. **Install it.**
 
-Open <http://localhost:8000>, press **Try the demo**, and ask "My contact lenses cost $200. How much would I pay?" The [setup guide](docs/setup.md) covers VS Code, accounts and other models.
+   ```bash
+   python3 -m venv .venv && .venv/bin/pip install -c requirements.lock -e ".[dev]"
+   (cd frontend && npm install && npm run build)
+   ```
+
+3. **Add your key.** Run this, then paste your key into `.env`, which Git ignores.
+
+   ```bash
+   cp .env.example .env
+   ```
+
+4. **Add the handbook.** Save the [PDF](https://www.aetnabetterhealth.com/content/dam/aetna/medicaid/illinois/pdf/ABHIL_Member_Handbook.pdf) with your browser. It is Aetna's document, so it isn't in this repo.
+
+   ```bash
+   .venv/bin/python -m nora.handbook.ingest ~/Downloads/ABHIL_Member_Handbook.pdf
+   ```
+
+5. **Start Nora.** Then open <http://localhost:8000> and press **Try the demo**.
+
+   ```bash
+   .venv/bin/uvicorn nora.main:app --port 8000
+   ```
+
+**Ask her:**
+
+- "Can I get a ride to my doctor?"
+- "My contact lenses cost $200. How much would I pay?"
+- "¿Cuántos días tengo para apelar una carta de negación?" She answers in Spanish.
+- "Does my plan cover acupuncture?" The handbook doesn't say, so she tells you, and offers to check official websites.
+
+[More to try](docs/features.md#try-these), and the [setup guide](docs/setup.md) for VS Code, accounts and other models.
 
 ## Look inside
 
