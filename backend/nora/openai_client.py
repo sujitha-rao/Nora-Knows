@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import logging
+from array import array
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
@@ -48,6 +49,7 @@ async def check_models(client: openai.AsyncOpenAI, settings: Settings) -> list[s
         ("answer_model", settings.answer_model, "typed answers and appeal letters"),
         ("support_model", settings.support_model, "comparing answers with their quotes"),
         ("vision_model", settings.vision_model, "reading photos of letters"),
+        ("search_model", settings.search_model, "searching very long PDFs by meaning"),
         ("live_model", settings.live_model, "voice and camera"),
         ("live_backend_model", settings.live_backend_model, "looking things up during a call"),
     ]
@@ -125,6 +127,20 @@ async def ask_model(
     if budget:
         budget.add_tokens(request["model"], response.usage)
     return response
+
+
+async def embed(client, settings: Settings, budget, texts: list[str], numbers: int) -> list[array]:
+    """Describe the meaning of each text with `numbers` numbers. Close meanings get close ones."""
+    if budget:
+        budget.check()
+    with friendly_errors("search this PDF"):
+        async with asyncio.timeout(settings.openai_timeout_s):
+            reply = await client.embeddings.create(
+                model=settings.search_model, input=texts, dimensions=numbers
+            )
+    if budget:
+        budget.add_embedding(settings.search_model, reply.usage.prompt_tokens)
+    return [array("f", one.embedding) for one in reply.data]
 
 
 @contextmanager

@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from nora import tracing, web
-from nora.agent.job import JobReply, JobRequest, JobResult, JobStep
+from nora.agent.job import JobReply, JobRequest, JobStep
 from nora.agent.runner import JobRunner
 from nora.answers.engine import AnswerEngine
 from nora.answers.schemas import Answer, AskRequest, Language, MemberLetter, Passage, Turn
@@ -50,7 +50,8 @@ log = logging.getLogger(__name__)
 
 # Raise this with API_VERSION in frontend/src/lib/api.ts whenever a request or reply changes.
 # The page refuses to work with a server of another version, instead of giving wrong answers.
-API_VERSION = 12
+API_VERSION = 13
+STEPS = "application/x-ndjson"  # one JSON object to a line, while the work goes on
 
 NO_KEY = "Nora needs an OpenAI key. Add OPENAI_API_KEY to the .env file, then restart."
 
@@ -97,6 +98,15 @@ class DocumentInfo(BaseModel):
     sections: list[Section]
     pictures: list[int]  # pages with no words to read
     scans: list[ScannedPage] = []
+    jumbled: list[int] = []  # pages whose words may be in the wrong order
+
+
+class UploadStep(BaseModel):
+    """How far the reading of a PDF has come."""
+
+    doing: Literal["pages", "pictures", "search"]
+    done: int
+    of: int
 
 
 class DocumentQuestion(BaseModel):
@@ -139,7 +149,7 @@ class CallReport(BaseModel):
 
 
 async def stream(work: Callable) -> AsyncIterator[str]:
-    """Send a job's steps as they happen, one JSON object to a line, and then how it ended.
+    """Send the steps of some work as they happen, one JSON object to a line, and how it ended.
 
     When the page goes away or the member cancels, this is closed, and the job is stopped too.
     """
@@ -148,12 +158,14 @@ async def stream(work: Callable) -> AsyncIterator[str]:
     async def run() -> None:
         """Do the work, and put its result or a plain error last."""
         try:
-            result: JobResult = await work(
+            result: BaseModel = await work(
                 lambda done: lines.put_nowait({"type": "step", "step": done.model_dump()})
             )
             lines.put_nowait({"type": "result", "result": result.model_dump(mode="json")})
         except AssistantError as error:
             lines.put_nowait({"type": "error", "detail": str(error)})
+        except HTTPException as error:
+            lines.put_nowait({"type": "error", "detail": error.detail, "status": error.status_code})
         except Exception as error:
             # An error's message can quote the member, so only its kind is logged.
             log.error("job_crashed type=%s", type(error).__name__)
@@ -213,6 +225,7 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
             settings.max_pdf_characters,
             settings.pdf_seconds,
             settings.max_scanned_pages,
+            settings.pdf_all_seconds,
         )
     )
 
@@ -407,10 +420,10 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
         """Search a few official websites with the words the member agreed to."""
         return await websites.search(body, sessions.owner(request), today_in(settings.timezone))
 
-    def job_stream(work: Callable) -> StreamingResponse:
-        """Send a job's progress. Proxies are asked not to hold it back."""
+    def in_steps(work: Callable) -> StreamingResponse:
+        """Send the progress of some work. Proxies are asked not to hold it back."""
         headers = {"X-Accel-Buffering": "no"}
-        return StreamingResponse(stream(work), media_type="application/x-ndjson", headers=headers)
+        return StreamingResponse(stream(work), media_type=STEPS, headers=headers)
 
     @app.post("/api/job", dependencies=[job_limit])
     async def start_job(
@@ -423,7 +436,7 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
             """Begin once the page is listening."""
             return jobs.start(body, owner, emit)
 
-        return job_stream(work)
+        return in_steps(work)
 
     @app.post("/api/job/reply", dependencies=[job_limit])
     async def reply_to_job(
@@ -436,7 +449,7 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
             """Go on once the page is listening."""
             return jobs.reply(body, owner, emit)
 
-        return job_stream(work)
+        return in_steps(work)
 
     @app.delete("/api/job", status_code=204)
     async def forget_jobs(request: Request) -> None:
@@ -491,28 +504,52 @@ def create_app(settings: Settings | None = None, client=None, agent_model=None) 
             except DeadlineError as error:
                 return LetterResult(letter=reading, problem=str(error))
 
-    @app.post("/api/document", dependencies=[upload_limit])
-    async def upload(request: Request, owner: Annotated[str, Depends(uploader)]) -> DocumentInfo:
-        """Read an uploaded PDF. Only its words are kept, in memory, and never its name."""
+    @app.post("/api/document", dependencies=[upload_limit], response_model=DocumentInfo)
+    async def upload(request: Request, owner: Annotated[str, Depends(uploader)]):
+        """Read an uploaded PDF. Only its words are kept, in memory, and never its name.
+
+        A caller that accepts STEPS hears how it is going. Others get only the result.
+        """
         # The PDF is the whole request, not a form, because forms write large files to the disk.
+        data = await request.body()
+
+        def work(emit: Callable[[UploadStep], None]):
+            """Begin once the page is listening."""
+            return read_upload(request, owner, data, emit)
+
+        if request.headers.get("accept") == STEPS:
+            return in_steps(work)
+        return await work(lambda step: None)
+
+    async def read_upload(
+        request: Request, owner: str, data: bytes, emit: Callable[[UploadStep], None]
+    ) -> DocumentInfo:
+        """Read a PDF, get a long one ready to be searched, and keep its words."""
+
+        def tell(doing: str, done: int, of: int) -> None:
+            """Pass on how far it has come."""
+            emit(UploadStep(doing=doing, done=done, of=of))
+
         try:
-            pages, pictures = await pdf_reader.read(
-                await request.body(), request.app.state.scan_reader
-            )
+            found = await pdf_reader.read(data, request.app.state.scan_reader, tell)
         except Refused as problem:
             raise HTTPException(422, str(problem)) from problem
+        pages, index = found.pages, None
+        if engine := request.app.state.document_engine:  # without a key, no question is answered
+            index = await engine.prepare(pages, lambda done, of: tell("search", done, of))
         if sessions.owner(request) != owner:  # signed out while it was being read
             raise HTTPException(401, "Please sign in first.")
-        kept = documents.add(owner, pages)
+        kept = documents.add(owner, pages, index)
         return DocumentInfo(
             id=kept.id,
             pages=len(pages.pages),
             sections=pages.sections,
-            pictures=pictures,
+            pictures=found.pictures,
+            jumbled=found.jumbled,
             scans=[
                 ScannedPage(page=p.pdf_page, lines=[line.text for line in p.scan])
                 for p in pages.pages
-                if p.scan
+                if p.from_image and p.scan
             ],
         )
 

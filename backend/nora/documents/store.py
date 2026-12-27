@@ -5,6 +5,7 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
+from nora.documents.search import Index
 from nora.handbook.models import Handbook
 
 PER_OWNER = 3
@@ -17,6 +18,7 @@ class Document:
 
     owner: str
     pages: Handbook
+    index: Index | None = None  # only for a PDF too long to be read whole
     id: str = field(default_factory=lambda: secrets.token_urlsafe(24))
     # Marks where the PDF's words begin and end. The PDF can't fake it, because it is random.
     fence: str = field(default_factory=lambda: secrets.token_hex(8))
@@ -37,7 +39,7 @@ class Documents:
         self.forget_old()
         return len(self._kept)
 
-    def add(self, owner: str, pages: Handbook) -> Document:
+    def add(self, owner: str, pages: Handbook, index: Index | None = None) -> Document:
         """Keep a document. The one not used longest makes way when there are too many."""
         self.forget_old()
         theirs = [key for key, one in self._kept.items() if one.owner == owner]
@@ -45,7 +47,7 @@ class Documents:
             del self._kept[key]
         while len(self._kept) >= IN_ALL:
             self._kept.popitem(last=False)
-        document = Document(owner, pages)
+        document = Document(owner, pages, index)
         self._kept[document.id] = document
         return document
 

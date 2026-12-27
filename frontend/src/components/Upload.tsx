@@ -1,8 +1,9 @@
 /** Choosing between the handbook and a PDF of one's own, and uploading that PDF. */
 
 import { useContext, useEffect, useRef, useState, type DragEvent } from "react";
+import type { UploadStep } from "../lib/api";
 import { MemberContext } from "../lib/member";
-import { MAX_MB, MAX_PAGES, MAX_SCANS, whyNot } from "../lib/pdf";
+import { MAX_MB, MAX_PAGES, MAX_SCANS, progress, whyNot } from "../lib/pdf";
 import { sayError } from "../lib/text";
 import { Icon } from "./Icon";
 
@@ -33,7 +34,7 @@ export function ModePicker({ uploading, onPick }: ModeProps) {
 interface PanelProps {
   language: string;
   /** Have the file read. Rejects with a message to show. */
-  onFile: (file: File, signal: AbortSignal) => Promise<void>;
+  onFile: (file: File, signal: AbortSignal, onStep: (step: UploadStep) => void) => Promise<void>;
 }
 
 /** What to know before uploading, the button, and what went wrong if it did. */
@@ -42,6 +43,7 @@ export function UploadPanel({ language, onFile }: PanelProps) {
   const picker = useRef<HTMLInputElement>(null);
   const reading = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<UploadStep>(); // nothing until the server has the file
   const [over, setOver] = useState(false); // a file is being dragged over the box
   const [problem, setProblem] = useState("");
 
@@ -56,9 +58,10 @@ export function UploadPanel({ language, onFile }: PanelProps) {
     if (wrong) return;
     const stopper = new AbortController();
     reading.current = stopper;
+    setStep(undefined);
     setBusy(true);
     try {
-      await onFile(file, stopper.signal);
+      await onFile(file, stopper.signal, setStep);
     } catch (error) {
       if (!stopper.signal.aborted) setProblem((error as Error).message);
     } finally {
@@ -72,6 +75,7 @@ export function UploadPanel({ language, onFile }: PanelProps) {
     void take(event.dataTransfer.files[0]);
   }
 
+  const { words, part } = progress(step);
   return (
     <section className="upload" aria-labelledby="upload-title">
       <h2 id="upload-title" className="lead">
@@ -89,15 +93,20 @@ export function UploadPanel({ language, onFile }: PanelProps) {
             onDrop={drop}
           >
             {busy ? (
-              <p className="busy" role="status">
-                <i className="reading" aria-hidden="true">
-                  <b />
-                  <b />
-                  <b />
-                </i>
-                <span>Reading your PDF</span>
-                <button onClick={() => reading.current?.abort()}>Cancel</button>
-              </p>
+              <>
+                <p className="busy" role="status">
+                  <i className="reading" aria-hidden="true">
+                    <b />
+                    <b />
+                    <b />
+                  </i>
+                  <span>Reading your PDF</span>
+                  <button onClick={() => reading.current?.abort()}>Cancel</button>
+                </p>
+                {/* Outside the status above, so a screen reader isn't interrupted by every page. */}
+                <progress aria-label="Reading your PDF" aria-valuetext={words} value={part} />
+                <p>{words}</p>
+              </>
             ) : (
               <>
                 <button className="primary" onClick={() => picker.current?.click()}>
@@ -118,7 +127,7 @@ export function UploadPanel({ language, onFile }: PanelProps) {
           <ul className="fine">
             <li>
               <strong>Don't upload private health, bank or ID records.</strong> This is a demo. The words of your PDF, and
-              pictures of any scanned pages, go to OpenAI.
+              pictures of any scanned or jumbled pages, go to OpenAI.
             </li>
             <li>
               Nora's server keeps only the words, in memory. They are deleted when you delete the chat or sign out, or after an

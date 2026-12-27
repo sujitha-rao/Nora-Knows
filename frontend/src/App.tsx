@@ -23,6 +23,7 @@ import {
   type Passage,
   type Turn,
   type WebResult,
+  type UploadStep,
 } from "./lib/api";
 import { openCamera, shrink, takePhoto } from "./lib/camera";
 import {
@@ -426,9 +427,9 @@ export default function App({ onSignOut, startUploading }: Props) {
   }
 
   /** Have a PDF read, and make the empty chat about it. A failure is shown beside the button. */
-  async function openPdf(file: File, signal: AbortSignal) {
+  async function openPdf(file: File, signal: AbortSignal, onStep: (step: UploadStep) => void) {
     const id = active.id;
-    const info = await api.uploadPdf(file, signal);
+    const info = await api.uploadPdf(file, signal, onStep);
     // Cancelled, or the chat was left, while the PDF was being read. Nobody will ask about it.
     if (signal.aborted || activeNow.current !== id) return void api.forgetPdf(info.id);
     quiet(); // a call and the camera only know the handbook

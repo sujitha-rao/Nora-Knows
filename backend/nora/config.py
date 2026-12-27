@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     # For each of its two tries. After that, a risky answer gives way to its quotes.
     support_timeout_s: float = 6.0
     vision_model: str = "gpt-6.2-sol"
+    search_model: str = "text-embedding-3-small"  # finds the right pages of a very long PDF
     live_model: str = "gpt-live-1.2"
     live_backend_model: str = "gpt-6-luna"
     live_voice: str = "marin"
@@ -55,16 +56,23 @@ class Settings(BaseSettings):
     max_image_bytes: int = 8 * 1024 * 1024
     max_json_bytes: int = 256 * 1024
 
-    # Questions about a PDF someone uploads. The size limits keep a first question near 25 cents.
+    # Questions about a PDF someone uploads.
     # Off on a hosted copy unless this says otherwise, because the files come from strangers.
     uploads: bool | None = None
-    max_pdf_bytes: int = 20 * 1024 * 1024
-    max_pdf_pages: int = 100
-    max_pdf_characters: int = 430_000  # of English, about 100,000 tokens. Others count for more
-    # Pages that are pictures. Each costs 1 to 3 cents to read, once, when the PDF is uploaded.
+    max_pdf_bytes: int = 50 * 1024 * 1024
+    max_pdf_pages: int = 500
+    max_pdf_characters: int = 2_000_000
+    # A PDF up to this size is read whole for every question. That is about 100,000 tokens of
+    # English, and keeps a first question near 25 cents. Other languages count for more.
+    whole_pdf_characters: int = 430_000
+    # Of a longer one, only the likeliest pages are read. If they don't answer, more are.
+    first_look_characters: int = 60_000
+    second_look_characters: int = 300_000
+    # Pages that are pictures or jumbled. Each costs 1 to 3 cents to read, once, at the upload.
     max_scanned_pages: int = 20
     scan_timeout_s: float = 60.0  # for each scanned page. A full page of numbers takes about 30
-    pdf_seconds: float = 20.0  # reading takes longer than this only for a very odd or harmful file
+    pdf_seconds: float = 20.0  # one page takes longer than this only in a very odd or harmful file
+    pdf_all_seconds: float = 120.0  # for all pages together
     pdf_idle_s: int = 60 * 60  # the text is forgotten after this long without a question
     uploads_per_hour: int = 10
     uploads_budget_share: float = Field(default=0.5, ge=0, le=1)  # of daily_budget_usd

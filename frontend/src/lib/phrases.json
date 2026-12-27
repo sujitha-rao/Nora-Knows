@@ -200,5 +200,7 @@
  "{n} quotes checked against your PDF",
  "I've read your PDF. What would you like to know? I'll answer only from this document.",
  "I couldn't read these pages, because they are pictures: {list}.",
- "I read these pages from pictures, so check important numbers on the page: {list}."
+ "I read these pages from pictures, so check important numbers on the page: {list}.",
+ "The columns on these pages are hard to follow, so check my answers on the page: {list}.",
+ "This PDF is long, so I read the pages that fit your question best: {n} of {total}."
 ]

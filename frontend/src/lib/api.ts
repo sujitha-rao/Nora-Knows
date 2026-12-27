@@ -1,7 +1,7 @@
 /** Types and calls for Nora's own API. The browser never talks to OpenAI over HTTP. */
 
 /** Raise this with API_VERSION in backend/nora/main.py whenever a request or reply changes. */
-export const API_VERSION = 12;
+export const API_VERSION = 13;
 
 /** How an answer turned out. */
 export type Status = "answered" | "from_letter" | "chat" | "not_in_handbook" | "needs_detail" | "emergency";
@@ -125,6 +125,9 @@ export interface Answer {
   deadlines: DeadlineCard | null;
   /** The due dates are for another person's letter. */
   about_someone_else?: boolean;
+  /** How many pages were read, and how many there are. Only for a PDF too long to be read whole. */
+  pages_read?: number | null;
+  pages_in_all?: number | null;
   follow_ups: string[];
   heads_up?: HeadsUp | null;
   appointment?: AppointmentCard | null;
@@ -245,6 +248,15 @@ export interface DocumentInfo {
   pictures: number[];
   /** Pages whose words were read from a picture. */
   scans: ScannedPage[];
+  /** Pages with columns that could not be put in order. */
+  jumbled: number[];
+}
+
+/** How far the reading of a PDF has come. */
+export interface UploadStep {
+  doing: "pages" | "pictures" | "search";
+  done: number;
+  of: number;
 }
 
 /** A scanned page and its lines, which the word search uses. */
@@ -356,13 +368,18 @@ const post = async <T>(path: string, body: unknown, signal?: AbortSignal) => {
 async function runJob(path: string, body: unknown, onStep: (step: JobStep) => void, signal?: AbortSignal, chat?: string) {
   await checkServer();
   const headers = { "Content-Type": "application/json", ...conversation, ...(chat && { "X-Nora-Conversation": chat }) };
-  const response = await reach(path, { method: "POST", headers, body: JSON.stringify(body), signal });
+  return follow<JobStep, JobResult>(path, { method: "POST", headers, body: JSON.stringify(body), signal }, onStep);
+}
+
+/** Make a request whose reply comes in steps, one JSON object to a line, and wait for its result. */
+async function follow<Step, Result>(path: string, init: RequestInit, onStep: (step: Step) => void) {
+  const response = await reach(path, init);
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
   let waiting = "";
   while (true) {
     const { done, value } = await reader.read().catch((error) => {
-      if (signal?.aborted) throw error;
+      if (init.signal?.aborted) throw error;
       throw new ApiError(NO_SERVER);
     });
     waiting += decoder.decode(value, { stream: !done });
@@ -371,8 +388,11 @@ async function runJob(path: string, body: unknown, onStep: (step: JobStep) => vo
     for (const line of lines) {
       const sent = JSON.parse(line);
       if (sent.type === "step") onStep(sent.step);
-      else if (sent.type === "result") return sent.result as JobResult;
-      else throw new ApiError(sent.detail);
+      else if (sent.type === "result") return sent.result as Result;
+      else {
+        if (sent.status === 401) signedOut();
+        throw new ApiError(sent.detail, sent.status);
+      }
     }
     if (done) throw new ApiError(NO_SERVER); // it stopped before the end
   }
@@ -456,11 +476,11 @@ export const api = {
     const headers = { "Content-Type": "application/octet-stream", ...conversation };
     return send<LetterResult>(path, { method: "POST", headers, body: photo, signal });
   },
-  /** Have a PDF read. Its name is not sent, because the server has no use for it. */
-  uploadPdf: async (file: Blob, signal?: AbortSignal) => {
+  /** Have a PDF read, and hear how it is going. Its name is not sent, because the server has no use for it. */
+  uploadPdf: async (file: Blob, signal?: AbortSignal, onStep: (step: UploadStep) => void = () => {}) => {
     await checkServer();
-    const headers = { "Content-Type": "application/pdf", ...conversation };
-    return send<DocumentInfo>("/api/document", { method: "POST", headers, body: file, signal });
+    const headers = { "Content-Type": "application/pdf", Accept: "application/x-ndjson", ...conversation };
+    return follow<UploadStep, DocumentInfo>("/api/document", { method: "POST", headers, body: file, signal }, onStep);
   },
   /** Ask about an uploaded PDF. The answer comes from that PDF only. */
   askPdf: (id: string, question: string, history: Turn[], { passage = null, language = null, signal }: AskOptions = {}) =>

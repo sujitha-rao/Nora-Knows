@@ -150,7 +150,8 @@ def scan_reader(fake_openai, settings):
 async def test_a_scan_becomes_pages_with_places(scan_reader, fake_openai):
     """The words, the headings, and where each line is."""
     fake_openai.queue = list(LEASE)
-    pages, unread = await Reader(LIMITS).read(uploads.scanned(uploads.lease()), scan_reader)
+    found = await Reader(LIMITS).read(uploads.scanned(uploads.lease()), scan_reader)
+    pages, unread = found.pages, found.pictures
     assert unread == []
     first, second = pages.pages
     assert uploads.RENT in first.text and uploads.NOTICE in second.text
@@ -184,7 +185,7 @@ async def test_pages_without_words_are_listed(scan_reader, fake_openai):
     """A photo is no reason to refuse the rest."""
     fake_openai.queue = [seen()]
     data = uploads.pdf(["Hello there"], picture_after=True)
-    _, unread = await Reader(LIMITS).read(data, scan_reader)
+    unread = (await Reader(LIMITS).read(data, scan_reader)).pictures
     assert unread == [2]
     fake_openai.queue = [seen(), seen()]
     with pytest.raises(Refused) as refused:
@@ -199,7 +200,7 @@ async def test_too_many_scans_cost_nothing(scan_reader, fake_openai):
         await Reader(few).read(uploads.scan(3), scan_reader)
     assert fake_openai.requests == []
     fake_openai.queue = [LEASE[0]]
-    _, unread = await Reader(few).read(uploads.scan(2), scan_reader)
+    unread = (await Reader(few).read(uploads.scan(2), scan_reader)).pictures
     assert unread == [2] and len(fake_openai.requests) == 1
 
 

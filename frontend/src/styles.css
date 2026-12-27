@@ -802,6 +802,7 @@ button.proof:hover:not(:disabled) {
   color: var(--ink-soft);
   font-size: 0.95rem;
 }
+.looked,
 .aloud,
 .did {
   font-size: 0.9rem;
@@ -2393,6 +2394,12 @@ dialog.enlarged {
   border-radius: 18px;
   background: var(--paper);
   text-align: center;
+}
+/* How far the reading has come. */
+.drop progress {
+  width: min(100%, 22rem);
+  height: 0.6rem;
+  accent-color: var(--accent);
 }
 .drop.over {
   border-color: var(--accent);

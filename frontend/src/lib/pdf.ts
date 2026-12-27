@@ -1,6 +1,6 @@
 /** A PDF someone uploaded, as this tab holds it. The file stays here, and only its words are on the server. */
 
-import type { DocumentInfo } from "./api";
+import type { DocumentInfo, UploadStep } from "./api";
 import { say } from "./text";
 
 export interface OpenPdf extends DocumentInfo {
@@ -10,8 +10,8 @@ export interface OpenPdf extends DocumentInfo {
 }
 
 /** Keep in step with max_pdf_bytes, max_pdf_pages and max_scanned_pages in backend/nora/config.py. The server has the last word. */
-export const MAX_MB = 20;
-export const MAX_PAGES = 100;
+export const MAX_MB = 50;
+export const MAX_PAGES = 500;
 export const MAX_SCANS = 20;
 
 /** Questions that fit any document. */
@@ -22,7 +22,7 @@ export const PDF_TRIES = [
 ];
 
 /** What Nora says once she has read a PDF, with any pages that were scans or could not be read. */
-export function readNote(language: string, { pages, pictures, scans }: Pick<DocumentInfo, "pages" | "pictures" | "scans">): string {
+export function readNote(language: string, { pages, pictures, scans, jumbled }: Pick<DocumentInfo, "pages" | "pictures" | "scans" | "jumbled">): string {
   const read = say(language, "I've read your PDF. What would you like to know? I'll answer only from this document.");
   const scanned =
     scans.length > 0 &&
@@ -32,7 +32,21 @@ export function readNote(language: string, { pages, pictures, scans }: Pick<Docu
   const missed =
     pictures.length > 0 &&
     say(language, "I couldn't read these pages, because they are pictures: {list}.", { list: pictures.join(", ") });
-  return [pages > 0 && read, scanned, missed].filter(Boolean).join("\n");
+  const mixed =
+    jumbled.length > 0 &&
+    say(language, "The columns on these pages are hard to follow, so check my answers on the page: {list}.", { list: jumbled.join(", ") });
+  return [pages > 0 && read, scanned, missed, mixed].filter(Boolean).join("\n");
+}
+
+/** What is being done with a PDF, in words, and which part of all the work is finished, from 0 to 1. */
+export function progress(step: UploadStep | undefined): { words: string; part: number } {
+  if (!step) return { words: "Sending your PDF", part: 0 };
+  const { doing, done, of } = step;
+  const part = of ? done / of : 0;
+  // Each kind of work has its own stretch of the bar, so the bar never goes back.
+  if (doing === "pages") return { words: `Reading page ${Math.min(done + 1, of)} of ${of}`, part: part * 0.5 };
+  if (doing === "pictures") return { words: `Looking closely at harder pages: ${done} of ${of} done`, part: 0.5 + part * 0.4 };
+  return { words: "Getting a long PDF ready to search", part: 0.9 + part * 0.1 };
 }
 
 /** Why a file can't even be sent, or nothing if it can. */

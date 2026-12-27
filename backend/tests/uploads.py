@@ -51,6 +51,25 @@ def lease() -> bytes:
     )
 
 
+def mixed_up() -> bytes:
+    """A table without lines, whose cells run over two lines. Reading straight across mixes them."""
+    rows = [
+        ("Morning swim", "Bring a towel and|your own goggles", "$14 a visit, or|ten for $120"),
+        ("Evening yoga", "Mats are lent for|free at the desk", "$9 a visit, or|ten for $75"),
+    ]
+
+    def table(page) -> None:
+        """Draw each cell on its own."""
+        for number, (name, what, price) in enumerate(rows):
+            top = 700 - 60 * number
+            page.drawString(72, top, name)
+            for line in range(2):
+                page.drawString(200, top - 14 * line, what.split("|")[line])
+                page.drawString(400, top - 14 * line, price.split("|")[line])
+
+    return pdf([], extra=table)
+
+
 def scan(pages: int = 3) -> bytes:
     """Pages that are only pictures, with nothing on them."""
     out = BytesIO()

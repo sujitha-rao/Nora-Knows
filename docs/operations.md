@@ -65,8 +65,9 @@ OpenAI prices on December 23, 2026:
 | Part | Price |
 | --- | --- |
 | Typed answer | Under 1 cent when the handbook is cached, about 6 cents when it isn't |
-| Question about an uploaded PDF | About a quarter of a cent for a few pages. At the largest size, 21 cents for the first and 1 cent for each one soon after |
-| Reading a scanned page of an upload, once | 1 to 3 cents |
+| Question about an uploaded PDF | About a quarter of a cent for a few pages. Just under 100,000 tokens, 21 cents for the first and 1 cent for each one soon after. Above that, about 4 cents, and up to 20 when she looks twice |
+| Getting a very long PDF ready to search, once | About 1 cent for 500 pages |
+| Reading a scanned or jumbled page of an upload, once | 1 to 3 cents |
 | Comparing its sentences with their quotes | Under a tenth of a cent |
 | Appeal or appointment job | About 2 cents, for several calls |
 | Checking official websites | About 3 cents, including OpenAI's 1 cent search fee |
@@ -131,11 +132,15 @@ To see where time and money go, or which answers were withheld, use the [Phoenix
 
 Everything about them is in `backend/nora/documents`. They are on when Nora runs on your own computer, and **off on a hosted copy**, because the library that reads PDFs has [known flaws without a fix](privacy-and-security.md#known-gaps). `NORA_UPLOADS=true` or `false` decides it either way. If you turn them on for others, use the locked-down command above, and let in only people you know.
 
-The limits are settings too, in `config.py`: `NORA_MAX_PDF_PAGES`, `NORA_MAX_PDF_CHARACTERS`, `NORA_MAX_PDF_BYTES`, `NORA_PDF_SECONDS`, `NORA_PDF_IDLE_S`, `NORA_MAX_SCANNED_PAGES`, `NORA_SCAN_TIMEOUT_S`, `NORA_UPLOADS_PER_HOUR` and `NORA_UPLOADS_BUDGET_SHARE`. If you change the most pages, bytes or scanned pages, change `frontend/src/lib/pdf.ts` as well, which tells people the limits.
+The limits are settings too, in `config.py`: `NORA_MAX_PDF_PAGES`, `NORA_MAX_PDF_CHARACTERS`, `NORA_MAX_PDF_BYTES`, `NORA_WHOLE_PDF_CHARACTERS`, `NORA_FIRST_LOOK_CHARACTERS`, `NORA_SECOND_LOOK_CHARACTERS`, `NORA_PDF_SECONDS` for a page, `NORA_PDF_ALL_SECONDS`, `NORA_PDF_IDLE_S`, `NORA_MAX_SCANNED_PAGES`, `NORA_SCAN_TIMEOUT_S`, `NORA_UPLOADS_PER_HOUR` and `NORA_UPLOADS_BUDGET_SHARE`. If you change the most pages, bytes or scanned pages, change `frontend/src/lib/pdf.ts` as well, which tells people the limits.
 
-Characters are counted as English letters. Digits, Chinese and some other scripts count for more, because they cost more to read. Before raising that limit, run `.venv/bin/python evals/uploads.py --size`: a slow first answer is stopped after 30 seconds, and over 272,000 tokens OpenAI charges double. After changing the prompt or the reader, run `.venv/bin/python evals/uploads.py`, and `.venv/bin/python evals/readers.py` to see how much of each hard PDF is still read whole.
+Characters are counted as English letters. Digits, Chinese and some other scripts count for more, because they cost more to read. Before raising `NORA_WHOLE_PDF_CHARACTERS`, run `.venv/bin/python evals/uploads.py --size`: a slow first answer is stopped after 30 seconds, and over 272,000 tokens OpenAI charges double. After changing the prompt or the reader, run `.venv/bin/python evals/uploads.py`, and `.venv/bin/python evals/readers.py` to see how much of each hard PDF is still read whole.
 
 **Scanned pages.** A page that is only a picture is drawn in the separate process, and the drawing goes to `NORA_VISION_MODEL` to be copied out, up to 20 pages for each PDF. This is slower and costs more than reading text. If one page fails, the whole upload fails, so nobody asks about a PDF with a hole in it. `scans.py` holds the prompt.
+
+**Jumbled pages.** `layout.py` counts sentences that the plain reading breaks inside a cell or column. The worst pages take the places that scans leave free, and are read again the same way. If a reading fails or has other words than the PDF, the plain text stays, and Nora names the page. `jumbled_pages found=3 put_right=2` in the log says how it went.
+
+**Very long PDFs.** Above `NORA_WHOLE_PDF_CHARACTERS`, `search.py` picks the pages for each question. `long_document_asked pages_read=15 looks=1` is an answer from the first look, and `looks=2` means more pages were needed. `search_by_words_only` means that `NORA_SEARCH_MODEL` could not be used: the search still works, but less well across languages. After changing any of it, run `.venv/bin/python evals/long_pdfs.py --pages` (under 5 cents), and without `--pages` to check the answers too (about $3.50).
 
 Watch for new versions of `pdfplumber`, `pdfminer.six` and `pypdfium2`, which read files from strangers. The texts are held in memory, so they are gone after a restart. The page then sends the PDF again by itself, if its tab is still open.
 

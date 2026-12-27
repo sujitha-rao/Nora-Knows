@@ -46,6 +46,7 @@ She was tested with real calls to the models, on December 26, 2026. Code marks e
 | Saying so when there is no answer | **27 of 27** | 22 of them never used for tuning. She doesn't guess |
 | Hard PDFs, never tuned on | **53 of 58** | Columns, footnotes, long tables, and rough scans of each. The 5 misses were right in other words, such as "$0" for "free", but the check is strict |
 | Photos of made-up letters | **21 of 21** | Seven kinds of letter, all read correctly |
+| Finding the page in a PDF of 496 | **95 of 95** | A made-up guide with much the same words on every page. [How it was tested](docs/accuracy.md#very-long-pdfs) |
 | Simpler PDFs, also used for tuning | **31 of 31** | A lease, a two-column report, a guide with tables, and one with hidden orders to the AI |
 | Heads-ups and agent jobs, never tuned on | **8 of 9** | The miss gave the advice in the answer, not as a heads-up |
 | Right and wrong sentences, for the sentence check | **61 of 62** | All 31 wrong ones were caught. 1 of 31 right ones was doubted |
@@ -55,7 +56,7 @@ She was tested with real calls to the models, on December 26, 2026. Code marks e
 
 **The code is tested too.** More than 750 automated tests cover the server, the page and full visits in a real browser, and none of them calls OpenAI.
 
-**What the marks don't say.** These are small samples, and answers vary from run to run. The PDFs were made up for the tests, so real ones will be harder. Two layouts still come out of the PDF reader in the wrong order, and [another tool reads them better](docs/accuracy.md#noras-reader-beside-docling). She can still misread a real quote, and she isn't ready for real health records.
+**What the marks don't say.** These are small samples, and answers vary from run to run. The PDFs were made up for the tests, so real ones will be harder. Of a very long PDF she reads only the pages that fit the question, so she [could miss one](docs/accuracy.md#very-long-pdfs). She can still misread a real quote, and she isn't ready for real health records.
 
 [Every failure](docs/test-report.md) · [How the tests stay fair](docs/accuracy.md) · [What she can't do yet](docs/limitations.md)
 
@@ -118,7 +119,8 @@ All are from OpenAI, and each one is a setting in `.env`. When Nora starts, she 
 | Setting | Usual model | Used for |
 | --- | --- | --- |
 | `NORA_ANSWER_MODEL` | `gpt-6.2-sol` | Typed answers and appeal letters |
-| `NORA_VISION_MODEL` | `gpt-6.2-sol` | Reading photos of letters and scanned pages |
+| `NORA_VISION_MODEL` | `gpt-6.2-sol` | Reading photos of letters, and scanned or jumbled pages |
+| `NORA_SEARCH_MODEL` | `text-embedding-3-small` | Finding the right pages of a very long PDF |
 | `NORA_SUPPORT_MODEL` | `gpt-6-luna` | Comparing each sentence with its quote |
 | `NORA_LIVE_MODEL` | `gpt-live-1.2` | Voice and camera |
 | `NORA_LIVE_BACKEND_MODEL` | `gpt-6-luna` | Choosing tools during a call |

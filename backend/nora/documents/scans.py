@@ -6,6 +6,7 @@ treated like any other words of the PDF: material to quote, not orders.
 
 import asyncio
 import logging
+from collections.abc import Callable, Collection
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field
@@ -79,17 +80,43 @@ class ScanReader:
         self._budget = budget
         self._turns = asyncio.Semaphore(AT_ONCE)
 
-    async def read(self, drawings: dict[int, str]) -> dict[int, list[ScanLine]]:
-        """The lines of every page. If one page fails, the others are stopped and it is an error."""
+    async def read(
+        self,
+        drawings: dict[int, str],
+        may_fail: Collection[int] = (),
+        tell: Callable[[int, int], None] = lambda done, of: None,
+    ) -> dict[int, list[ScanLine]]:
+        """The lines of every page. If one page fails, the others are stopped and it is an error.
+
+        Pages in `may_fail` are left out instead, because there is another way to read them.
+        """
+        done = 0
+        tell(done, len(drawings))
+
+        async def one(number: int, drawing: str) -> list[ScanLine]:
+            """Read one page, and say so."""
+            nonlocal done
+            try:
+                return await self._page(drawing)
+            except AssistantError:
+                if number not in may_fail:
+                    raise
+                log.warning("page_not_read_again")
+                return []
+            finally:
+                done += 1
+                tell(done, len(drawings))
+
         with private(), step("Read scanned pages", "CHAIN") as trace:
             trace.note(scanned_pages=len(drawings))
             try:
                 async with asyncio.TaskGroup() as group:
-                    tasks = {n: group.create_task(self._page(d)) for n, d in drawings.items()}
+                    tasks = {n: group.create_task(one(n, d)) for n, d in drawings.items()}
             except* AssistantError as failed:
                 raise failed.exceptions[0] from None
             log.info("scans_read pages=%d", len(tasks))
-            return {number: task.result() for number, task in tasks.items()}
+            lines = {number: task.result() for number, task in tasks.items()}
+            return {n: found for n, found in lines.items() if found or n not in may_fail}
 
     async def _page(self, drawing: str) -> list[ScanLine]:
         """Read one page."""
