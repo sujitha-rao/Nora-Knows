@@ -1,11 +1,10 @@
 <h1><img src="docs/images/banner.svg" alt="Nora Knows: answers from your handbook, with proof. A question about a ride to the doctor, the two highlighted lines on page 34 that answer it, and Nora's reply with a numbered marker for each line." width="100%"></h1>
 
-A health plan handbook has 61 pages, and the one line you need is in there somewhere. **Nora finds it, explains it in plain words, and shows you the line.** Ask by typing, by voice, or by holding a letter up to the camera.
-
-<!-- DEMO VIDEO: replace the line below with **▶ [Watch the demo](your link)** once it is recorded. -->
-**▶ Demo video:** coming soon
+**What if a PDF could talk?** Nora gives a health plan handbook a voice. Ask by typing, by speaking, or by holding a letter up to the camera. She answers in plain words and shows you the exact line that proves it. She can do the same for a PDF of your own.
 
 [How it works](#how-it-works) · [Tech stack](#tech-stack) · [Report card](#noras-report-card) · [Run it](#run-it) · [Look inside](#look-inside) · [![CI status on the main branch](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml)
+
+**▶ Watch her answer a question**
 
 ![Clip: someone asks how to get a ride to the doctor. Nora's answer appears with two numbered markers, while the same sentences are highlighted on page 34 of the handbook beside it](docs/images/ask.gif)
 
@@ -40,7 +39,7 @@ When a check fails, she gets one more try. After that, an answer with a made-up 
 
 Three choices worth arguing about:
 
-1. **No vector database.** The handbook is about 24,000 tokens, so the model reads all of it every time. Search could miss the right page. This can't.
+1. **She reads the whole handbook, every time.** It is about 24,000 tokens, so it fits in every question, and no search can miss the right page. A PDF of your own is read whole too, up to about 100,000 tokens. In a longer one, up to 500 pages, she first finds the pages that fit your question, by word and by meaning, and tells you how many she read.
 2. **One agent, not a team.** Questions always take the same steps, so plain code runs them. Only appeals and appointments need an agent that picks its next step.
 3. **Models read, code decides.** Dates, quotes and what happens after a failed check are never left to a model.
 
@@ -48,7 +47,7 @@ Three choices worth arguing about:
 
 ## Models
 
-All are from OpenAI, and each one is a setting in `.env`. When Nora starts, she checks that your key can use them.
+These are OpenAI's own model names, as in its [model list](https://developers.openai.com/api/docs/models/all). Each one is a setting in `.env`. When Nora starts, she checks that your key can use them.
 
 | Setting | Usual model | Used for |
 | --- | --- | --- |
@@ -82,13 +81,13 @@ Older models work for answers too. See the [setup guide](docs/setup.md#models).
 
 | 15 of 15 | 27 of 27 | 31 of 31 | 3.5 seconds | 0.6 cents |
 | :---: | :---: | :---: | :---: | :---: |
-| new questions answered right | times she said "I don't know" when she should | wrong sentences caught | for a typical answer | for an average answer |
+| new questions answered right | times she said "I don't know" when she should | wrong sentences caught, with 1 false alarm | for a typical answer | for an average answer |
 
 She was tested with real calls to the models, on December 26, 2026. Code marks every answer against the facts, the page and the quote.
 
 | What was tested | Score | What it shows |
 | --- | --- | --- |
-| Questions she had never been tuned on | **15 of 15** | Facts, dates and pages all right. An earlier run the same evening scored 14 |
+| Questions she had never been tuned on | **15 of 15** | Facts, dates and pages all right. An earlier run the same evening scored 14 of 15 |
 | Questions also used for tuning | **84 of 84** | Nothing broke |
 | Citing an expected page | **146 of 146** | Over the handbook and uploaded PDFs |
 | Saying so when there is no answer | **27 of 27** | 22 of them never used for tuning. She doesn't guess |
@@ -97,12 +96,13 @@ She was tested with real calls to the models, on December 26, 2026. Code marks e
 | Finding the page in a PDF of 496 | **95 of 95** | A made-up guide with much the same words on every page. [How it was tested](docs/accuracy.md#very-long-pdfs) |
 | Simpler PDFs, also used for tuning | **31 of 31** | A lease, a two-column report, a guide with tables, and one with hidden orders to the AI |
 | Heads-ups and agent jobs, never tuned on | **8 of 9** | The miss gave the advice in the answer, not as a heads-up |
-| Right and wrong sentences, for the sentence check | **61 of 62** | All 31 wrong ones were caught. 1 of 31 right ones was doubted |
+| The sentence check, on wrong sentences | **31 of 31** | Every one was caught |
+| The sentence check, on right sentences | **30 of 31** | The other was a false alarm, which costs a second try and rarely the answer |
 | Speed, over 99 questions | **95% within 8.8 seconds** | Half came within 3.5. An appeal takes up to about 20 |
 
 **She got better at not leaving things out.** On questions kept apart for testing, she went from missing 14 of 99 important facts, such as a cost or a condition, to missing 3. An AI model marks this one, so it is a close estimate.
 
-**The code is tested too.** More than 750 automated tests cover the server, the page and full visits in a real browser, and none of them calls OpenAI.
+**The code is tested too.** More than 800 automated tests run without a key and never call OpenAI: about 550 unit tests, 170 integration tests that go through the whole server, and 100 end-to-end visits in a real browser with Playwright. Only the scores above need real calls. [How to run both](docs/accuracy.md)
 
 **What the marks don't say.** These are small samples, and answers vary from run to run. The PDFs were made up for the tests, so real ones will be harder. Of a very long PDF she reads only the pages that fit the question, so she [could miss one](docs/accuracy.md#very-long-pdfs). She can still misread a real quote, and she isn't ready for real health records.
 
@@ -134,7 +134,8 @@ Open <http://localhost:8000>, press **Try the demo**, and ask "My contact lenses
 | How a PDF becomes text she can quote | [`handbook/`](backend/nora/handbook), which reads pages, tables and charts |
 | How she answers, and follows the conversation | [`answers/`](backend/nora/answers) |
 | How she handles an appeal, step by step | [The LangGraph agent](docs/agent.md) |
-| How private details stay private | [Privacy and security](docs/privacy-and-security.md), and what real health records would need |
+| How keys and private details stay private | [Privacy and security](docs/privacy-and-security.md), and what real health records would still need |
+| What happens when something fails | [When something breaks](docs/operations.md#when-something-breaks) |
 | How to watch her think, step by step | [Observability](docs/observability.md) |
 | How to put her online and keep her running | [Operations](docs/operations.md), with Docker |
 | How to ask her from Claude or ChatGPT | [Nora for other AI apps](docs/ai-apps.md) |

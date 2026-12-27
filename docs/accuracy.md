@@ -2,7 +2,7 @@
 
 | What | Command | Calls OpenAI |
 | --- | --- | --- |
-| Unit and integration | `.venv/bin/pytest` | No |
+| Unit, and integration through the whole server | `.venv/bin/pytest` | No |
 | Frontend unit | `npm test` in `frontend/` | No |
 | Browser, end to end | `npm run e2e` in `frontend/` | No |
 | Answer and letter accuracy | `.venv/bin/python evals/run.py` | Yes |
@@ -25,7 +25,7 @@ Results of the last full run on December 26, 2026. These are small samples, and 
 | `proactive` | 14 heads-up and agent cases used for tuning | 14 of 14 | 14 of 14 |
 | `web` | 5 questions for official websites, also used for tuning | 5 of 5 | 5 of 5 |
 | `letters` | 21 photos of made-up letters of seven kinds | 21 of 21 | 21 of 21 |
-| `support` | 31 right sentences and their 31 wrong twins, for the check of each sentence. 24 of the 62 were never used for tuning | 61 of 62 | Not used |
+| `support` | 31 right sentences and their 31 wrong twins, for the check of each sentence. 24 of the 62 were never used for tuning | 61 of 62: 31 of 31 wrong ones caught, 30 of 31 right ones accepted | Not used |
 | `judge` | 9 failures whose right ruling is known, to check the judge itself | 9 of 9 | Not used |
 | `quote_judge` | 12 right sentences and their wrong twins, to check the judge of quotes | 20 of 24 | Not used |
 
