@@ -5,7 +5,7 @@ A health plan handbook has 61 pages, and the one line you need is in there somew
 <!-- DEMO VIDEO: replace the line below with **▶ [Watch the demo](your link)** once it is recorded. -->
 **▶ Demo video:** coming soon
 
-[Report card](#noras-report-card) · [How it works](#how-it-works) · [Run it](#run-it) · [Look inside](#look-inside) · [![CI status on the main branch](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml)
+[How it works](#how-it-works) · [Tech stack](#tech-stack) · [Report card](#noras-report-card) · [Run it](#run-it) · [Look inside](#look-inside) · [![CI status on the main branch](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml)
 
 ![Clip: someone asks how to get a ride to the doctor. Nora's answer appears with two numbered markers, while the same sentences are highlighted on page 34 of the handbook beside it](docs/images/ask.gif)
 
@@ -29,6 +29,54 @@ That is Nora's rule, so this page follows it too. **Click a yellow number to ope
 She also answers in 15 languages, notices when an appointment means you should book a free ride, and says so when the handbook has no answer. [See everything she can do](docs/features.md).
 
 <sub>The clips show the real app with made-up details.</sub>
+
+## How it works
+
+[![Architecture. The React page talks to GPT-Live-1.2 for voice and camera, and to a FastAPI server. For the Aetna handbook, the server uses an answer engine that reads the whole handbook, and a LangGraph agent with tools and memory. A letter reader, rules in plain code and official websites support them, and other AI apps can ask through an MCP server. Your own PDF has a separate engine, its own knowledge and a safe reader. Both sides pass a code check of every quote and a GPT-6 Luna check of every sentence before the answer appears with its proof](docs/images/architecture.svg)](docs/images/architecture.svg)
+
+Yellow is what you see, purple is AI, and pale lilac is plain code and data. The two sides never mix, and answers from both pass the same two checks.
+
+When a check fails, she gets one more try. After that, an answer with a made-up quote is withheld, and so is anything the second model says the handbook contradicts. If that model can't be reached, an answer about a deadline, a cost or coverage gives way to the handbook's own words.
+
+Three choices worth arguing about:
+
+1. **No vector database.** The handbook is about 24,000 tokens, so the model reads all of it every time. Search could miss the right page. This can't.
+2. **One agent, not a team.** Questions always take the same steps, so plain code runs them. Only appeals and appointments need an agent that picks its next step.
+3. **Models read, code decides.** Dates, quotes and what happens after a failed check are never left to a model.
+
+[Every part, the check step by step, and the reasons behind it](docs/design.md)
+
+## Models
+
+All are from OpenAI, and each one is a setting in `.env`. When Nora starts, she checks that your key can use them.
+
+| Setting | Usual model | Used for |
+| --- | --- | --- |
+| `NORA_ANSWER_MODEL` | `gpt-6.2-sol` | Typed answers and appeal letters |
+| `NORA_VISION_MODEL` | `gpt-6.2-sol` | Reading photos of letters, and scanned or jumbled pages |
+| `NORA_SEARCH_MODEL` | `text-embedding-3-small` | Finding the right pages of a very long PDF |
+| `NORA_SUPPORT_MODEL` | `gpt-6-luna` | Comparing each sentence with its quote |
+| `NORA_LIVE_MODEL` | `gpt-live-1.2` | Voice and camera |
+| `NORA_LIVE_BACKEND_MODEL` | `gpt-6-luna` | Choosing tools during a call |
+| `NORA_JUDGE_MODEL` | `gpt-6.2-astra` | Reviewing failed accuracy checks only |
+
+Older models work for answers too. See the [setup guide](docs/setup.md#models).
+
+## Tech stack
+
+| Part | Built with |
+| --- | --- |
+| Page | React, TypeScript, Vite and PDF.js |
+| Server | Python, FastAPI and Pydantic |
+| Agent | LangGraph |
+| Voice and camera | OpenAI's live model over WebRTC |
+| Reading PDFs | pdfplumber, and OpenAI vision for scans |
+| Other AI apps | Model Context Protocol (MCP) |
+| Tests and checks | pytest, Playwright, Ruff, Gitleaks and GitHub Actions |
+| Seeing each step | Arize Phoenix |
+| Deployment | Docker |
+
+[The full list](docs/design.md#tech-stack)
 
 ## Nora's report card
 
@@ -60,39 +108,6 @@ She was tested with real calls to the models, on December 26, 2026. Code marks e
 
 [Every failure](docs/test-report.md) · [How the tests stay fair](docs/accuracy.md) · [What she can't do yet](docs/limitations.md)
 
-## How it works
-
-```mermaid
-flowchart TB
-  U(["React page<br/>type, talk, show a letter<br/>or upload a PDF"]) --> F["FastAPI server"]
-  F -->|a question| A["Answer engine<br/>reads the whole<br/>handbook"]
-  F -->|an appeal or<br/>appointment| J["LangGraph agent<br/>picks each step, stops<br/>for your yes"]
-  F -->|your own PDF| G["Upload engine<br/>never sees<br/>the handbook"]
-  A --> C
-  J --> C
-  G --> C
-  C["Code check<br/>is every quote real?"] --> S["GPT-6 Luna check<br/>does it back up<br/>the sentence?"]
-  S --> O(["Answer, with its proof"])
-  classDef member fill:#4a2560,stroke:#8b7a99,color:#ffffff
-  classDef model fill:#e6daf0,stroke:#653283,color:#2a1838
-  classDef code fill:#f7f4fa,stroke:#8b7a99,color:#2a1838
-  class U,O member
-  class A,J,G,S model
-  class F,C code
-```
-
-Plum is you, lilac is AI, and white is plain code. GPT-6.2 Sol does the reading and writing on all three paths. GPT-Live-1.2 handles voice, and gets its facts from the same paths. [Every model and its job](#models)
-
-When a check fails, she gets one more try. After that, an answer with a made-up quote is withheld, and so is anything the second model says the handbook contradicts. If that model can't be reached, an answer about a deadline, a cost or coverage gives way to the handbook's own words.
-
-Three choices worth arguing about:
-
-1. **No vector database.** The handbook is about 24,000 tokens, so the model reads all of it every time. Search could miss the right page. This can't.
-2. **One agent, not a team.** Questions always take the same steps, so plain code runs them. Only appeals and appointments need an agent that picks its next step.
-3. **Models read, code decides.** Dates, quotes and what happens after a failed check are never left to a model.
-
-[Every part, the check step by step, and the reasons behind it](docs/design.md)
-
 ## Run it
 
 You need Python 3.12, Node 20 or later, and an OpenAI API key.
@@ -112,22 +127,6 @@ Paste your key into `.env`, which Git ignores. Then save the [handbook PDF](http
 
 Open <http://localhost:8000>, press **Try the demo**, and ask "My contact lenses cost $200. How much would I pay?" The [setup guide](docs/setup.md) covers VS Code, accounts and other models.
 
-## Models
-
-All are from OpenAI, and each one is a setting in `.env`. When Nora starts, she checks that your key can use them.
-
-| Setting | Usual model | Used for |
-| --- | --- | --- |
-| `NORA_ANSWER_MODEL` | `gpt-6.2-sol` | Typed answers and appeal letters |
-| `NORA_VISION_MODEL` | `gpt-6.2-sol` | Reading photos of letters, and scanned or jumbled pages |
-| `NORA_SEARCH_MODEL` | `text-embedding-3-small` | Finding the right pages of a very long PDF |
-| `NORA_SUPPORT_MODEL` | `gpt-6-luna` | Comparing each sentence with its quote |
-| `NORA_LIVE_MODEL` | `gpt-live-1.2` | Voice and camera |
-| `NORA_LIVE_BACKEND_MODEL` | `gpt-6-luna` | Choosing tools during a call |
-| `NORA_JUDGE_MODEL` | `gpt-6.2-astra` | Reviewing failed accuracy checks only |
-
-Older models work for answers too. See the [setup guide](docs/setup.md#models).
-
 ## Look inside
 
 | Curious about | Open |
@@ -140,8 +139,6 @@ Older models work for answers too. See the [setup guide](docs/setup.md#models).
 | How to put her online and keep her running | [Operations](docs/operations.md), with Docker |
 | How to ask her from Claude or ChatGPT | [Nora for other AI apps](docs/ai-apps.md) |
 | Where everything lives, and how to join in | [The code map](docs/design.md#where-things-are) and [Contributing](CONTRIBUTING.md) |
-
-**Built with** LangGraph, FastAPI, React, TypeScript, PDF.js, MCP and Docker. See the [full tech stack](docs/design.md#tech-stack).
 
 ---
 
