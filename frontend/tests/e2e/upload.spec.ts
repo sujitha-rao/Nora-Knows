@@ -133,8 +133,8 @@ test("files that can't be used say why, and another can be tried", async ({ page
   await expect(page.getByRole("alert")).toHaveText("That file isn't a PDF. Please choose a PDF.");
   await page.getByTestId("pdf-input").setInputFiles({ name: "empty.pdf", mimeType: "application/pdf", buffer: pdf([]) });
   await expect(page.getByRole("alert")).toContainText("I couldn't find any words in this PDF.");
-  await page.getByTestId("pdf-input").setInputFiles({ name: "long.pdf", mimeType: "application/pdf", buffer: pdf(...Array(101).fill(["Hi"])) });
-  await expect(page.getByRole("alert")).toHaveText("This PDF has 101 pages. I can read up to 100.");
+  await page.getByTestId("pdf-input").setInputFiles({ name: "long.pdf", mimeType: "application/pdf", buffer: pdf(...Array(501).fill(["Hi"])) });
+  await expect(page.getByRole("alert")).toHaveText("This PDF has 501 pages. I can read up to 500.");
   await page.getByTestId("pdf-input").setInputFiles({ name: "lease.pdf", mimeType: "application/pdf", buffer: LEASE });
   await expect(page.getByText("I've read your PDF.")).toBeVisible();
 });
@@ -142,7 +142,8 @@ test("files that can't be used say why, and another can be tried", async ({ page
 test("a PDF the server has forgotten is read again without a fuss", async ({ page }) => {
   let id = "";
   page.on("response", async (r) => {
-    if (r.url().endsWith("/api/document") && r.ok()) id = (await r.json()).id;
+    // Only the first upload counts, and the last line of its reply is the result.
+    if (!id && r.url().endsWith("/api/document") && r.ok()) id = JSON.parse((await r.text()).trim().split("\n").at(-1)!).result.id;
   });
   await upload(page);
   await expect(page.getByText("I've read your PDF.")).toBeVisible();
@@ -169,6 +170,20 @@ test("a scan is read, and its quote is marked where the words are in the picture
   await pane.getByLabel("Find a word in the PDF").fill("rent");
   await pane.getByRole("button", { name: "Find", exact: true }).click();
   await expect(pane.getByRole("status")).toHaveText("1 of 1 page, in a picture");
+});
+
+test("a very long PDF shows how far it is, and the answer says how much was read", async ({ page }) => {
+  const notes = Array.from({ length: 28 }, (_, i) => `Week ${i + 1}: the harbor lights were checked, and the weather was fair again.`);
+  const pages = Array.from({ length: 30 }, (_, i) => (i === 19 ? ["Your lease", "The rent is $950 a month. Call 312-555-0142.", ...notes.slice(0, 10)] : [`Notes ${i + 1}`, ...notes.slice(0, 22)]));
+  await page.getByRole("button", { name: "Upload your own PDF" }).click();
+  await page.getByTestId("pdf-input").setInputFiles({ name: "long.pdf", mimeType: "application/pdf", buffer: pdf(...pages) });
+  await expect(page.getByRole("progressbar", { name: "Reading your PDF" })).toBeVisible();
+  await expect(page.getByText("Getting a long PDF ready to search")).toBeVisible();
+  await expect(page.getByText("I've read your PDF.")).toBeVisible();
+  await ask(page, "What is the rent?");
+  await expect(page.getByText("The rent is $950 a month.").first()).toBeVisible();
+  await expect(page.getByText(/This PDF is long, so I read the pages that fit your question best: \d+ of 30\./)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Page 20 of 30" })).toBeVisible();
 });
 
 test("deleting the chat deletes the PDF on the server", async ({ page }) => {

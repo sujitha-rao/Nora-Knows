@@ -21,6 +21,8 @@ PRICES = {
     "gpt-6.2-sol": (2.00, 0.10, 2.50, 10.00),
     "gpt-6-luna": (0.10, 0.01, 0.125, 0.50),
 }
+# Models that only compare meanings have one price, in dollars per million tokens.
+EMBEDDING_PRICES = {"text-embedding-3-small": 0.02, "text-embedding-3-large": 0.13}
 WEB_SEARCH_FEE = 0.01  # for each search, on top of the tokens
 UNKNOWN_MODEL = (10.00, 10.00, 10.00, 50.00)  # deliberately high, so the limit still holds
 
@@ -71,6 +73,12 @@ class Budget:
         self._spent = self.spent + cost
         return cost
 
+    def add_embedding(self, model: str, tokens: int) -> float:
+        """Count one request for the meaning of some texts. Returns its cost in dollars."""
+        cost = tokens * EMBEDDING_PRICES.get(model, UNKNOWN_MODEL[0]) / 1_000_000
+        self._spent = self.spent + cost
+        return cost
+
     def add_searches(self, count: int) -> None:
         """Count the fee for web searches."""
         self._spent = self.spent + count * WEB_SEARCH_FEE
@@ -114,5 +122,11 @@ class Share:
     def add_tokens(self, model: str, usage) -> float:
         """Count one finished call, here and in the whole."""
         cost = self._budget.add_tokens(model, usage)
+        self._spent = self.spent + cost
+        return cost
+
+    def add_embedding(self, model: str, tokens: int) -> float:
+        """Count one request for the meaning of some texts, here and in the whole."""
+        cost = self._budget.add_embedding(model, tokens)
         self._spent = self.spent + cost
         return cost

@@ -71,7 +71,7 @@ async def nora(pdfs: dict[str, HardPdf]) -> dict[str, tuple[str, float]]:
     found = {}
     for name, pdf in pdfs.items():
         started = time.perf_counter()
-        pages, _ = await reader.read(pdf.data, scans)
+        pages = (await reader.read(pdf.data, scans)).pages
         text = "\n".join(page.text for page in pages.pages)
         found[name] = text, time.perf_counter() - started
     print(f"Spent at OpenAI: ${budget.spent:.3f}")

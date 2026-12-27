@@ -1,5 +1,7 @@
 """Shared fixtures. No test here calls OpenAI."""
 
+import re
+import zlib
 from types import SimpleNamespace
 
 import pytest
@@ -84,6 +86,9 @@ class FakeOpenAI:
         self.live_requests: list[dict] = []
         self.responses = SimpleNamespace(parse=self._parse)
         self.live = SimpleNamespace(create=self._live)
+        self.embeddings = SimpleNamespace(create=self._embed)
+        self.embedded: list[list[str]] = []
+        self.no_meanings: Exception | None = None  # raised instead of giving meanings
 
     async def _parse(self, **request):
         """Give the next queued reply, and record the request."""
@@ -106,6 +111,21 @@ class FakeOpenAI:
         if hasattr(result, "output"):  # a whole reply, as the web search needs
             return result
         return SimpleNamespace(output_parsed=result, usage=None, status="completed")
+
+    async def _embed(self, *, model, input, dimensions):
+        """Give texts that share words close numbers, which is enough for a test."""
+        self.embedded.append(input)
+        if self.no_meanings:
+            raise self.no_meanings
+        found = []
+        for text in input:
+            numbers = [0.0] * dimensions
+            for word in re.findall(r"\w+", text.lower()):
+                numbers[zlib.crc32(word.encode()) % dimensions] = 1.0
+            size = sum(numbers) ** 0.5 or 1.0
+            found.append(SimpleNamespace(embedding=[number / size for number in numbers]))
+        usage = SimpleNamespace(prompt_tokens=10 * len(input))
+        return SimpleNamespace(data=found, usage=usage)
 
     async def _live(self, **request):
         """Pretend to open a live call."""

@@ -1,7 +1,7 @@
 /** Logic that needs no browser: conversation, quotes, selection and tools. */
 
 import { expect, test } from "@playwright/test";
-import type { Answer, DeadlineCard, LetterResult } from "../../src/lib/api";
+import type { Answer, DeadlineCard, LetterResult, UploadStep } from "../../src/lib/api";
 import { sharpness } from "../../src/lib/camera";
 import { readFileSync, readdirSync } from "node:fs";
 import { answerAsSpeech, answerAsText } from "../../src/components/AnswerTools";
@@ -13,7 +13,7 @@ import { canKeep, newChat, titleOf } from "../../src/lib/chats";
 import { findPieces, findWords } from "../../src/lib/highlight";
 import { LANGUAGES } from "../../src/lib/languages";
 import { LiveSession } from "../../src/lib/live";
-import { MAX_MB, readNote, whyNot, type OpenPdf } from "../../src/lib/pdf";
+import { MAX_MB, progress, readNote, whyNot, type OpenPdf } from "../../src/lib/pdf";
 import { pickVoice } from "../../src/lib/speech";
 import { answerText, deadlineLines, mentionsHelp, NOT_CHECKED, say, sayError, splitLine } from "../../src/lib/text";
 import { yesOrNo } from "../../src/lib/yesno";
@@ -494,10 +494,38 @@ test("messages with numbers in them are translated too", () => {
 });
 
 test("Nora names the pages of a PDF that she could not read", () => {
-  expect(readNote("en", { pages: 3, pictures: [], scans: [] })).not.toMatch(/couldn't read|from pictures/);
-  expect(readNote("en", { pages: 3, pictures: [2, 3], scans: [] })).toContain("because they are pictures: 2, 3.");
+  expect(readNote("en", { pages: 3, pictures: [], scans: [], jumbled: [] })).not.toMatch(/couldn't read|from pictures/);
+  expect(readNote("en", { pages: 3, pictures: [2, 3], scans: [], jumbled: [] })).toContain("because they are pictures: 2, 3.");
   const scans = [{ page: 1, lines: ["Rent"] }];
-  expect(readNote("en", { pages: 3, pictures: [], scans })).toContain("so check important numbers on the page: 1.");
+  expect(readNote("en", { pages: 3, pictures: [], scans, jumbled: [] })).toContain("so check important numbers on the page: 1.");
+});
+
+test("Nora names the pages whose columns she could not follow", () => {
+  const note = readNote("en", { pages: 9, pictures: [], scans: [], jumbled: [4, 7] });
+  expect(note).toContain("check my answers on the page: 4, 7.");
+});
+
+test("the progress of an upload is told in words, and never goes back", () => {
+  const steps: (UploadStep | undefined)[] = [
+    undefined,
+    { doing: "pages", done: 0, of: 80 },
+    { doing: "pages", done: 79, of: 80 },
+    { doing: "pictures", done: 0, of: 4 },
+    { doing: "pictures", done: 4, of: 4 },
+    { doing: "search", done: 1, of: 2 },
+  ];
+  const told = steps.map(progress);
+  expect(told.map((t) => t.words)).toEqual([
+    "Sending your PDF",
+    "Reading page 1 of 80",
+    "Reading page 80 of 80",
+    "Looking closely at harder pages: 0 of 4 done",
+    "Looking closely at harder pages: 4 of 4 done",
+    "Getting a long PDF ready to search",
+  ]);
+  const parts = told.map((t) => t.part);
+  expect(parts).toEqual([...parts].sort((a, b) => a - b));
+  expect(parts.at(-1)).toBeLessThanOrEqual(1);
 });
 
 test("a chat about a PDF is named after it, and is never kept on the device", () => {

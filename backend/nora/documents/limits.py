@@ -42,8 +42,9 @@ class Limits:
 
     pages: int
     characters: int
-    seconds: float
-    scans: int = 0  # scanned pages, which cost the most to read
+    seconds: float  # without finishing a page
+    scans: int = 0  # pages read from a drawing, which cost the most
+    all_seconds: float = 120  # for the whole PDF, however steadily it goes
 
 
 class Refused(RuntimeError):

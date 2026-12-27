@@ -74,7 +74,7 @@ Then show her a letter. Save this [made-up denial letter](images/sample-denial-l
 
 After that, ask "Can I keep my therapy while I appeal?", correct the date on the card, or say "Help me fight this".
 
-To try a PDF of your own, choose **Upload your own PDF** before you sign in, or press **New chat** and choose it there. It can have up to 100 pages, about 100,000 tokens of text and 20 MB, and up to 20 of its pages can be scans, which take a little longer to read. Don't use private records: the words, and pictures of any scanned pages, go to OpenAI.
+To try a PDF of your own, choose **Upload your own PDF** before you sign in, or press **New chat** and choose it there. It can have up to 500 pages and 50 MB, and up to 20 of its pages can be scans, which take a little longer to read. A bar shows how far she is: 500 full pages take about half a minute. Of a very long PDF she reads the pages that fit your question best, and says how many. Don't use private records: the words, and pictures of any scanned or jumbled pages, go to OpenAI.
 
 ## Compared with general PDF chat tools
 
@@ -95,7 +95,7 @@ Checked on December 23, 2026 against the public pages of Adobe Acrobat AI Assist
 | Reminders | Calendar files for due dates and appointments |
 | Web search | Only official Illinois sites, only when the handbook has no answer, and only if you ask |
 | Talk by voice, or show a letter to the camera | Yes |
-| Upload your own PDF | Yes, one per chat, up to 100 pages. Up to 20 of them can be scans |
+| Upload your own PDF | Yes, one per chat, up to 500 pages. Up to 20 of them can be scans |
 | Compare two PDFs | No |
 | Edit or sign the PDF | No. It is Aetna's document. |
 | Share links, website widget | No. These need stored conversations or public hosting. |

@@ -204,7 +204,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "{n} citas verificadas con su PDF",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Ya leí su PDF. ¿Qué le gustaría saber? Le responderé solo con lo que dice este documento.",
   "I couldn't read these pages, because they are pictures: {list}.": "No pude leer estas páginas porque son imágenes: {list}.",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "Leí estas páginas a partir de imágenes, así que revise los números importantes en la página: {list}."
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Leí estas páginas a partir de imágenes, así que revise los números importantes en la página: {list}.",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "Es difícil seguir las columnas de estas páginas, así que revise mis respuestas en la página: {list}.",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "Este PDF es largo, así que leí las páginas que más tienen que ver con su pregunta: {n} de {total}."
  },
  "pl": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Nie udało mi się potwierdzić odpowiedzi w poradniku, więc nie będę zgadywać. Pomoc można uzyskać w Biurze Obsługi Członków pod numerem 1-866-329-4701 (TTY: 711).",
@@ -408,7 +410,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "Liczba cytatów sprawdzonych w przesłanym pliku PDF: {n}",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Plik PDF jest już przeczytany. Co chce Pan lub Pani wiedzieć? Odpowiem tylko na podstawie tego dokumentu.",
   "I couldn't read these pages, because they are pictures: {list}.": "Nie udało mi się odczytać tych stron, bo są zapisane jako obrazy: {list}.",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "Tekst tych stron został odczytany z obrazów, dlatego proszę sprawdzić ważne liczby na stronie: {list}."
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Tekst tych stron został odczytany z obrazów, dlatego proszę sprawdzić ważne liczby na stronie: {list}.",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "Trudno się połapać w kolumnach na tych stronach, więc proszę sprawdzić moje odpowiedzi na stronie: {list}.",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "Ten PDF jest długi, więc przeczytałam strony, które najlepiej pasują do Pani lub Pana pytania: {n} z {total}."
  },
  "zh": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "我没能在手册里找到确切的答案，所以不会猜。您可以拨打 1-866-329-4701 (TTY: 711)，请会员服务部帮忙。",
@@ -612,7 +616,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "已对照您的 PDF 核对了 {n} 处引用",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "我已经读完您的 PDF 了。您想知道什么？我只会根据这份文件回答。",
   "I couldn't read these pages, because they are pictures: {list}.": "这些页面是图片，所以我读不了里面的文字：{list}。",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "我是从图片里读出这几页内容的，请您对照原来的页面核对这些重要数字：{list}。"
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "我是从图片里读出这几页内容的，请您对照原来的页面核对这些重要数字：{list}。",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "这几页分成好几栏，不太好读。请您对照页面核对我的回答：{list}。",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "这份 PDF 很长，所以我读了和您的问题最相关的页面：共 {total} 页，我读了 {n} 页。"
  },
  "ko": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "안내 책자에서 답을 확인하지 못해서 짐작으로 말씀드리지는 않을게요. 1-866-329-4701 (TTY: 711)로 전화하시면 회원 서비스팀에서 도와드려요.",
@@ -816,7 +822,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "올려 주신 PDF와 대조해 인용문 {n}개를 확인했어요",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "올려 주신 PDF를 읽었어요. 무엇이 궁금하세요? 이 문서에 나온 내용만으로 답할게요.",
   "I couldn't read these pages, because they are pictures: {list}.": "다음 페이지는 그림으로 되어 있어 읽을 수 없었어요: {list}.",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "페이지를 사진으로 읽었으니, 중요한 숫자는 원래 페이지에서 확인해 주세요: {list}."
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "페이지를 사진으로 읽었으니, 중요한 숫자는 원래 페이지에서 확인해 주세요: {list}.",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "이 페이지들은 글이 여러 칸으로 나뉘어 있어 읽기 어려우니, 제 답변이 맞는지 원본 페이지에서 확인해 주세요: {list}.",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "이 PDF가 길어서 질문에 가장 잘 맞는 페이지만 읽었어요. 전체 {total}페이지 중 {n}페이지를 읽었어요."
  },
  "tl": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Hindi ko natiyak ang sagot sa handbook, kaya hindi ako manghuhula. Makakatulong ang Member Services sa 1-866-329-4701 (TTY: 711).",
@@ -1020,7 +1028,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "{n} sipi ang inihambing sa nakasulat sa PDF ninyo",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Nabasa ko na ang PDF ninyo. Ano po ang gusto ninyong malaman? Sasagot ako batay lang sa nakasulat dito.",
   "I couldn't read these pages, because they are pictures: {list}.": "Hindi ko mabasa ang mga pahinang ito dahil mga larawan ang mga ito: {list}.",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "Binasa ko ang mga pahinang ito mula sa mga larawan, kaya pakitingnan po mismo sa pahina kung tama ang mahahalagang numero: {list}."
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Binasa ko ang mga pahinang ito mula sa mga larawan, kaya pakitingnan po mismo sa pahina kung tama ang mahahalagang numero: {list}.",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "Mahirap sundan ang mga hanay sa mga pahinang ito, kaya tingnan po ninyo sa pahina kung tama ang mga sagot ko: {list}.",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "Mahaba ang PDF na ito, kaya binasa ko ang mga pahinang pinakatugma sa tanong ninyo: {n} sa {total}."
  },
  "ar": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "لم أجد في دليل الأعضاء جوابًا مؤكدًا عن سؤالك، لذلك لن أخمّن. يمكن لخدمات الأعضاء مساعدتك على الرقم 1-866-329-4701 (TTY: 711).",
@@ -1224,7 +1234,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "عدد الاقتباسات التي تم التحقق منها بمقارنتها بالنص في ملف PDF الذي أرسلتموه: {n}",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "قرأت ملف PDF الذي أرسلتموه. ماذا تودون أن تعرفوا؟ سأجيب فقط بناءً على ما ورد في هذا الملف.",
   "I couldn't read these pages, because they are pictures: {list}.": "لم أتمكن من قراءة الصفحات التالية لأنها صور: {list}.",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "قرأت هذه الصفحات من الصور، لذا يرجى التأكد من الأرقام المهمة على الصفحة: {list}."
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "قرأت هذه الصفحات من الصور، لذا يرجى التأكد من الأرقام المهمة على الصفحة: {list}.",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "من الصعب متابعة الأعمدة في هذه الصفحات، لذا يُرجى مراجعة إجاباتي على الصفحة: {list}.",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "ملف PDF هذا طويل، لذا قرأت الصفحات الأكثر صلة بسؤالكم: {n} من أصل {total}."
  },
  "ru": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Я не смогла найти ответ в справочнике, поэтому не буду гадать. Вам помогут в службе поддержки участников плана: 1-866-329-4701 (TTY: 711).",
@@ -1428,7 +1440,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "С вашим PDF сверено цитат: {n}",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Ваш PDF прочитан. Что вы хотите узнать? Я буду отвечать только по этому документу.",
   "I couldn't read these pages, because they are pictures: {list}.": "Мне не удалось прочитать эти страницы, потому что они сохранены как картинки: {list}.",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "Я прочитала эти страницы по картинкам, поэтому сверьте важные числа с теми, что указаны на странице: {list}."
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Я прочитала эти страницы по картинкам, поэтому сверьте важные числа с теми, что указаны на странице: {list}.",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "На этих страницах трудно понять, как читать колонки, поэтому сверьте мои ответы с текстом на странице: {list}.",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "Этот PDF длинный, поэтому я прочитал только те страницы, которые больше всего подходят к вашему вопросу: {n} из {total}."
  },
  "gu": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "મને માર્ગદર્શિકામાં આનો પાકો જવાબ મળ્યો નથી, એટલે હું અંદાજ નહીં લગાવું. સભ્ય સેવા 1-866-329-4701 (TTY: 711) પર મદદ કરી શકે છે.",
@@ -1632,7 +1646,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "લખાણના {n} ભાગ તમારી PDF સાથે સરખાવીને ચકાસ્યા",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "મેં તમારી PDF વાંચી લીધી છે. આપ શું જાણવા માંગો છો? હું ફક્ત આ PDFમાં જે લખ્યું છે તેના આધારે જવાબ આપીશ.",
   "I couldn't read these pages, because they are pictures: {list}.": "આ પાનાં ફોટા રૂપે છે, એટલે હું તે વાંચી શક્યું નહીં: {list}.",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "મેં આ પાનાં ચિત્રોમાંથી વાંચ્યાં છે, એટલે પાના પરના મહત્વના નંબરો ચકાસી લો: {list}."
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "મેં આ પાનાં ચિત્રોમાંથી વાંચ્યાં છે, એટલે પાના પરના મહત્વના નંબરો ચકાસી લો: {list}.",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "આ પાનાં પર કૉલમ પ્રમાણે વાંચવું અઘરું છે, તેથી કૃપા કરીને પાનાં પર મારા જવાબો ચકાસો: {list}.",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "આ PDF લાંબી છે, તેથી મેં તમારા સવાલને સૌથી વધુ લગતાં પાનાં વાંચ્યાં: {total}માંથી {n}."
  },
  "ur": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "رہنما کتاب میں مجھے اس سوال کا پکا جواب نہیں ملا، اس لیے میں اندازہ نہیں لگاؤں گا۔ مدد کے لیے ممبر سروسز کو 1-866-329-4701 (TTY: 711) پر فون کریں۔",
@@ -1836,7 +1852,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "آپ کی PDF سے ملا کر {n} اقتباسات جانچے گئے",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "میں نے آپ کی PDF پڑھ لی ہے۔ آپ کیا جاننا چاہیں گے؟ میں صرف اسی دستاویز سے جواب دوں گی۔",
   "I couldn't read these pages, because they are pictures: {list}.": "میں یہ صفحے نہیں پڑھ سکی کیونکہ یہ تصویروں کی شکل میں ہیں: {list}۔",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "میں نے یہ صفحے تصویروں سے پڑھے ہیں، اس لیے اہم نمبروں کو صفحے پر دیکھ کر چیک کر لیں: {list}۔"
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "میں نے یہ صفحے تصویروں سے پڑھے ہیں، اس لیے اہم نمبروں کو صفحے پر دیکھ کر چیک کر لیں: {list}۔",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "ان صفحوں پر کالم سمجھنا مشکل ہے، اس لیے میرے جواب صفحے پر دیکھ کر چیک کر لیں: {list}۔",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "یہ PDF لمبی ہے، اس لیے میں نے وہ صفحے پڑھے جو آپ کے سوال سے سب سے زیادہ تعلق رکھتے ہیں: کل {total} میں سے {n}۔"
  },
  "vi": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Tôi không tìm được câu trả lời chắc chắn trong sổ tay, nên tôi sẽ không đoán. Quý vị có thể gọi bộ phận Dịch vụ Hội viên theo số 1-866-329-4701 (TTY: 711) để được giúp.",
@@ -2040,7 +2058,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "Đã đối chiếu {n} đoạn trích với tệp PDF của bạn",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Tôi đã đọc tệp PDF của bạn. Bạn muốn biết điều gì? Tôi sẽ chỉ trả lời dựa trên tài liệu này.",
   "I couldn't read these pages, because they are pictures: {list}.": "Tôi không đọc được các trang sau vì chúng là hình ảnh: {list}.",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "Tôi đọc các trang này từ ảnh, nên bạn hãy kiểm tra lại các số quan trọng ngay trên trang: {list}."
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Tôi đọc các trang này từ ảnh, nên bạn hãy kiểm tra lại các số quan trọng ngay trên trang: {list}.",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "Các cột trên những trang này hơi khó theo dõi, nên quý vị hãy xem lại câu trả lời của tôi trên trang: {list}.",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "Tệp PDF này dài, nên tôi đã đọc những trang liên quan nhất đến câu hỏi của quý vị: {n} trên tổng số {total} trang."
  },
  "it": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Non ho trovato una risposta sicura nel manuale, quindi non tirerò a indovinare. Il Servizio iscritti può aiutarla al 1-866-329-4701 (TTY: 711).",
@@ -2244,7 +2264,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "{n} citazioni verificate nel suo PDF",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Ho letto il suo PDF. Che cosa vorrebbe sapere? Risponderò solo in base a questo documento.",
   "I couldn't read these pages, because they are pictures: {list}.": "Non ho potuto leggere queste pagine perché sono immagini: {list}.",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "Ho letto queste pagine dalle immagini, quindi controlli sulla pagina i numeri importanti: {list}."
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Ho letto queste pagine dalle immagini, quindi controlli sulla pagina i numeri importanti: {list}.",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "In queste pagine è difficile seguire le colonne, quindi controlli le mie risposte sulla pagina: {list}.",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "Questo PDF è lungo, quindi ho letto le pagine più utili per rispondere alla sua domanda: {n} su {total}."
  },
  "hi": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "मुझे गाइड में इस सवाल का पक्का जवाब नहीं मिला, इसलिए मैं अंदाज़ा नहीं लगाऊँगा। सदस्य सेवा से मदद के लिए 1-866-329-4701 (TTY: 711) पर फ़ोन करें।",
@@ -2448,7 +2470,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "आपकी PDF से मिलाकर {n} उद्धरण जाँचे गए",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "मैंने आपकी PDF पढ़ ली है। आप क्या जानना चाहेंगे? मैं जवाब देने के लिए सिर्फ़ इसी दस्तावेज़ की जानकारी इस्तेमाल करूँगा।",
   "I couldn't read these pages, because they are pictures: {list}.": "मैं ये पन्ने नहीं पढ़ सका, क्योंकि ये तस्वीरों के रूप में हैं: {list}।",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "मैंने ये पन्ने तस्वीरों से पढ़े हैं, इसलिए ज़रूरी नंबर पन्ने पर देखकर जाँच लें: {list}।"
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "मैंने ये पन्ने तस्वीरों से पढ़े हैं, इसलिए ज़रूरी नंबर पन्ने पर देखकर जाँच लें: {list}।",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "इन पन्नों के कॉलम समझना मुश्किल है, इसलिए मेरे जवाब पन्ने पर देखकर जाँच लें: {list}।",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "यह PDF लंबी है, इसलिए मैंने आपके सवाल से सबसे ज़्यादा जुड़े पन्ने पढ़े: कुल {total} में से {n}।"
  },
  "fr": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "Je n’ai pas trouvé de réponse sûre dans le guide, alors je préfère ne pas deviner. Le service aux membres peut vous aider au 1-866-329-4701 (TTY: 711).",
@@ -2652,7 +2676,9 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "{n} extraits vérifiés dans votre PDF",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "J’ai lu votre PDF. Que souhaitez-vous savoir ? Je répondrai seulement à partir de ce document.",
   "I couldn't read these pages, because they are pictures: {list}.": "Je n’ai pas pu lire les pages suivantes parce qu’elles sont sous forme d’images : {list}.",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "J’ai lu ces pages à partir d’images. Vérifiez les chiffres importants directement sur la page : {list}."
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "J’ai lu ces pages à partir d’images. Vérifiez les chiffres importants directement sur la page : {list}.",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "Les colonnes de ces pages sont difficiles à suivre, alors vérifiez mes réponses sur la page : {list}.",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "Ce PDF est long, alors j’ai lu les pages qui répondent le mieux à votre question : {n} sur {total}."
  },
  "uk": {
   "I couldn't confirm an answer to that in the handbook, so I won't guess. Member Services can help at 1-866-329-4701 (TTY: 711).": "У довіднику не вдалося знайти підтвердження відповіді, тож я не буду здогадуватися. Вам допоможуть у службі підтримки учасників плану за номером 1-866-329-4701 (TTY: 711).",
@@ -2856,6 +2882,8 @@ export const TRANSLATIONS: Record<string, Record<string, string>> = {
   "{n} quotes checked against your PDF": "Кількість цитат, перевірених за вашим PDF: {n}",
   "I've read your PDF. What would you like to know? I'll answer only from this document.": "Ваш PDF прочитано. Що ви хочете дізнатися? Я відповідатиму лише за цим документом.",
   "I couldn't read these pages, because they are pictures: {list}.": "Не вдалося прочитати ці сторінки, бо вони збережені як зображення: {list}.",
-  "I read these pages from pictures, so check important numbers on the page: {list}.": "Я прочитала ці сторінки зі зображень, тож перевірте важливі числа на сторінці: {list}."
+  "I read these pages from pictures, so check important numbers on the page: {list}.": "Я прочитала ці сторінки зі зображень, тож перевірте важливі числа на сторінці: {list}.",
+  "The columns on these pages are hard to follow, so check my answers on the page: {list}.": "Текст у колонках на цих сторінках важко читати, тому звірте мої відповіді з текстом на сторінці: {list}.",
+  "This PDF is long, so I read the pages that fit your question best: {n} of {total}.": "Цей PDF має багато сторінок, тому я прочитала ті, що найбільше стосуються вашого запитання: {n} із {total}."
  }
 };

@@ -212,6 +212,8 @@ class Answer(BaseModel):
     citations: list[Citation]
     verified: bool
     support: Support = Support.CHECKED
+    pages_read: int | None = None  # only for a PDF too long to be read whole
+    pages_in_all: int | None = None
     deadlines: DeadlineCard | None = None
     about_someone_else: bool = False  # the due dates are for another person's letter
     follow_ups: list[str] = []

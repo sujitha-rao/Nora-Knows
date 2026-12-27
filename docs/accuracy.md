@@ -63,7 +63,20 @@ An earlier run on December 24 in Arize Phoenix, with the miss first:
 
 The judge's average covers only the cases that failed the code's check. [Observability](observability.md) shows how an appeal, an answer and a web search look step by step.
 
-**Uploaded PDFs.** The `uploads` suite asks about a lease, a report in two columns, a guide with tables, and one with hidden orders to the AI, as text and as a scan. The `hard_uploads` suite asks about a newsletter in three columns, a price list over three pages, a policy with footnotes, a menu of classes without lines between its cells, and a page whose two columns are stored in the wrong order. Each is then turned into a scan that is crooked, grey and noisy, and asked about again: 26 of 29 were right from the PDF and 27 of 29 from the scan. All of them are made up, so real documents will be harder. `.venv/bin/python evals/uploads.py` runs both.
+**Uploaded PDFs.** The `uploads` suite asks about a lease, a report in two columns, a guide with tables, and one with hidden orders to the AI, as text and as a scan. The `hard_uploads` suite asks about a newsletter in three columns, a price list over three pages, a policy with footnotes, a menu of classes without lines between its cells, and a page whose two columns are stored in the wrong order. Each is then turned into a scan that is crooked, grey and noisy, and asked about again: 26 of 29 were right from the PDF and 27 of 29 from the scan. All of them are made up, so real documents will be harder. `.venv/bin/python evals/uploads.py` runs both. After the changes of December 27 below, 28 of 29 were right from the PDF and 27 of 29 from the scan.
+
+### Very long PDFs
+
+A PDF of more than about 100,000 tokens isn't read whole for each question. Nora first finds the pages that fit the question, by its words and by its meaning. The risk is a page she misses, so `evals/long_pdfs.py` measures that. It makes up a county's guide of 496 pages about 124 services, such as "ice rink permit" and "ice rink license", with nearly the same words on each page. It also hides the real handbook among the guide's pages. On December 27, 2026:
+
+| Question | Result |
+| --- | --- |
+| Is the right page of the guide among those read? Asked in other words than the guide uses, some in Spanish and Russian | 95 of 95 |
+| Is the right page of the hidden handbook among them? | 64 of 64, one of them only on the second look |
+| Answers that the guide has | 63 of 63 right, with the right page |
+| Questions the guide can't answer, most of them answered there for a similar service | 20 of 20 said so |
+
+The first 44 of those answers came from a first look twice as large as today's. The guide is made up and very regular, so a real document will be harder. A question about everything in the PDF, such as "which permit is the cheapest?", is answered from the pages she read, and she says that other pages may have more. The page also shows how many she read.
 
 ### Nora's reader beside Docling
 
@@ -78,7 +91,11 @@ The judge's average covers only the cases that failed the code's check. [Observa
 | Menu of classes, cells of several lines and no borders, rows | **0 of 5** | 5 of 5 | 5 of 5 | 5 of 5 |
 | Two columns stored in the wrong order, sentences | **0 of 12** | 12 of 12 | 12 of 12 | 12 of 12 |
 
-Docling is better on the last two. There, Nora's reader mixes the lines of neighboring cells and columns, so a quote can only cover one line at a time. Her scans come out right because a model copies them, for 1 to 3 cents a page. Docling isn't part of Nora: it brings over a gigabyte of packages and models. It was also tried in Nora's place on six PDFs like the last two, four of them new, with 26 questions asked twice. Nora's own reader led to 52 right answers of 52, and Docling to 47: it put two columns of offices together, so nobody could tell which phone number was whose. Its quotes were tidier, though. With Nora's reader, 40 of 85 quotes mixed in words from the cell or column beside them. With Docling, 8 of 80 did, and with the same pages read as scans, none of 64.
+This table shows each reader on its own, without OpenAI. Docling is better on the last two: there, Nora's reader mixes the lines of neighboring cells and columns.
+
+Since December 27 Nora notices such pages and reads them again from a drawing, as she does with scans. She uses that reading only if it has exactly the words and numbers that the PDF itself has, so the model can put them in order but can't change one. On the last two layouts and four more like them, every row and sentence then came out whole, 53 of 53, for about a cent a page. She noticed all five jumbled pages among them, and none in the handbook's 63 pages.
+
+Docling isn't part of Nora. It brings over a gigabyte of packages and models, and it was tried in place of her reader on those six PDFs before this change, with 26 questions asked twice. It led to 47 right answers of 52, and Nora's reader to 52: Docling put two columns of offices together, so nobody could tell which phone number was whose.
 
 ### How the tests are marked
 

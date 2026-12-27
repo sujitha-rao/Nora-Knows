@@ -2,7 +2,7 @@
 
 python evals/uploads.py          asks uploads.yaml and hard_uploads.yaml (about 80 cents)
 python evals/uploads.py --lease FILE   only saves a scan of the made-up lease. Free
-python evals/uploads.py --size   times questions about a PDF at the size limit (about 40 cents)
+python evals/uploads.py --size   times the largest PDF that is read whole (about 40 cents)
 
 Every PDF is made up and drawn here, so no real document is needed. Each goes through the same
 reader, limits and checks as one that a person uploads.
@@ -187,7 +187,7 @@ def _limits(settings) -> Limits:
 
 async def opened(reader: Reader, data: bytes, scans: ScanReader | None = None) -> Document:
     """Read a PDF just as the server does."""
-    pages, _ = await reader.read(data, scans)
+    pages = (await reader.read(data, scans)).pages
     return Documents(3600).add("evals", pages)
 
 
@@ -244,10 +244,10 @@ async def score(client, settings) -> bool:
 
 
 async def measure(client, settings) -> bool:
-    """Time the first question about the largest PDF allowed, and the ones after it."""
+    """Time the first question about the largest PDF that is read whole, and the ones after it."""
     started = time.perf_counter()
     reader = Reader(_limits(settings))
-    document = await opened(reader, long_pdf(settings.max_pdf_pages, settings.max_pdf_characters))
+    document = await opened(reader, long_pdf(100, settings.whole_pdf_characters))
     letters = sum(len(p.text) for p in document.pages.pages)
     print(f"read {letters:,} characters in {time.perf_counter() - started:.1f} s")
     good = True

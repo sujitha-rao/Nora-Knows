@@ -109,6 +109,14 @@ export function Bubble({ message, latest, busy, marked, active, pdf, onShowPage:
             : say(language, pdf ? "{n} quotes checked against your PDF" : "{n} quotes checked against the handbook", { n: proven })}
         </button>
       )}
+      {answer?.pages_read && answer.pages_in_all && !urgent && (
+        <p className="looked" lang={language} dir="auto">
+          {say(language, "This PDF is long, so I read the pages that fit your question best: {n} of {total}.", {
+            n: answer.pages_read,
+            total: answer.pages_in_all,
+          })}
+        </p>
+      )}
       {/* On a wide screen the page beside the answer shows the quotes, so CSS hides most of this. */}
       {citations.length > 0 && (
         <ol className="citations" aria-label={pdf ? "Where this is in the PDF" : "Where this is in the handbook"}>

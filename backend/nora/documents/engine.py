@@ -6,6 +6,7 @@ only ever given one document, so nothing in a PDF can reach anything else.
 
 import asyncio
 import logging
+from collections.abc import Callable
 from enum import StrEnum
 
 from openai import AsyncOpenAI
@@ -29,7 +30,10 @@ from nora.config import Settings
 from nora.crisis import language_of_crisis
 from nora.deadlines import long_date, today_in
 from nora.documents import prompts
+from nora.documents.search import Index, PageSearch, fill
 from nora.documents.store import Document
+from nora.documents.worker import reading_size
+from nora.handbook.models import Handbook, Page
 from nora.openai_client import AssistantError, ask_model
 from nora.tracing import Step, private, step
 
@@ -98,6 +102,14 @@ class DocumentEngine:
         self._client = client
         self._settings = settings
         self._budget = budget
+        self._search = PageSearch(client, settings, budget)
+
+    async def prepare(self, pages: Handbook, tell: Callable[[int, int], None]) -> Index | None:
+        """What is needed to search a PDF that is too long to be read whole. Others need nothing."""
+        size = sum(reading_size(page.text) for page in pages.pages)
+        if size <= self._settings.whole_pdf_characters:
+            return None
+        return await self._search.index(pages, tell)
 
     async def ask(
         self,
@@ -146,22 +158,49 @@ class DocumentEngine:
         passage: Passage | None,
         language: Language | None,
     ) -> Answer:
-        """Draft, check, and allow one correction."""
+        """Read the whole PDF, or the likeliest pages of a long one and then some more."""
+        if document.index is None:
+            return await self._from(
+                document, document.pages.pages, question, history, passage, language
+            )
+        read: set[int] = set()
+        looks = [self._settings.first_look_characters, self._settings.second_look_characters]
+        sizes = [reading_size(page.text) for page in document.pages.pages]
+        # A question such as "and for dogs?" makes sense only with the one before it.
+        before = [turn.text for turn in history if turn.role == "user"][-1:]
+        asked = f"{passage.text}\n{question}" if passage else question
+        ranked = await self._search.rank(document.index, [asked, *before])
+        about = [page - 1 for page in pages_about(passage, document.pages)]
+        ranked = [*about, *(place for place in ranked if place not in about)]
+        for look, room in enumerate(looks):
+            chosen = fill([p for p in ranked if p not in read], sizes, room, front=not look)
+            read.update(chosen)
+            pages = [document.pages.pages[place] for place in chosen]
+            answer = await self._from(document, pages, question, history, passage, language)
+            answer.pages_read, answer.pages_in_all = len(read), len(sizes)
+            if answer.status != Status.NOT_IN_HANDBOOK or len(read) == len(sizes):
+                break
+        log.info("long_document_asked pages_read=%d looks=%d", len(read), look + 1)
+        return answer
+
+    async def _from(
+        self,
+        document: Document,
+        pages: list[Page],
+        question: str,
+        history: list[Turn],
+        passage: Passage | None,
+        language: Language | None,
+    ) -> Answer:
+        """Answer from these pages: draft, check, and allow one correction."""
         today = long_date(today_in(self._settings.timezone))
         asked = prompts.with_passage(question, passage)
-        prefix = prompts.cached_prefix(document, prompts.choose_pages(document, question))
+        read = {"type": "input_text", "text": prompts.prefix(document, pages)}
+        if document.index is None:
+            # The same for every question about this PDF, so OpenAI reuses it.
+            read["prompt_cache_breakpoint"] = {"mode": "explicit"}
         conversation = [
-            {
-                "role": "developer",
-                "content": [
-                    {
-                        "type": "input_text",
-                        "text": prefix,
-                        # The same for every question about this PDF, so OpenAI reuses it.
-                        "prompt_cache_breakpoint": {"mode": "explicit"},
-                    }
-                ],
-            },
+            {"role": "developer", "content": [read]},
             {"role": "developer", "content": f"Today is {today}."},
             *({"role": turn.role, "content": turn.text} for turn in history),
             *reply_in(language),

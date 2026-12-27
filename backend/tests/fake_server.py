@@ -236,6 +236,13 @@ class ScriptedOpenAI:
         """The letter is always 8 days old."""
         self._letter_date = today - timedelta(days=8)
         self.responses = SimpleNamespace(parse=self._parse)
+        self.embeddings = SimpleNamespace(create=self._embed)
+
+    async def _embed(self, *, input, dimensions, **_):
+        """Every text means the same here, so a long PDF is searched by its words."""
+        await asyncio.sleep(0.5)  # so a test can see the page wait
+        one = SimpleNamespace(embedding=[1.0] + [0.0] * (dimensions - 1))
+        return SimpleNamespace(data=[one] * len(input), usage=SimpleNamespace(prompt_tokens=1))
 
     async def _parse(self, *, input, text_format=None, tools=None, **_):
         """Choose a scripted reply that fits the request."""
@@ -294,6 +301,8 @@ def main() -> None:
         jobs_per_hour=1000,
         web_searches_per_hour=1000,
         uploads_per_hour=1000,
+        whole_pdf_characters=20_000,  # so the tests need no huge PDF to have a long one
+        first_look_characters=5000,
         users_file=folder / "users.json",
         early_check=False,  # the stand-in replies all at once
         access_code=os.environ.get("NORA_E2E_CODE", ""),
