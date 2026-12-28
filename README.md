@@ -106,9 +106,9 @@ She was tested with real calls to the models, on December 26, 2026. Code marks e
 
 **The code is tested too.** More than 800 automated tests run without a key and never call OpenAI: about 550 unit tests, 170 integration tests that go through the whole server, and 100 end-to-end visits in a real browser with Playwright. Only the scores above need real calls. [How to run both](docs/accuracy.md)
 
-**What the marks don't say.** These are small samples, and answers vary from run to run. The PDFs were made up for the tests, so real ones will be harder. Of a very long PDF she reads only the pages that fit the question, so she [could miss one](docs/accuracy.md#very-long-pdfs). She can still misread a real quote.
+**What the marks don't say.** These are small samples, and answers vary from run to run. The PDFs were made up for the tests, so real ones will be harder. Nora can still misread a real quote.
 
-[Every failure](docs/test-report.md) · [How the tests stay fair](docs/accuracy.md)
+[View Test Report](docs/test-report.md) · [How the tests stay fair](docs/accuracy.md)
 
 ## Quick start
 
@@ -184,8 +184,6 @@ You need Python 3.12, Node 20 or later, and an OpenAI API key.
 | Your own PDFs have no web search | A search button you approve, marked "Not from your PDF" |
 | Tested only in Chrome, and uploads only with made-up PDFs | Safari, real phones, screen readers and real-world PDFs |
 | A demo, not ready for real health records | A security and privacy review before real use |
-
-[All the limits](docs/limitations.md)
 
 ---
 
