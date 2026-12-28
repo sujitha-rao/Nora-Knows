@@ -4,7 +4,7 @@
 
 [How it works](#how-it-works) · [Tech stack](#tech-stack) · [Report card](#noras-report-card) · [Quick start](#quick-start) · [Look inside](#look-inside) · [![CI status on the main branch](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml)
 
-**▶ [Watch the demo video](https://youtu.be/cslNkVI6bos)** (narrated by an AI voice)
+**▶ [Watch the demo video](https://youtu.be/cslNkVI6bos)** 
 
 ![Clip: someone asks how to get a ride to the doctor. Nora's answer appears with two numbered markers, while the same sentences are highlighted on page 34 of the handbook beside it](docs/images/ask.gif)
 
