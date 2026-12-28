@@ -88,6 +88,26 @@ function highlightsOf({ pdfPage, quote, word, cited, active }: PageTarget): Map<
   return pages;
 }
 
+const TIP_USED = "nora-tip-used"; // set in this tab once someone has asked from the page. Nothing goes on the device
+
+/** Has someone here already asked from the page? Then the tip above it has done its job. */
+function tipUsed(): boolean {
+  try {
+    return sessionStorage.getItem(TIP_USED) !== null;
+  } catch {
+    return false; // the browser blocks storage, so the tip is shown again next time
+  }
+}
+
+/** Remember that the tip was used. It is a yes and nothing else: not who, when or what. */
+function rememberTip() {
+  try {
+    sessionStorage.setItem(TIP_USED, "yes");
+  } catch {
+    // The tip still goes away until the page is reloaded.
+  }
+}
+
 /** Slide a page in from the side it lies on, so a jump feels like leafing there. Nothing waits for it. */
 function slideIn(sheet: Element | null | undefined, down: boolean) {
   if (!sheet || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -123,7 +143,7 @@ interface Props {
 /** The handbook pane. The app owns the highlighted words; this owns where they are drawn. */
 export function Handbook(props: Props) {
   const { pdf, target, passage, busy, large, onResize, onHighlight, onClear } = props;
-  const { onExplain, onAskOwn, onSummarize, translateTo, onTranslate } = props;
+  const { onAskOwn, onSummarize, translateTo, onTranslate } = props;
   const covers = pdf ? 0 : COVERS;
   const file = pdf?.file;
   const desk = useRef<HTMLDivElement>(null); // the part that scrolls
@@ -142,6 +162,29 @@ export function Handbook(props: Props) {
   const [sectionNow, setSectionNow] = useState(-1);
   const [found, setFound] = useState<PageTarget | null>(null); // a search result, until a new target
   const [picked, setPicked] = useState<{ pdfPage: number; marks: Box[] } | null>(null);
+  const tip = useRef<HTMLParagraphElement>(null);
+  const tipSpace = useRef(0); // the height the tip leaves behind when it goes
+  const [showTip, setShowTip] = useState(() => !tipUsed());
+
+  /** The member asked from the page, so the tip isn't needed any more. */
+  const dropTip = useCallback(() => {
+    if (!tip.current) return;
+    tipSpace.current = tip.current.offsetHeight;
+    rememberTip();
+    setShowTip(false);
+  }, []);
+
+  // The pages move up into the tip's place. Scroll by as much, so the words just clicked stay put.
+  useLayoutEffect(() => {
+    if (!showTip && desk.current) desk.current.scrollTop -= tipSpace.current;
+    tipSpace.current = 0;
+  }, [showTip]);
+
+  /** Ask about some words or a picture on the page. */
+  const explain = useCallback<Props["onExplain"]>((about, question) => {
+    dropTip();
+    props.onExplain(about, question);
+  }, [dropTip, props.onExplain]);
 
   useEffect(() => {
     let left = false; // the pane may show something else by the time a PDF is open
@@ -283,8 +326,9 @@ export function Handbook(props: Props) {
     if (!keep) selection.removeAllRanges();
     const pdfPage = Number(sheet.dataset.page);
     setPicked({ pdfPage, marks });
+    dropTip();
     onHighlight({ page: pdfPage > covers ? pdfPage - covers : null, text });
-  }, [onHighlight, covers]);
+  }, [onHighlight, covers, dropTip]);
 
   /** A click has selected a sentence. The page is redrawn only when its props change, so keep this one. */
   const capturePick = useCallback(() => capture(), [capture]);
@@ -367,7 +411,7 @@ export function Handbook(props: Props) {
           aria-label="Highlighted words"
           style={above ? { bottom: `${100.5 - top}%` } : { top: `${bottom + 0.7}%` }}
         >
-          <button className="primary" disabled={busy} onClick={() => onExplain(passage)}>
+          <button className="primary" disabled={busy} onClick={() => explain(passage)}>
             Explain this
           </button>
           {translateTo && (
@@ -393,7 +437,11 @@ export function Handbook(props: Props) {
         </p>
       )}
       <header>
-        <label htmlFor="sections">Sections</label>
+        <h2>{printed ? `Page ${printed} of ${pages.length - covers}` : "Cover"}</h2>
+        {/* The list shows a section's name, so its label is for screen readers. */}
+        <label className="sr-only" htmlFor="sections">
+          Sections
+        </label>
         <select
           id="sections"
           value={sectionNow}
@@ -410,25 +458,30 @@ export function Handbook(props: Props) {
             </option>
           ))}
         </select>
-        <div className="page-now">
-          <h2>{printed ? `Page ${printed} of ${pages.length - covers}` : "Cover"}</h2>
-          {/* One button for both, so the keyboard's focus stays on it. */}
-          <button className="resize" title={large ? "Bring the chat back (Esc)" : "Fill the window with the PDF"} onClick={onResize}>
-            <Icon name={large ? "shrink" : "enlarge"} />
-            {large ? "Restore" : "Maximize"}
-          </button>
-        </div>
+        {/* One button for both, so the keyboard's focus stays on it. */}
+        <button
+          className="resize icon-only"
+          aria-label={large ? "Restore" : "Maximize"}
+          title={large ? "Restore: bring the chat back (Esc)" : "Maximize: fill the window with the PDF"}
+          onClick={onResize}
+        >
+          <Icon name={large ? "shrink" : "enlarge"} />
+        </button>
       </header>
       <div className="page-tools">
         <button disabled={busy || sectionNow < 0} onClick={summarize}>
-          Summarize this section
+          {/* A narrow pane shows only the first word. Screen readers always get all of them. */}
+          <span>
+            Summarize<span className="rest"> this section</span>
+          </span>
         </button>
         <FindBar pages={pages} pageNow={pageNow} pdf={pdf} onFound={showFound} />
       </div>
-      <div className="hint">
-        <p>Click a sentence{pdf ? "" : " or picture"}, or drag across words, to ask Nora.</p>
-        {highlights.size > 0 && <button onClick={() => (setFound(null), onClear())}>Clear highlights</button>}
-      </div>
+      {showTip && (
+        <p className="hint" ref={tip}>
+          Click a sentence{pdf ? "" : " or picture"}, or drag across words, to ask Nora.
+        </p>
+      )}
       {/* Focusable, so the arrow and Page Down keys scroll it. */}
       <div className="desk" ref={desk} onScroll={follow} tabIndex={0} role="region" aria-label={pdf ? "PDF pages" : "Handbook pages"}>
         {failed && (
@@ -451,12 +504,18 @@ export function Handbook(props: Props) {
             upload={!!pdf}
             onFound={showQuote}
             onPick={capturePick}
-            onExplain={onExplain}
+            onExplain={explain}
           >
             {highlightOn(page.pdfPage)}
           </PdfPage>
         ))}
       </div>
+      {/* Floats over the corner of the pages, so they don't move when it comes and goes. */}
+      {highlights.size > 0 && (
+        <button className="clear-marks" onClick={() => (setFound(null), onClear())}>
+          Clear highlights
+        </button>
+      )}
     </section>
   );
 }

@@ -4,7 +4,7 @@
 
 [How it works](#how-it-works) · [Tech stack](#tech-stack) · [Report card](#noras-report-card) · [Quick start](#quick-start) · [Look inside](#look-inside) · [![CI status on the main branch](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sujitha-rao/Nora-Knows/actions/workflows/ci.yml)
 
-**▶ Watch her answer a question**
+**▶ [Watch the demo video](https://youtu.be/cslNkVI6bos)** (narrated by an AI voice)
 
 ![Clip: someone asks how to get a ride to the doctor. Nora's answer appears with two numbered markers, while the same sentences are highlighted on page 34 of the handbook beside it](docs/images/ask.gif)
 
@@ -52,7 +52,7 @@ These are OpenAI's own model names, as in its [model list](https://developers.op
 | Setting | Usual model | Used for |
 | --- | --- | --- |
 | `NORA_ANSWER_MODEL` | `gpt-6.2-sol` | Typed answers and appeal letters |
-| `NORA_VISION_MODEL` | `gpt-6.2-sol` | Reading photos of letters, and scanned or jumbled pages |
+| `NORA_VISION_MODEL` | `gpt-6.2-sol` | Reading letters, and scanned or jumbled pages |
 | `NORA_SEARCH_MODEL` | `text-embedding-3-small` | Finding the right pages of a very long PDF |
 | `NORA_SUPPORT_MODEL` | `gpt-6-luna` | Comparing each sentence with its quote |
 | `NORA_LIVE_MODEL` | `gpt-live-1.2` | Voice and camera |
@@ -140,10 +140,16 @@ You need Python 3.12, Node 20 or later, and an OpenAI API key.
    .venv/bin/python -m nora.handbook.ingest ~/Downloads/ABHIL_Member_Handbook.pdf
    ```
 
-5. **Start Nora.** Then open <http://localhost:8000> and press **Try the demo**.
+5. **Start Nora.** Then open <http://localhost:8000>.
 
    ```bash
    .venv/bin/uvicorn nora.main:app --port 8000
+   ```
+
+6. **Sign in.** Press **Try the demo**, or type `demo` as both the username and the password. For an account of your own, which can also keep chats and due dates on your device, run this in a second terminal in the same folder. It asks you to choose a password.
+
+   ```bash
+   .venv/bin/python -m nora.users add NAME
    ```
 
 **Ask her:**

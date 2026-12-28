@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type Picture } from "../lib/api";
 import { findWords } from "../lib/highlight";
 import type { OpenPdf } from "../lib/pdf";
+import { Icon } from "./Icon";
 import type { PageInfo, PageTarget } from "./PdfPage";
 
 /** The words of one page. The ones inside pictures are kept apart, because they can't be marked. */
@@ -91,6 +92,8 @@ export function FindBar({ pages, pageNow, pdf, onFound }: Props) {
   // The words in a picture can't be marked, so say where to look.
   const inPicture = hits.length > 0 && drawn.includes(hits[at]!);
   const done = searched !== "" && word.trim() === searched;
+  const several = done && hits.length > 1;
+  const action = several ? "Next" : "Find"; // the name of the first button, whose icon changes with it
   return (
     <form className="find" role="search" onSubmit={submit}>
       <input
@@ -101,10 +104,12 @@ export function FindBar({ pages, pageNow, pdf, onFound }: Props) {
         disabled={!pages.length}
         onChange={(e) => setWord(e.target.value)}
       />
-      <button disabled={word.trim().length < 2}>{done && hits.length > 1 ? "Next" : "Find"}</button>
-      {done && hits.length > 1 && (
-        <button type="button" onClick={() => show(hits, at - 1, searched)}>
-          Back
+      <button className="icon-only" aria-label={action} title={action} disabled={word.trim().length < 2}>
+        <Icon name={several ? "down" : "search"} />
+      </button>
+      {several && (
+        <button className="icon-only" type="button" aria-label="Back" title="Back" onClick={() => show(hits, at - 1, searched)}>
+          <Icon name="up" />
         </button>
       )}
       <span role="status">

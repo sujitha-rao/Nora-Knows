@@ -23,7 +23,7 @@ from nora.answers.keeping import OFFER, WARNING
 from nora.answers.schemas import Citation, Passage, Support
 from nora.config import Settings
 from nora.handbook.models import Handbook
-from nora.openai_client import AssistantError, ask_model
+from nora.openai_client import AssistantError, ask_model, speed
 from nora.spending import Budget
 from nora.tracing import step
 
@@ -343,6 +343,7 @@ class SupportChecker:
                 reasoning={"effort": "low"},
                 max_output_tokens=1000,
                 store=False,  # OpenAI keeps no copy
+                **speed(self._settings),
             )
             trace.model(self._settings.answer_model, response.usage)
             return response.output_parsed.claims if response.output_parsed else []
@@ -378,6 +379,7 @@ class SupportChecker:
                 reasoning={"effort": "low"},
                 max_output_tokens=3000,
                 store=False,  # OpenAI keeps no copy
+                **speed(self._settings),
             )
             trace.model(self._settings.support_model, response.usage)
             if response.output_parsed is None:

@@ -61,7 +61,7 @@ These pictures were taken on December 24, 2026, from the same version of Nora as
 | Check each sentence against its quote | How many sentences it read and doubted, and whether it was skipped. Red if any were doubted or it couldn't run |
 | Look for risky facts | Only when that check couldn't run: whether the answer gave way to its quotes or got a notice |
 | Compare sentences and quotes | Model, tokens, cost |
-| Read a letter, Read the photo | Whether it was readable, the kind of letter, and whether the member won |
+| Read a letter, Read the photo, Read the pages | How many pages a PDF has, whether it was readable, the kind of letter, and whether the member won |
 | Work out due dates | Time only |
 | Write an appeal letter | Whether the member's own words were kept because the rewrite added a number, and whether they may be in danger |
 | Do a job, Go on after the member's reply | Which kind of job, how far it got and how many turns it took |
@@ -76,7 +76,7 @@ Phoenix prices tokens, not minutes. The cost of voice is therefore on the call i
 ## Privacy
 
 - **No words by default.** Questions, answers, letters, dates and error messages are left out. Only facts named in `FACTS` in [`tracing.py`](../backend/nora/tracing.py) can be recorded, and a test sends a secret through every route to prove that none of it is kept.
-- **Made-up test data.** `NORA_TRACE_CONTENT=true` also records the words. It works only when Phoenix is on the same computer. Photos are never recorded.
+- **Made-up test data.** `NORA_TRACE_CONTENT=true` also records the words. It works only when Phoenix is on the same computer. Photos and pages are never recorded.
 - **Local only.** Phoenix listens on this computer, with telemetry and outside requests switched off. Traces older than 7 days are deleted once a week.
 - **Delete everything** by closing Phoenix and deleting `.phoenix/data`.
 

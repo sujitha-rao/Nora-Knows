@@ -9,6 +9,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Thinking } from "./components/Thinking";
 import { ModePicker, UploadPanel } from "./components/Upload";
 import { Tries, Welcome } from "./components/Welcome";
+import { PdfEdge } from "./components/WidthHandle";
 import {
   api,
   ApiError,
@@ -47,7 +48,7 @@ import { LANGUAGES } from "./lib/languages";
 import { explain, LiveSession, type LiveState } from "./lib/live";
 import { NARROW, PHONE, useMedia } from "./lib/media";
 import { MemberContext } from "./lib/member";
-import { PDF_TRIES, readNote, type OpenPdf } from "./lib/pdf";
+import { isPdf, MAX_LETTER_MB, PDF_TRIES, readNote, whyNot, type OpenPdf } from "./lib/pdf";
 import { hush } from "./lib/speech";
 import { answerText, codeOf, longDate, nameOf, say, sayError, withoutMarkers } from "./lib/text";
 import { jobForVoice, runTool } from "./lib/tools";
@@ -112,7 +113,7 @@ export default function App({ onSignOut, startUploading }: Props) {
   const phone = useMedia(PHONE);
   const filling = large && !phone; // it covers everything else. On a phone it always does when open.
   const narrow = useMedia(NARROW); // the list of chats then lies over the page
-  const [listOpen, setListOpen] = useState(() => matchMedia("(min-width: 1400px)").matches);
+  const [listOpen, setListOpen] = useState(false); // it starts as a strip of buttons, at any width
 
   // Voice events arrive long after a render, so they read the newest values from these refs.
   const passageRef = useRef(passage);
@@ -507,23 +508,24 @@ export default function App({ onSignOut, startUploading }: Props) {
     }
   }
 
-  /** Read a letter from the camera or from an uploaded file. */
-  async function readPhoto(getPhoto: () => Promise<Blob>) {
+  /** Read a letter from the camera or from an uploaded file. `watching` is the camera it was shown to, if any. */
+  async function readLetter(getFile: () => Promise<Blob>, watching: MediaStream | null = null) {
     if (busy) return;
     const id = active.id;
     const signal = begin(id, "Reading your letter");
     try {
-      const photo = await getPhoto();
-      if (signal.aborted) return; // cancelled while the photo was being prepared
+      const file = await getFile();
+      if (signal.aborted) return; // cancelled while the file was being prepared
       push(id, { role: "user", text: "I showed you a letter.", channel: "photo" });
-      const letter = await api.letter(photo, nameOf(code(id)) ?? null, signal);
+      const letter = await api.letter(file, nameOf(code(id)) ?? null, signal);
       if (signal.aborted) return;
       showLetter(id, letter);
+      doneWatching(watching, letter);
       const dates = letter.deadlines ? ` ${deadlineSummary(letter.deadlines)}` : "";
       tell(id, `The member shared a letter. It was read: ${describeLetter(letter)}${dates} Tell them briefly.`);
     } catch (error) {
       if (signal.aborted) return;
-      complain(id, error instanceof DOMException ? "That file isn't a photo Nora can open." : (error as Error).message);
+      complain(id, error instanceof DOMException ? "That file isn't a photo or PDF that Nora can open." : (error as Error).message);
     } finally {
       finish(id, signal);
     }
@@ -542,7 +544,7 @@ export default function App({ onSignOut, startUploading }: Props) {
       await session.current?.showCamera(stream.getVideoTracks()[0]!);
     } catch (error) {
       complain(id, explain(error));
-      complain(id, "You can upload a photo instead.");
+      complain(id, "You can upload a photo or PDF instead.");
     }
   }
   /** Turn the camera off everywhere. */
@@ -552,22 +554,35 @@ export default function App({ onSignOut, startUploading }: Props) {
     setCamera(null);
     void session.current?.showCamera(null);
   }
+  /**
+   * Turn the camera off once it has done its job. It stays on when the letter could not be read, so the
+   * member can try again, and when it is no longer the camera that took the photo.
+   */
+  function doneWatching(watching: MediaStream | null, { letter, deadlines }: LetterResult) {
+    const read = letter.readable || deadlines;
+    if (read && watching && watching === cameraRef.current) stopCamera();
+  }
 
   /** Start a spoken conversation. */
   function talk() {
     hush(); // so Nora doesn't hear her own reading
     const id = active.id;
     callChat.current = id;
+    let connected = false; // true once Nora has started listening
+    let watching: MediaStream | null = null; // the camera that took this call's latest photo
     const current: LiveSession = new LiveSession((sdp, history) => api.live(sdp, history, languageRef.current || null, memberLetter(said(id))), {
       onState: (state, reason) => {
         if (session.current !== current) return; // a late event from an earlier conversation
         setLive(state);
+        if (state === "on") connected = true;
         if (state === "on" && cameraRef.current) {
           void current.showCamera(cameraRef.current.getVideoTracks()[0]!);
         }
         if (state === "off") {
           release();
           session.current = null;
+          // Hanging up turns the camera off too. A call that never started leaves it as it was.
+          if (connected && cameraRef.current) stopCamera();
           edit(id, endSpeech);
           setMuted(false);
           if (reason) complain(id, reason, true);
@@ -608,9 +623,16 @@ export default function App({ onSignOut, startUploading }: Props) {
             }
           },
           letterLanguage: () => nameOf(code(id)) ?? null,
-          photo: async () => (session.current === current && cameraRef.current && video.current ? takePhoto(video.current) : null),
+          photo: async () => {
+            if (session.current !== current || !cameraRef.current || !video.current) return null;
+            watching = cameraRef.current;
+            return takePhoto(video.current);
+          },
           showAnswer: (a) => whenSpoken(() => showAnswer(id, a, "voice", !!passageRef.current)),
-          showLetter: (l) => whenSpoken(() => showLetter(id, l)),
+          showLetter: (l) => {
+            doneWatching(watching, l); // now, not when she speaks, because the photo is already read
+            whenSpoken(() => showLetter(id, l));
+          },
           showDeadlines: (c, other) => whenSpoken(() => showDeadlines(id, c, other)),
         }),
     });
@@ -618,8 +640,15 @@ export default function App({ onSignOut, startUploading }: Props) {
     void current.start(toHistory(said(id)));
   }
 
-  /** Choose a photo of a letter. On a phone this can open the camera too. */
-  const pickPhoto = () => picker.current?.click();
+  /** A chosen file, ready to send. A photo is made smaller first, and a PDF goes as it is. */
+  async function letterFile(file: File): Promise<Blob> {
+    if (!isPdf(file)) return shrink(file);
+    const problem = whyNot(file, MAX_LETTER_MB);
+    if (problem) throw new Error(problem);
+    return file;
+  }
+  /** Choose a photo or PDF of a letter. On a phone this can open the camera too. */
+  const pickLetter = () => picker.current?.click();
   const covered = listOpen && narrow;
   return (
     <div className={`app ${pageOpen ? "page-open" : ""} ${filling ? "page-large" : ""}`}>
@@ -734,7 +763,7 @@ export default function App({ onSignOut, startUploading }: Props) {
             <video ref={video} autoPlay playsInline muted aria-label="Your camera" />
             <div>
               <p>Hold the letter flat so the date is easy to read.</p>
-              <button className="primary" disabled={!!busy} onClick={() => readPhoto(() => takePhoto(video.current!))}>
+              <button className="primary" disabled={!!busy} onClick={() => readLetter(() => takePhoto(video.current!), camera)}>
                 Read this letter
               </button>
               <button onClick={stopCamera}>Turn off camera</button>
@@ -778,22 +807,23 @@ export default function App({ onSignOut, startUploading }: Props) {
           onClearPassage={() => highlight(null)}
           onTalk={talk}
           onCamera={startCamera}
-          onUpload={pickPhoto}
+          onUpload={pickLetter}
         />}
-        {empty && !uploading && <Tries onAsk={(q) => ask(q)} onLetter={pickPhoto} />}
+        {empty && !uploading && <Tries onAsk={(q) => ask(q)} onLetter={pickLetter} />}
         <input
           ref={picker}
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
           hidden
-          data-testid="photo-input"
+          data-testid="letter-input"
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = ""; // so choosing the same file again still counts
-            if (file) void readPhoto(() => shrink(file));
+            if (file) void readLetter(() => letterFile(file));
           }}
         />
         <audio ref={speaker} autoPlay />
+        <PdfEdge />
       </main>
 
       <aside inert={covered}>

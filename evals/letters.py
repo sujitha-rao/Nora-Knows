@@ -1,6 +1,7 @@
 """Draw made-up letters and photograph-like versions of them for testing.
 
 To make a denial letter dated five days ago, for trying Nora: python evals/letters.py letter.jpg
+With a name that ends in .pdf, it is a PDF of five pages.
 """
 
 import io
@@ -117,10 +118,13 @@ def jpeg(image: Image.Image, quality: int = 70) -> bytes:
 def main(path: Path) -> None:
     """Save a denial letter recent enough that none of its due dates has passed."""
     today = date.today()
-    letter = draw(
-        "adverse_benefit_determination", today - timedelta(days=5), today - timedelta(days=30)
-    )
-    path.write_bytes(jpeg(letter))
+    facts = ("adverse_benefit_determination", today - timedelta(days=5), today - timedelta(days=30))
+    if path.suffix.lower() == ".pdf":
+        from letter_pdfs import long_letter  # it needs this file, so it can't come first
+
+        path.write_bytes(long_letter(*facts))
+    else:
+        path.write_bytes(jpeg(draw(*facts)))
     print(f"Saved {path}")
 
 

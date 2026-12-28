@@ -22,6 +22,8 @@ PRICES = {
     "gpt-6-luna": (0.10, 0.01, 0.125, 0.50),
 }
 # Models that only compare meanings have one price, in dollars per million tokens.
+# In Fast mode every one of those costs twice as much. OpenAI's replies call it by either name.
+FAST_TIERS, FAST_TIMES = ("fast", "priority"), 2
 EMBEDDING_PRICES = {"text-embedding-3-small": 0.02, "text-embedding-3-large": 0.13}
 WEB_SEARCH_FEE = 0.01  # for each search, on top of the tokens
 UNKNOWN_MODEL = (10.00, 10.00, 10.00, 50.00)  # deliberately high, so the limit still holds
@@ -57,8 +59,11 @@ class Budget:
             log.warning("daily_budget_reached limit_usd=%.2f", limit)
             raise AssistantError(LIMIT_REACHED, 503)
 
-    def add_tokens(self, model: str, usage) -> float:
-        """Count one finished call that is billed by token. Returns its cost in dollars."""
+    def add_tokens(self, model: str, usage, tier: str | None = None) -> float:
+        """Count one finished call that is billed by token. Returns its cost in dollars.
+
+        `tier` is the speed OpenAI says it used. A Fast request it slowed down has the usual price.
+        """
         if usage is None:
             return 0.0
         fresh, read, saved, out = PRICES.get(model, UNKNOWN_MODEL)
@@ -70,6 +75,8 @@ class Budget:
             + details.cache_write_tokens * saved
             + usage.output_tokens * out
         ) / 1_000_000
+        if tier in FAST_TIERS:
+            cost *= FAST_TIMES
         self._spent = self.spent + cost
         return cost
 
@@ -119,9 +126,9 @@ class Share:
             log.warning("share_of_budget_reached limit_usd=%.2f", limit)
             raise AssistantError(SHARE_REACHED, 503)
 
-    def add_tokens(self, model: str, usage) -> float:
+    def add_tokens(self, model: str, usage, tier: str | None = None) -> float:
         """Count one finished call, here and in the whole."""
-        cost = self._budget.add_tokens(model, usage)
+        cost = self._budget.add_tokens(model, usage, tier)
         self._spent = self.spent + cost
         return cost
 

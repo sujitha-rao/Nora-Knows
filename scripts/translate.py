@@ -25,7 +25,7 @@ Translate every sentence from an app that helps members of an Illinois Medicaid 
 - Use plain, warm, everyday {language} at a sixth-grade level, and the polite form of "you".
 - Give exactly one translation for each sentence, in the same order.
 - Keep {{names in braces}}, [square brackets], phone numbers, and the names Nora, OpenAI, Talk,
-  JPEG, PNG and WebP exactly as they are.
+  PDF, JPEG, PNG and WebP exactly as they are.
 - After the first use in {language}, keep these terms in English in parentheses, because they are
   printed on the letters: State Fair Hearing, External Independent Review, Dismissal Notice.
 - Write every number as digits, even where {language} would rather use a word or a special ending:

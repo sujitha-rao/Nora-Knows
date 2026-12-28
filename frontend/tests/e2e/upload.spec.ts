@@ -94,7 +94,7 @@ test("a phone number from a PDF can't be tapped, and only the handbook has voice
   await ask(page, "What is the rent?");
   await expect(page.getByText("Call 312-555-0142").first()).toBeVisible();
   await expect(page.locator('a[href^="tel:"]')).toHaveCount(0);
-  for (const name of ["Talk", "Show a letter", "Upload a photo"]) {
+  for (const name of ["Talk", "Show a letter", "Upload a letter"]) {
     await expect(page.getByRole("button", { name })).toHaveCount(0);
   }
 });

@@ -77,13 +77,14 @@ def test_letter_dated_in_the_future_is_questioned(api, fake_openai):
 
 
 def test_letter_refuses_other_files(api):
-    """Only photos are accepted."""
-    assert api.post("/api/letter", content=b"%PDF-1.7").status_code == 415
+    """Only photos and PDFs are accepted. The PDFs have a file of tests of their own."""
+    assert api.post("/api/letter", content=b"PK\x03\x04 a Word file").status_code == 415
 
 
 def test_letter_refuses_large_files(api, settings):
     """Photos over the size limit are turned away."""
-    assert api.post("/api/letter", content=b"0" * (settings.max_image_bytes + 1)).status_code == 413
+    refused = api.post("/api/letter", content=b"0" * (settings.max_image_bytes + 1))
+    assert refused.status_code == 413 and "photo under 8 MB" in refused.json()["detail"]
 
 
 def test_a_huge_upload_stops_early_and_never_touches_the_disk(api, settings, monkeypatch):

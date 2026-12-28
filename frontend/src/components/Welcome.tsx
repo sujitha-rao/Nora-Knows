@@ -18,7 +18,7 @@ interface Card {
   icon: IconName;
   title: string;
   text: string;
-  /** The question the card asks. Without one, it asks for a photo of a letter. */
+  /** The question the card asks. Without one, it asks for a photo or PDF of a letter. */
   question?: string;
 }
 
@@ -93,7 +93,7 @@ export function Welcome({ language }: { language: string }) {
 
 interface TriesProps {
   onAsk: (question: string) => void;
-  /** Choose a photo of a letter. */
+  /** Choose a photo or PDF of a letter. */
   onLetter: () => void;
 }
 

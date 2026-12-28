@@ -39,6 +39,7 @@ FACTS = frozenset(
         "language",
         "letter_type",
         "model_calls",
+        "pages",
         "problems",
         "readable",
         "reply",

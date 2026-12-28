@@ -12,6 +12,8 @@ export interface OpenPdf extends DocumentInfo {
 /** Keep in step with max_pdf_bytes, max_pdf_pages and max_scanned_pages in backend/nora/config.py. The server has the last word. */
 export const MAX_MB = 50;
 export const MAX_PAGES = 500;
+/** The largest PDF that can be shown as a letter, as in config.py. */
+export const MAX_LETTER_MB = 20;
 export const MAX_SCANS = 20;
 
 /** Questions that fit any document. */
@@ -49,9 +51,12 @@ export function progress(step: UploadStep | undefined): { words: string; part: n
   return { words: "Getting a long PDF ready to search", part: 0.9 + part * 0.1 };
 }
 
-/** Why a file can't even be sent, or nothing if it can. */
-export function whyNot(file: Pick<File, "name" | "type" | "size">): string | undefined {
-  if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return "That file isn't a PDF. Please choose a PDF.";
-  if (file.size > MAX_MB * 1024 * 1024) return `That file is too large. Please use a PDF of up to ${MAX_MB} MB.`;
+/** Is this a PDF, as far as its name and type tell? The server looks inside. */
+export const isPdf = (file: Pick<File, "name" | "type">) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+
+/** Why a file can't even be sent as a PDF of up to `most` MB, or nothing if it can. */
+export function whyNot(file: Pick<File, "name" | "type" | "size">, most = MAX_MB): string | undefined {
+  if (!isPdf(file)) return "That file isn't a PDF. Please choose a PDF.";
+  if (file.size > most * 1024 * 1024) return `That file is too large. Please use a PDF of up to ${most} MB.`;
   return undefined;
 }

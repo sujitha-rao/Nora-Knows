@@ -7,6 +7,7 @@ import { todayInIllinois } from "../lib/saved";
 import { formatDate } from "../lib/text";
 import { Icon } from "./Icon";
 import { SignOut } from "./SignOut";
+import { useListWidth, WidthHandle } from "./WidthHandle";
 
 interface Props {
   chats: Chat[];
@@ -48,6 +49,7 @@ export function Sidebar(props: Props) {
   latestToggle.current = onToggle;
   const deleting = useRef<HTMLDialogElement>(null);
   const asking = useRef<HTMLDialogElement>(null);
+  const size = useListWidth(over); // how wide the open list is
   // Words typed and left unsent are listed too, so they can be found again.
   const listed = chats.filter((c) => begun(c) || (c.id !== activeId && c.draft.trim())).sort((a, b) => b.updated - a.updated);
 
@@ -88,6 +90,7 @@ export function Sidebar(props: Props) {
   return (
     <nav
       className={`sidebar ${open ? "open" : ""}`}
+      style={size.style}
       inert={behind}
       aria-label="Chats"
     >
@@ -155,6 +158,7 @@ export function Sidebar(props: Props) {
           <SignOut onSignOut={onSignOut} />
         </div>
       </div>
+      {open && <WidthHandle label="Resize the chat list" {...size} />}
 
       <dialog ref={deleting} aria-labelledby="delete-title">
         <h2 id="delete-title">Delete this chat?</h2>

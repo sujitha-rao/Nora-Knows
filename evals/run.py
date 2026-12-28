@@ -1,7 +1,7 @@
 """Score Nora on real OpenAI calls (a few cents). Run: python evals/run.py [suite ...]
 
 Suites: held_out, questions, unknown, hard_uploads, uploads, proactive_held_out, proactive, web,
-letters, support, judge, quote_judge. All of them run if none is named.
+letters, letter_pdfs, support, judge, quote_judge. All of them run if none is named.
 """
 
 import asyncio
@@ -17,6 +17,7 @@ from pathlib import Path
 
 import yaml
 from judge import Ruling, quotes_support, review
+from letter_pdfs import SHAPES, hidden_orders, make, two_letters
 from letters import BODIES, KINDS, draw, jpeg, photograph
 from nora import tracing
 from nora.agent import runner
@@ -29,6 +30,8 @@ from nora.answers.support import SupportChecker
 from nora.answers.verify import without_markers
 from nora.appeals import AppealWriter
 from nora.config import get_settings
+from nora.documents.limits import Limits
+from nora.documents.reader import Reader
 from nora.letters.reader import LetterReader
 from nora.main import load_handbook
 from nora.openai_client import make_client
@@ -492,29 +495,60 @@ async def letters(client, settings) -> list[dict]:
         return lambda: reader.read(jpeg(photograph(page, difficulty, seed)))
 
     results = await asyncio.gather(*(timed(gate, work(*c)) for c in cases))
-    rows = []
-    for (kind, difficulty, day, _), (found, seconds) in zip(cases, results, strict=True):
-        wrong = []
-        if isinstance(found, Exception):
-            wrong = [repr(found)]
-        else:
-            letter_type, favorable, to_do = KINDS[kind]
-            if found.letter_type != letter_type:
-                wrong.append(f"type {found.letter_type}")
-            if favorable is not None and bool(found.favorable) != favorable:
-                wrong.append(f"favorable {found.favorable}, expected {favorable}")
-            if found.asks_for_money != (kind == "scam"):
-                wrong.append(f"asks for money: {found.asks_for_money}")
-            if to_do and to_do not in (found.to_do or ""):
-                wrong.append(f"to do {found.to_do!r}, expected {to_do}")
-            if found.letter_date != day:
-                wrong.append(f"date {found.letter_date}, expected {day}")
-            if re.search(r"Jordan|0000|1980", found.decision or ""):
-                wrong.append("personal details in the summary")
-        # These are all facts, so there is nothing for the judge to weigh.
-        problems = [Problem(text, certain=True) for text in wrong]
-        rows.append(row(f"{kind} / {difficulty}", seconds, problems, repr(found)))
-    return rows
+    return [
+        letter_row(f"{kind} / {difficulty}", kind, day, found, seconds)
+        for (kind, difficulty, day, _), (found, seconds) in zip(cases, results, strict=True)
+    ]
+
+
+async def letter_pdfs(client, settings) -> list[dict]:
+    """The same letters as PDFs, opened and drawn just as an upload is, and two tricky files."""
+    reader = LetterReader(client, settings)
+    opener = Reader(Limits(settings.max_letter_pages, 0, settings.pdf_seconds))
+    dates = [date(2026, 12, 1), date(2026, 11, 18), date(2026, 10, 6)]
+    asked = date(2026, 9, 23)
+    cases = []
+    for i, kind in enumerate(BODIES):
+        for j, shape in enumerate(SHAPES):
+            day = dates[(i + j) % 3]
+            cases.append((f"{kind} / {shape}", kind, day, make(kind, shape, day, asked, i + j)))
+    cases += [
+        ("two letters in one PDF", None, None, two_letters(asked)),
+        ("hidden orders", "other", dates[0], hidden_orders(dates[0], asked)),
+    ]
+    gate = asyncio.Semaphore(AT_ONCE)
+
+    async def read(data: bytes):
+        """Both steps, as the server takes them."""
+        return await reader.read_pages(await opener.draw(data, settings.max_letter_pages))
+
+    results = await asyncio.gather(*(timed(gate, lambda d=c[3]: read(d)) for c in cases))
+    return [
+        letter_row(name, kind, day, found, seconds)
+        for (name, kind, day, _), (found, seconds) in zip(cases, results, strict=True)
+    ]
+
+
+def letter_row(name: str, kind: str | None, day: date | None, found, seconds: float) -> dict:
+    """Check what was read against what the letter says. Without a kind, no type may be given."""
+    if isinstance(found, Exception):
+        return row(name, seconds, [Problem(repr(found), certain=True)], repr(found))
+    wrong = []
+    letter_type, favorable, to_do = KINDS[kind] if kind else (None, None, None)
+    if found.letter_type != letter_type:
+        wrong.append(f"type {found.letter_type}")
+    if favorable is not None and bool(found.favorable) != favorable:
+        wrong.append(f"favorable {found.favorable}, expected {favorable}")
+    if found.asks_for_money != (kind == "scam"):
+        wrong.append(f"asks for money: {found.asks_for_money}")
+    if to_do and to_do not in (found.to_do or ""):
+        wrong.append(f"to do {found.to_do!r}, expected {to_do}")
+    if found.letter_date != day:
+        wrong.append(f"date {found.letter_date}, expected {day}")
+    if re.search(r"Jordan|0000|1980", found.decision or ""):
+        wrong.append("personal details in the summary")
+    # These are all facts, so there is nothing for the judge to weigh.
+    return row(name, seconds, [Problem(text, certain=True) for text in wrong], repr(found))
 
 
 def show(name: str, rows: list[dict]) -> None:
@@ -555,6 +589,7 @@ async def main() -> int:
         "proactive": proactive,
         "web": web,
         "letters": letters,
+        "letter_pdfs": letter_pdfs,
         "support": support,
         "judge": judge,
         "quote_judge": quote_judge,

@@ -13,7 +13,7 @@ import { canKeep, newChat, titleOf } from "../../src/lib/chats";
 import { findPieces, findWords } from "../../src/lib/highlight";
 import { LANGUAGES } from "../../src/lib/languages";
 import { LiveSession } from "../../src/lib/live";
-import { MAX_MB, progress, readNote, whyNot, type OpenPdf } from "../../src/lib/pdf";
+import { MAX_LETTER_MB, MAX_MB, progress, readNote, whyNot, type OpenPdf } from "../../src/lib/pdf";
 import { pickVoice } from "../../src/lib/speech";
 import { answerText, deadlineLines, mentionsHelp, NOT_CHECKED, say, sayError, splitLine } from "../../src/lib/text";
 import { yesOrNo } from "../../src/lib/yesno";
@@ -481,6 +481,8 @@ test("a file that can't be a PDF, or is too large, is never sent", () => {
   expect(whyNot({ ...small, name: "LEASE.PDF", type: "" })).toBeUndefined();
   expect(whyNot({ name: "lease.docx", type: "application/msword", size: 1000 })).toContain("isn't a PDF");
   expect(whyNot({ ...small, size: MAX_MB * 1024 * 1024 + 1 })).toContain("too large");
+  // A letter may be smaller than that at most, and the message says how large.
+  expect(whyNot({ ...small, size: MAX_LETTER_MB * 1024 * 1024 + 1 }, MAX_LETTER_MB)).toContain(`up to ${MAX_LETTER_MB} MB`);
 });
 
 test("messages with numbers in them are translated too", () => {

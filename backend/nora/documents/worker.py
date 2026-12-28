@@ -1,4 +1,4 @@
-"""Reads one uploaded PDF. This runs in a process of its own, started by reader.py.
+"""Reads one uploaded PDF, or draws its pages. A process of its own, started by reader.py.
 
 The PDF comes from a stranger, and a tiny file can make the PDF library run for ever or fill the
 memory. In here, that harms nothing else: reader.py stops this process when its time is up.
@@ -15,6 +15,7 @@ from io import BytesIO
 
 import pdfplumber
 import pypdfium2
+import pypdfium2.raw as pdfium
 from pdfminer.pdfdocument import PDFPasswordIncorrect
 from pdfplumber.utils.exceptions import PdfminerException
 
@@ -36,7 +37,13 @@ _DENSE = [
     (re.compile(r"[\u1100-\u11ff\u2e80-\ud7ff\uf900-\ufaff]"), 2.75),  # Chinese, Japanese, Korean
     (re.compile(r"[\u0080-\u10ff\u1200-\u2e7f]"), 1.4),  # accents, and all other alphabets
 ]
+DRAW = "draw"  # the first word reader.py sends when it wants drawings and not text
 CODES = "(cid:"  # how the library writes a letter it can't name
+
+
+def is_pdf(data: bytes) -> bool:
+    """Does this look like a PDF? Its mark may come a little after the start of the file."""
+    return b"%PDF-" in data[:1024]
 
 
 def reading_size(text: str) -> int:
@@ -124,7 +131,7 @@ def read(
     then the most jumbled ones. `pictures` lists the scanned pages that are left, and `jumbled`
     every page whose words are right but out of order. `tell` hears how many pages are done.
     """
-    if b"%PDF-" not in data[:1024]:
+    if not is_pdf(data):
         return {"problem": "not_a_pdf"}
     texts: list[str] = []
     scanned: list[int] = []  # pages to read from a drawing, because the words can't be taken out
@@ -183,6 +190,33 @@ def drawn(data: bytes, chosen: list[int]) -> dict[int, str]:
         pdf.close()
 
 
+def draw_all(
+    data: bytes, max_pages: int, tell: Callable[[int, int], None] = lambda done, of: None
+) -> dict:
+    """A drawing of every page, for a letter, or the reason this PDF can't be used.
+
+    A letter is looked at and never searched, so its text isn't taken out at all.
+    """
+    if not is_pdf(data):
+        return {"problem": "not_a_pdf"}
+    try:
+        pdf = pypdfium2.PdfDocument(data)
+    except pypdfium2.PdfiumError as error:
+        locked = error.err_code == pdfium.FPDF_ERR_PASSWORD
+        return {"problem": "locked" if locked else "damaged"}
+    try:
+        count = len(pdf)
+        if count > max_pages:
+            return {"problem": "too_many_pages", "pages": count}
+        drawings = []
+        for number in range(1, count + 1):
+            tell(number - 1, count)
+            drawings.append(draw(pdf, number))
+        return {"drawings": drawings}
+    finally:
+        pdf.close()
+
+
 def main() -> None:
     """Read from standard input. Each line of standard output is JSON, the result last."""
     limit_memory()
@@ -194,7 +228,11 @@ def main() -> None:
         print(json.dumps({"done": done, "of": of}), file=answer, flush=True)
 
     try:
-        result = read(sys.stdin.buffer.read(), *map(int, sys.argv[1:4]), tell)
+        data = sys.stdin.buffer.read()
+        if sys.argv[1] == DRAW:
+            result = draw_all(data, int(sys.argv[2]), tell)
+        else:
+            result = read(data, *map(int, sys.argv[1:4]), tell)
     except MemoryError:
         result = {"problem": "too_slow"}
     except PdfminerException as error:

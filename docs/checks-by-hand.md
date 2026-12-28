@@ -44,7 +44,7 @@ The phone reaches Nora over your Wi-Fi, so others on it could too. Do this at ho
 | Ask "How do I get a ride?" | Keep the question box above the keyboard, and show the answer |
 | Tap the small **1** in the answer | Open page 34 with the sentence highlighted, and a clear way back |
 | Pinch and scroll the handbook | Stay readable |
-| Add a photo of the made-up letter | Read it, and show the due dates |
+| Press **Upload a letter** and add a photo of the made-up letter | Read it, and show the due dates |
 | Turn the phone sideways | Still fit |
 | Tap a phone number in an answer | Offer to call it. Cancel, don't call |
 

@@ -1,7 +1,7 @@
 /** Types and calls for Nora's own API. The browser never talks to OpenAI over HTTP. */
 
 /** Raise this with API_VERSION in backend/nora/main.py whenever a request or reply changes. */
-export const API_VERSION = 13;
+export const API_VERSION = 14;
 
 /** How an answer turned out. */
 export type Status = "answered" | "from_letter" | "chat" | "not_in_handbook" | "needs_detail" | "emergency";
@@ -175,7 +175,7 @@ export interface JobResult {
 /** What the member can say at a pause. */
 export type JobReply = "yes" | "no" | "change";
 
-/** What was read from a photo. Null means it was missing or unclear. */
+/** What was read from a letter. Null means it was missing or unclear. */
 export interface LetterReading {
   readable: boolean;
   letter_type: LetterType | null;
@@ -469,12 +469,12 @@ export const api = {
     post<DeadlineCard>("/api/deadlines", { letter_type, letter_date, waiver_services }),
   appeal: (letter_date: string, service: string, reason: string, keep_services: boolean) =>
     post<AppealLetter>("/api/appeal", { letter_date, service, reason, keep_services }),
-  /** The photo is the whole request. A form would make the server write it to its disk. */
-  letter: async (photo: Blob, language: string | null = null, signal?: AbortSignal) => {
+  /** The photo or PDF is the whole request. A form would make the server write it to its disk. */
+  letter: async (file: Blob, language: string | null = null, signal?: AbortSignal) => {
     await checkServer();
     const path = language ? `/api/letter?language=${language}` : "/api/letter";
     const headers = { "Content-Type": "application/octet-stream", ...conversation };
-    return send<LetterResult>(path, { method: "POST", headers, body: photo, signal });
+    return send<LetterResult>(path, { method: "POST", headers, body: file, signal });
   },
   /** Have a PDF read, and hear how it is going. Its name is not sent, because the server has no use for it. */
   uploadPdf: async (file: Blob, signal?: AbortSignal, onStep: (step: UploadStep) => void = () => {}) => {
