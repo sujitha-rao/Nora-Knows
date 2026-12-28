@@ -8,6 +8,9 @@ export default defineConfig({
   testDir: "tests",
   forbidOnly: !!process.env.CI,
   reporter: "list",
+  // GitHub's computers can be slow, so wait longer for something to appear. What must appear is the same.
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   use: { baseURL: "http://127.0.0.1:8123" },
   projects: [
     { name: "unit", testDir: "tests/unit" },

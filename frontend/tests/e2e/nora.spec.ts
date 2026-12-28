@@ -2,6 +2,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { arrive } from "./arrive";
 
 /** The smallest possible PNG. The scripted OpenAI ignores what is in it. */
 const PIXEL = Buffer.from(
@@ -17,11 +18,6 @@ const PDF_LETTER = { name: "letter.pdf", mimeType: "application/pdf", buffer: Bu
 
 /** Go through the first page. The scripted server has no access code. */
 const signIn = (page: Page) => page.getByRole("button", { name: "Try the demo" }).click();
-/** Wait until the first page's picture has grown into the handbook, which can't feel the mouse before. */
-async function arrive(page: Page) {
-  await page.getByLabel("Your question").waitFor(); // signing in can be slow on a busy computer
-  await expect(page.locator("html")).not.toHaveClass(/entering/);
-}
 
 // Every test fails if the page throws an error, whatever else it checks.
 test.beforeEach(async ({ page }) => {

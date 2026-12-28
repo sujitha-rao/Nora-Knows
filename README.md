@@ -106,9 +106,9 @@ She was tested with real calls to the models, on December 26, 2026. Code marks e
 
 **The code is tested too.** More than 800 automated tests run without a key and never call OpenAI: about 550 unit tests, 170 integration tests that go through the whole server, and 100 end-to-end visits in a real browser with Playwright. Only the scores above need real calls. [How to run both](docs/accuracy.md)
 
-**What the marks don't say.** These are small samples, and answers vary from run to run. The PDFs were made up for the tests, so real ones will be harder. Of a very long PDF she reads only the pages that fit the question, so she [could miss one](docs/accuracy.md#very-long-pdfs). She can still misread a real quote, and she isn't ready for real health records.
+**What the marks don't say.** These are small samples, and answers vary from run to run. The PDFs were made up for the tests, so real ones will be harder. Of a very long PDF she reads only the pages that fit the question, so she [could miss one](docs/accuracy.md#very-long-pdfs). She can still misread a real quote.
 
-[Every failure](docs/test-report.md) · [How the tests stay fair](docs/accuracy.md) · [What she can't do yet](docs/limitations.md)
+[Every failure](docs/test-report.md) · [How the tests stay fair](docs/accuracy.md)
 
 ## Quick start
 
@@ -174,6 +174,18 @@ You need Python 3.12, Node 20 or later, and an OpenAI API key.
 | How to put her online and keep her running | [Operations](docs/operations.md), with Docker |
 | How to ask her from Claude or ChatGPT | [Nora for other AI apps](docs/ai-apps.md) |
 | Where everything lives, and how to join in | [The code map](docs/design.md#where-things-are) and [Contributing](CONTRIBUTING.md) |
+
+## Limits and what's next
+
+| Today | Next |
+| --- | --- |
+| Voice, camera and appeals work only with the handbook | Bring them to your own PDFs |
+| One PDF per chat, with up to 20 scanned pages | Compare several documents, and read longer scans |
+| Your own PDFs have no web search | A search button you approve, marked "Not from your PDF" |
+| Tested only in Chrome, and uploads only with made-up PDFs | Safari, real phones, screen readers and real-world PDFs |
+| A demo, not ready for real health records | A security and privacy review before real use |
+
+[All the limits](docs/limitations.md)
 
 ---
 

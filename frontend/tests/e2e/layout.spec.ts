@@ -1,6 +1,7 @@
 /** The layout of the controls above the handbook: two rows, and a tip that goes away once it is used. */
 
 import { expect, test, type Page } from "@playwright/test";
+import { arrive } from "./arrive";
 
 /** Go through the first page. The scripted server has no access code. */
 const signIn = (page: Page) => page.getByRole("button", { name: "Try the demo" }).click();
@@ -15,6 +16,7 @@ const inView = (page: Page, number: number) => expect(page.locator(`[data-page="
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await signIn(page);
+  await arrive(page);
 });
 
 /** How many rows a set of controls takes up. Things on one row share the same middle. */

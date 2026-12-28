@@ -1,6 +1,7 @@
 /** Several chats at once: switching, deleting, and keeping them on the device. */
 
 import { expect, test, type Page } from "@playwright/test";
+import { arrive } from "./arrive";
 
 /** Type a question and send it. */
 async function ask(page: Page, question: string) {
@@ -15,6 +16,7 @@ async function signIn(page: Page) {
   await page.getByLabel("Username").fill("Sam Sample");
   await page.getByLabel("Password", { exact: true }).fill("made-up-words");
   await page.keyboard.press("Enter");
+  await arrive(page);
   await expect(newChat(page)).toBeVisible();
   await showList(page);
 }
@@ -151,6 +153,7 @@ test("kept chats stay with their owner, and signing out can delete them", async 
   await expect(page.getByRole("dialog")).toContainText("Your chats are saved in this browser.");
   await page.getByRole("button", { name: "Keep and sign out" }).click();
   await page.getByRole("button", { name: "Try the demo" }).click();
+  await arrive(page);
   await showList(page);
   await expect(page.getByText("Chats on the demo account are cleared")).toBeVisible();
   await expect(page.getByRole("switch")).toHaveCount(0);
