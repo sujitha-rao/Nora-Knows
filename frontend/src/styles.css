@@ -202,6 +202,11 @@ mark {
 ::view-transition {
   pointer-events: none;
 }
+/* The handbook can't feel the mouse until the movement ends. A drag begun then would select from the
+   top of the page instead of where it started, so it selects nothing. */
+.entering {
+  user-select: none;
+}
 ::view-transition-group(page) {
   animation-duration: 0.5s;
   animation-timing-function: var(--glide);

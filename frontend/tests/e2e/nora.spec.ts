@@ -17,6 +17,11 @@ const PDF_LETTER = { name: "letter.pdf", mimeType: "application/pdf", buffer: Bu
 
 /** Go through the first page. The scripted server has no access code. */
 const signIn = (page: Page) => page.getByRole("button", { name: "Try the demo" }).click();
+/** Wait until the first page's picture has grown into the handbook, which can't feel the mouse before. */
+async function arrive(page: Page) {
+  await page.getByLabel("Your question").waitFor(); // signing in can be slow on a busy computer
+  await expect(page.locator("html")).not.toHaveClass(/entering/);
+}
 
 // Every test fails if the page throws an error, whatever else it checks.
 test.beforeEach(async ({ page }) => {
@@ -24,6 +29,7 @@ test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await signIn(page);
+  await arrive(page);
   (page as any).errors = errors;
 });
 test.afterEach(({ page }) => expect((page as any).errors).toEqual([]));
@@ -311,6 +317,34 @@ test("dragging across words highlights just those for my own question", async ({
   const sent = page.waitForRequest("**/api/ask");
   await page.keyboard.press("Enter");
   expect((await sent).postDataJSON().passage.text).toBe(about);
+});
+
+test("a drag begun while the handbook is still moving into place selects no wrong words", async ({ page }) => {
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.addStyleTag({ content: "::view-transition-group(page) { animation-duration: 3s !important; }" });
+  await signIn(page);
+  await openSection(page, 34);
+  const box = (await page.locator(".text-layer").getByText("two (2) business days in advance").boundingBox())!;
+  const middle = box.y + box.height / 2;
+  const moving = () => page.evaluate(() => document.documentElement.classList.contains("entering"));
+  const selected = () => page.evaluate(() => String(getSelection()));
+  /** Press at the start of the line. */
+  const press = async () => {
+    await page.mouse.move(box.x + 2, middle);
+    await page.mouse.down();
+  };
+  await press();
+  expect(await moving()).toBe(true); // the button went down too early
+  // Keep dragging until the handbook is in place, and then a little further.
+  for (let step = 0; await moving(); step++) await page.mouse.move(box.x + 20 + (step % 20), middle);
+  await page.mouse.move(box.x + box.width / 3, middle, { steps: 8 });
+  expect(await selected()).toBe("");
+  await page.mouse.up();
+  // The next drag works as usual.
+  await press();
+  await page.mouse.move(box.x + box.width / 3, middle, { steps: 8 });
+  expect(await selected()).toMatch(/^Call us at least/);
+  await page.mouse.up();
 });
 
 test("a section can be summarized without losing the page", async ({ page }) => {
@@ -652,7 +686,8 @@ test("the header and the list of chats fit on a phone", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Print or save" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel("Answer in")).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Start a new chat" })).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "Show chats" }).click();
+  // The one in the header. The strip's own button is still sliding away after the window shrank.
+  await page.getByRole("main").getByRole("button", { name: "Show chats" }).click();
   await page.getByRole("button", { name: /^Delete chat/ }).click();
   const start = page.getByRole("button", { name: "Delete chat", exact: true });
   await expect(start).toBeInViewport({ ratio: 1 });
