@@ -240,7 +240,7 @@ class ScriptedOpenAI:
 
     async def _embed(self, *, input, dimensions, **_):
         """Every text means the same here, so a long PDF is searched by its words."""
-        await asyncio.sleep(0.5)  # so a test can see the page wait
+        await asyncio.sleep(2)  # so a test can see the page wait. It looks once a second
         one = SimpleNamespace(embedding=[1.0] + [0.0] * (dimensions - 1))
         return SimpleNamespace(data=[one] * len(input), usage=SimpleNamespace(prompt_tokens=1))
 

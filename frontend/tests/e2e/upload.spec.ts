@@ -1,6 +1,7 @@
 /** Asking about a PDF of one's own, in a real browser with a scripted OpenAI. */
 
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { arrive } from "./arrive";
 
 /** A small PDF with some lines on each page, built by hand so no file has to be kept here. */
 function pdf(...pages: string[][]): Buffer {
@@ -71,6 +72,7 @@ test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await page.getByRole("button", { name: "Try the demo" }).click();
+  await arrive(page);
   (page as any).errors = errors;
 });
 test.afterEach(({ page }) => expect((page as any).errors).toEqual([]));

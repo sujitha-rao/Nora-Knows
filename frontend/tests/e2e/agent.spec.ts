@@ -2,6 +2,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { arrive } from "./arrive";
 
 /** Type a question and send it. */
 async function ask(page: Page, question: string) {
@@ -23,6 +24,7 @@ test.beforeEach(async ({ page }) => {
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Try the demo" }).click();
+  await arrive(page);
   (page as any).problems = problems;
 });
 test.afterEach(({ page }) => expect((page as any).problems).toEqual([]));
